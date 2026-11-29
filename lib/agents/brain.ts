@@ -144,7 +144,9 @@ function roleOf(agent: Agent): string {
         + 'Mother EPC 하도급사에 내려 주는 돈(HB○차)의 긴급구매요청 글이다 — 거래명세서 글도, 위탁운영수수료 글도 아니다. 한백이 한백사업내역'
         + '리스트 엑셀(시트 「매입내역」 · 「EPC사업내역리스트」)을 넘기면 agit_passthru_post 에 그 파일 id 를 준다 — 차수 · 하도급사 지급 줄 · '
         + '플러그링크에서 받을 돈(EPC 잔금 세금계산서 합) · 지급일 · 계좌는 콘솔이 엑셀 칸에서 읽는다(한백 자신에게 가는 줄은 뺀다). 같이 넘긴 '
-        + '하도급사 세금계산서 · 공사하도급계약서 PDF 는 attach_file_ids 로 첨부 zip 에 넣는다 — 엑셀 자체는 내부 장부라 첨부하지 않는다. '
+        + '하도급사 세금계산서 PDF 는 invoice_file_ids — 콘솔이 읽어 매입내역 줄과 맞추고(한 장이 같은 거래처의 여러 줄을 합친 것이면 첨부 엑셀도 '
+        + '한 줄로 · 맞지 않으면 짓지 않는다) 첨부 zip 에 넣는다. 세금계산서가 없으면 짓지 않으니 먼저 달라고 한다. 공사하도급계약서 등 그 밖의 '
+        + '증빙은 attach_file_ids — 엑셀 자체는 내부 장부라 첨부하지 않는다. '
         + '플러그링크 입금 예정일도 콘솔이 엑셀에서 읽는다(시트 「매출수금매입내역_총괄」의 그 차 「수금일자」) — in_date 는 한백이 다른 날을 '
         + '말했을 때만 준다(한백이 말한 날이 이긴다). 엑셀에도 없으면 「입금 예정일 미정」으로 짓고 알려 주면 넣겠다고 한 줄. 이 엑셀은 대화에 '
         + '요약(시트 이름 · 콘솔이 읽은 지금 차의 숫자)만 실린다 — 다른 칸을 봐야 하면 read_file 로 전체를 연다. '
@@ -401,13 +403,19 @@ export interface AgentHands {
   }>;
   /**
    * 플러그링크 패스스루 집행 글 초안 — 전기차 정산 담당만(lib/agit/passthru-run). 한백이 넘긴 한백사업내역리스트 엑셀(파일 id)을 콘솔이 칸으로
-   * 읽어 짓는다 — 담당은 금액 · 계좌를 옮겨 적지 않는다. 시트가 없거나 셈이 맞지 않으면 사람 말로 던진다
+   * 읽고, 하도급사 세금계산서(파일 id)를 읽어 매입내역 줄과 맞춰 짓는다 — 담당은 금액 · 계좌를 옮겨 적지 않는다. 시트가 없거나 셈 · 세금계산서가
+   * 맞지 않으면 사람 말로 던진다
    */
   agitPassthruDraft?(input: {
-    sheetFileId: string; attachFileIds: string[]; round: number | null; inDate: string | null; payDate: string | null; again: boolean;
+    sheetFileId: string; invoiceFileIds: string[]; attachFileIds: string[]; round: number | null; inDate: string | null;
+    payDate: string | null; again: boolean;
   }): Promise<{
     id: string; plan: 'create' | 'refresh' | 'keep'; name: string; payDate: string; round: number; month: string;
-    receive: number; pay: number; vat: number; rows: { org: string; supply: number }[]; own: { supply: number; rows: number };
+    receive: number; pay: number; vat: number;
+    /** 엑셀(하도급 지급요청)의 줄 — 세금계산서마다 하나 · lines 는 맞춘 매입내역의 행 */
+    rows: { label: string; org: string; supply: number; vat: number; lines: number[] }[];
+    own: { supply: number; rows: number };
+    invoices: { name: string; supplier: string; issued: string | null; supply: number }[];
     inDate: string | null; attach: string[]; notes: string[];
     /** 입금 예정일을 어디서 — 한백이 말한 날 · 엑셀 총괄 시트의 수금일자 · 없음(미정) */
     inDateFrom: 'said' | 'sheet' | null;
@@ -619,26 +627,36 @@ const AGIT_FEE_TOOL = {
 };
 
 /**
- * 플러그링크 패스스루 집행 글 초안 — 전기차 정산 담당만(라우트가 손을 이어 줄 때). 한백이 한백사업내역리스트 엑셀을 넘기면 담당은 어느 파일이
- * 엑셀인지 · 어느 것이 첨부할 증빙인지만 고르고 콘솔이 칸을 읽어 짓는다(lib/agit/passthru-run — 한백 2026-11-28)
+ * 플러그링크 패스스루 집행 글 초안 — 전기차 정산 담당만(라우트가 손을 이어 줄 때). 한백이 한백사업내역리스트 엑셀과 하도급사 세금계산서를 넘기면
+ * 담당은 어느 파일이 엑셀 · 세금계산서 · 그 밖의 증빙인지만 고르고 콘솔이 칸 · 세금계산서를 읽어 맞춰 짓는다(lib/agit/passthru-run — 한백
+ * 2026-11-28 · 세금계산서 대조 11-29)
  */
 const AGIT_PASSTHRU_TOOL = {
   name: 'agit_passthru_post',
   description: '플러그링크 패스스루 집행 글 — 매달 아지트 열린구매에 올리는 「[긴급] 플러그링크 YYYY년 M월 패스스루 집행」 긴급구매요청 글 — '
-    + '초안을 이 답 밑에 올린다. 한백이 이 대화에 넘긴 한백사업내역리스트 엑셀(xlsx — 시트 「매입내역」 · 「EPC사업내역리스트」)의 파일 id 를 준다. '
+    + '초안을 이 답 밑에 올린다. 한백이 이 대화에 넘긴 한백사업내역리스트 엑셀(xlsx — 시트 「매입내역」 · 「EPC사업내역리스트」)의 파일 id 와 '
+    + '하도급사가 한백에 끊은 세금계산서 PDF 의 id 들을 준다. '
     + '★차수(HB○차) · 하도급사 지급 줄(매입내역 — 한백 자신에게 가는 줄은 뺀다) · 플러그링크에서 받을 돈(EPC사업내역리스트 그 차의 잔금 세금계산서 합) · '
-    + '지급일 · 은행 · 계좌 · 입금 예정일(「매출수금매입내역_총괄」 그 차의 수금일자)은 콘솔이 엑셀 칸에서 읽는다 — 네가 옮겨 적지 않는다★. 시트가 '
-    + '없거나 셈이 맞지 않으면 짓지 않고 까닭을 돌려준다 — 그대로 한백에게 말한다. 같이 넘긴 하도급사 세금계산서 · 공사하도급계약서 등 증빙 PDF 는 '
-    + 'attach_file_ids — 첨부 zip 에 엑셀(하도급 지급요청)과 같이 든다. in_date 는 한백이 엑셀과 다른 입금 예정일을 말했을 때만. '
+    + '지급일 · 은행 · 계좌 · 입금 예정일(「매출수금매입내역_총괄」 그 차의 수금일자)은 콘솔이 엑셀 칸에서 읽는다 — 네가 옮겨 적지 않는다★. '
+    + '★세금계산서도 콘솔이 읽어 매입내역 줄과 맞춘다★ — 거래처마다 세금계산서 공급가액 합이 매입내역 줄의 합과 같아야 하고, 한 장이 같은 거래처의 '
+    + '여러 줄(준공 · 하자보수비 …)을 합친 것이면 첨부 엑셀(하도급 지급요청)에도 한 줄(「HB31차_준공+하자보수비」 · 세금계산서 금액)로 싣는다. '
+    + '시트가 없거나 셈이 맞지 않거나 세금계산서가 맞지 않으면(없는 거래처 · 합이 다름 · 매입내역에 없는 공급자 · 공급받는자가 한백이 아님) 짓지 '
+    + '않고 까닭을 돌려준다 — 그대로 한백에게 말한다(엑셀 · 세금계산서를 고쳐 다시 넘겨 달라고). 공사하도급계약서 등 그 밖의 증빙 PDF 는 '
+    + 'attach_file_ids — 세금계산서와 같이 첨부 zip 에 든다. in_date 는 한백이 엑셀과 다른 입금 예정일을 말했을 때만. '
     + '같은 지급일의 승인 전 초안이 있으면 고쳐 이 답 밑으로 옮긴다. 짓기만 한다 — '
     + '올리는 것은 agit_publish(돌려준 지급일 · kind 패스스루, 한백이 올리라고 했을 때만). 정기 지급만이다 — 취소 · 회수 · 반환 글은 짓지 않는다.',
   input_schema: {
     type: 'object',
     properties: {
       sheet_file_id: { type: 'string', description: '한백사업내역리스트 엑셀(xlsx) — 「[넘긴 파일 … · id=…]」의 id' },
+      invoice_file_ids: {
+        type: 'array', items: { type: 'string' },
+        description: '하도급사가 한백에 끊은 세금계산서 PDF 의 id — 한백이 넘긴 세금계산서 전부(하도급사마다 한 장 이상). 콘솔이 읽어 매입내역 줄과 맞추고 '
+          + '첨부 zip 에 넣는다. 한백이 세금계산서를 아직 안 넘겼으면 부르지 말고 먼저 달라고 한다',
+      },
       attach_file_ids: {
         type: 'array', items: { type: 'string' },
-        description: '첨부 zip 에 넣을 증빙(하도급사 세금계산서 · 공사하도급계약서 …)의 id — 한백이 넘긴 것 중 엑셀 말고 전부. 없으면 빈 배열 (선택)',
+        description: '첨부 zip 에 넣을 그 밖의 증빙(공사하도급계약서 · 기성산출물 …)의 id — 엑셀 · 세금계산서 말고 한백이 넘긴 것. 없으면 빈 배열 (선택)',
       },
       round: {
         type: 'integer', description: '차수 HB○차의 숫자 — 한백이 다른 차를 말했을 때만. 빼면 매입내역의 가장 큰 차 (선택)',
@@ -652,7 +670,7 @@ const AGIT_PASSTHRU_TOOL = {
       },
       again: { type: 'boolean', description: '이미 올린 그 지급일의 패스스루 글을 다시 올리는 초안 — 한백이 다시 올리라고 했을 때만 (선택)' },
     },
-    required: ['sheet_file_id'],
+    required: ['sheet_file_id', 'invoice_file_ids'],
   },
 };
 
@@ -1172,9 +1190,18 @@ export async function agentReply(input: {
       if (block.name === 'agit_passthru_post' && agent.kind === 'settlement' && hands.agitPassthruDraft) {
         const sheetFileId = str(args.sheet_file_id);
         if (!sheetFileId) return fail('sheet_file_id 를 준다 — 한백사업내역리스트 엑셀의 「[넘긴 파일 … · id=…]」 id.');
-        const attachFileIds = Array.isArray(args.attach_file_ids)
-          ? [...new Set(args.attach_file_ids.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()))] : [];
-        if (attachFileIds.includes(sheetFileId)) return fail('한백사업내역리스트는 내부 장부라 첨부하지 않는다 — attach_file_ids 에서 뺀다.');
+        const idsOf = (raw: unknown) => (Array.isArray(raw)
+          ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim()))] : []);
+        const invoiceFileIds = idsOf(args.invoice_file_ids);
+        const attachFileIds = idsOf(args.attach_file_ids);
+        if (invoiceFileIds.length === 0) {
+          return fail('invoice_file_ids 가 비었다 — 하도급사 세금계산서 PDF 를 같이 줘야 엑셀 줄을 맞춰 짓는다. 한백이 아직 안 넘겼으면 달라고 한다.');
+        }
+        if (invoiceFileIds.includes(sheetFileId) || attachFileIds.includes(sheetFileId)) {
+          return fail('한백사업내역리스트는 내부 장부라 첨부하지 않는다 — invoice_file_ids · attach_file_ids 에서 뺀다.');
+        }
+        if (attachFileIds.some((id) => invoiceFileIds.includes(id))) return fail('세금계산서는 invoice_file_ids 에만 준다 — attach_file_ids 에서 뺀다.');
+        if (invoiceFileIds.length > 20) return fail('세금계산서는 스무 장까지다.');
         if (attachFileIds.length > 30) return fail('첨부는 서른 개까지다.');
         const round = args.round === undefined || args.round === null ? null : Number(args.round);
         if (round !== null && !(Number.isInteger(round) && round > 0)) return fail('round 는 차수의 숫자다(HB31차면 31).');
@@ -1183,7 +1210,9 @@ export async function agentReply(input: {
         const payDate = str(args.pay_date) || null;
         if (payDate && !DAY_RE.test(payDate)) return fail('pay_date 는 YYYY-MM-DD 다.');
         if (agitDrafts.length >= 4) return fail('한 답에 아지트 글 초안은 넷까지다.');
-        const made = await hands.agitPassthruDraft({ sheetFileId, attachFileIds, round, inDate, payDate, again: args.again === true });
+        const made = await hands.agitPassthruDraft({
+          sheetFileId, invoiceFileIds, attachFileIds, round, inDate, payDate, again: args.again === true,
+        });
         agitDrafts.push(`${made.name} (긴급)`);
         const won = (n: number) => n.toLocaleString('ko-KR');
         const [y, m] = made.month.split('-');
@@ -1199,7 +1228,9 @@ export async function agentReply(input: {
             `한백 → 하도급사(지급 ${made.rows.length}건 · 부가세 전 ${won(made.pay)}원 · 포함 ${won(made.pay + made.vat)}원): `
               + made.rows.map((r) => `${r.org} ${won(r.supply)}원`).join(' · '),
             ...(made.own.rows ? [`한백 자신에게 가는 줄 ${made.own.rows}건(${won(made.own.supply)}원)은 지급 글에서 뺐다.`] : []),
-            `첨부 zip: 하도급 지급요청 엑셀${made.attach.length ? ` · ${made.attach.join(' · ')}` : ' — 증빙 PDF 없음(넘겨 주면 attach_file_ids 로 다시 짓는다)'}`,
+            `세금계산서 ${made.invoices.length}장이 매입내역과 맞았다 — 첨부 엑셀의 줄(세금계산서마다 한 줄 · 금액은 세금계산서 값): `
+              + made.rows.map((r) => `${r.label} ${r.org} ${won(r.supply)}원 + 세액 ${won(r.vat)}원${r.lines.length ? `(매입내역 ${r.lines.join(' · ')}행)` : ''}`).join(' · '),
+            `첨부 zip: 하도급 지급요청 엑셀 · ${made.invoices.map((v) => v.name).join(' · ')}${made.attach.length ? ` · ${made.attach.join(' · ')}` : ''}`,
             ...made.notes.map((n) => `참고: ${n}`),
             `아직 올리지 않았다 — 한백이 올리라고 하면 agit_publish(pay_date ${made.payDate}, kind 패스스루). 카드의 「승인하고 올리기」도 같다.`,
           ].join('\n'),

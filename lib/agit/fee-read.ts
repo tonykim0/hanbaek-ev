@@ -1,5 +1,5 @@
 /**
- * 넘긴 세금계산서를 읽는다 — 위탁운영수수료 글(lib/agit/fee)의 재료. [서버 전용]
+ * 넘긴 세금계산서를 읽는다 — 위탁운영수수료 글(lib/agit/fee)의 재료 · 패스스루 글(lib/agit/passthru-run)의 하도급사 세금계산서. [서버 전용]
  * (한백 2026-11-10 「이건은 내가 에이전트한테 세금계산서를 올려주고 너가 나머지를 처리해주는 방식으로 진행 필요」)
  *
  * ★금액은 콘솔이 읽는다 — 정산 담당이 옮겨 적지 않는다★(열린구매 글과 같은 원칙). 담당은 넘긴 파일 중 어느 것이 위탁운영수수료 · 충전매출
@@ -12,8 +12,10 @@ import { askPdfJson } from '@/lib/vision-ask';
 import { fetchOurBlob } from './bundle-zip';
 import type { AgitFeeFile, TaxInvoiceRead } from './fee';
 
-/** 판독의 갈래(로그 · 모델 고르기 열쇠) */
+/** 판독의 갈래(로그 · 모델 고르기 열쇠) — 위탁운영수수료 글 */
 export const FEE_INVOICE_TAG = 'agit-fee-invoice';
+/** 패스스루 글의 하도급사 세금계산서(lib/agit/passthru-run) — 같은 판독 · 로그만 따로 센다 */
+export const PASSTHRU_INVOICE_TAG = 'agit-passthru-invoice';
 
 const PROMPT = [
   '이 PDF 는 한국 국세청 전자세금계산서다. 아래 칸을 읽어 JSON 하나로만 답한다(설명 없이).',
@@ -56,15 +58,15 @@ export function taxInvoiceReadOf(raw: unknown): TaxInvoiceRead {
   };
 }
 
-/** 넘긴 파일 하나(우리 Blob)를 읽는다 — 세금계산서가 아니면 · PDF 가 아니면 사람 말로 던진다 */
-export async function readTaxInvoice(file: AgitFeeFile): Promise<TaxInvoiceRead> {
+/** 넘긴 파일 하나(우리 Blob)를 읽는다 — 세금계산서가 아니면 · PDF 가 아니면 사람 말로 던진다. tag 는 로그의 갈래(어느 글의 세금계산서인가) */
+export async function readTaxInvoice(file: AgitFeeFile, tag: string = FEE_INVOICE_TAG): Promise<TaxInvoiceRead> {
   if (!/\.pdf$/i.test(file.name)) throw new Error(`${file.name} — 세금계산서는 PDF 로 올려 주세요(홈택스에서 받은 그대로).`);
-  return readTaxInvoiceBytes(file.name, await fetchOurBlob(file.url));
+  return readTaxInvoiceBytes(file.name, await fetchOurBlob(file.url), tag);
 }
 
 /** PDF 바이트를 판독에 보낸다 — 파일을 받는 길과 따로(실제 세금계산서로 견줄 때 맥의 파일을 바로 넣는다) */
-export async function readTaxInvoiceBytes(name: string, bytes: Uint8Array): Promise<TaxInvoiceRead> {
-  const raw = await askPdfJson([{ name, buffer: Buffer.from(bytes), hash: '', mimeType: 'application/pdf' }], PROMPT, FEE_INVOICE_TAG);
+export async function readTaxInvoiceBytes(name: string, bytes: Uint8Array, tag: string = FEE_INVOICE_TAG): Promise<TaxInvoiceRead> {
+  const raw = await askPdfJson([{ name, buffer: Buffer.from(bytes), hash: '', mimeType: 'application/pdf' }], PROMPT, tag);
   if (raw && typeof raw === 'object' && 'error' in raw) throw new Error(`${name} 은 세금계산서로 읽히지 않습니다.`);
   return taxInvoiceReadOf(raw);
 }

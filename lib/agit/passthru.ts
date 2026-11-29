@@ -28,12 +28,20 @@
  * (L) · ★입금 예정일은 「매출수금매입내역_총괄」 시트의 그 차 「수금일자」★(ledgerInDateOf — 11-28 시험에서 찾았다: HB30 의 수금일자가 10월
  * 글의 입금 예정일과 같았고, 파일을 만든 날(11/19)에 HB31 은 앞날(11/26)이 적혀 있었다). 한백이 다른 날을 말하면 그 날이 이긴다
  * (lib/agit/passthru-run) · 시트에도 없으면 「입금 예정일 미정」(지어내지 않는다).
+ *
+ * ★하도급사 세금계산서와 맞춰 본다 — 엑셀의 줄은 세금계산서를 따른다★(한백 2026-11-29 「세금계산서 내역과 엑셀이 일치해야해. 세금계산서에 잇는
+ * 내역들은 엑셀에 있는 모든 항목들을 합친걸수도있어 … 엑셀에 올라가는 정보도 수정해줘야해」 — passthruInvoiceRowsOf). 11월(HB31차)에 한 하도급사가
+ * 매입내역 두 줄(준공 · 하자보수비)을 세금계산서 한 장으로 끊었는데 엑셀이 두 줄로 나가, 한백이 원본 엑셀의 두 줄을 「준공+하자보수비」 한 줄로
+ * 손으로 합쳤다. 이제 세금계산서마다 엑셀 한 줄이다: 공급가액 · 세액은 세금계산서 값, 내용 칸은 맡은 매입내역 줄의 구분을 이은 것
+ * (「HB31차_준공+하자보수비」), 계좌는 그 줄의 것. 거래처마다 세금계산서 공급가액 합 = 매입내역 줄의 공급가 합이어야 하고, 하나라도 어긋나면
+ * 짓지 않는다(세금계산서 없는 거래처 · 매입내역에 없는 공급자 · 공급받는자가 한백이 아님 · 합이 다름 · 세액이 10원 넘게 다름).
  * ★실제 금액 · 계좌 · 거래처는 공개 저장소에 적지 않는다★ — 시험은 지어낸 값이다.
  */
 import { won } from '@/lib/format';
 import { businessDayOnOrBefore, dayLabel, WEEKDAYS, weekdayOf } from '@/lib/business-days';
 import type { RemindPlan } from '@/lib/agents/open-purchase';
 import { AGIT_CC, AGIT_IMAGE_ALT, AGIT_IMAGE_SLOT, AGIT_PASSTHRU_KIND, AGIT_URGENT_TAG, safeName, type AgitPostText } from './post';
+import type { TaxInvoiceRead } from './fee';
 import type { PurchaseSheet } from './purchase-xlsx';
 
 /** 엑셀 칸 하나의 값 — 글자 또는 숫자(날짜는 엑셀의 날 수) */
@@ -59,19 +67,41 @@ export interface PassthruFile {
   name: string;
 }
 
-/** 한백 → 하도급사 한 줄 — 매입내역의 한 행 */
+/** 한백 → 하도급사 한 줄 — 엑셀(하도급 지급요청)의 한 줄. 엑셀에서 읽을 때는 매입내역의 한 행, 세금계산서와 맞춘 뒤에는 세금계산서 한 장 */
 export interface PassthruPayRow {
-  /** 엑셀 내용 칸 — 「HB31차_준공」(차수 · 매입내역 「구분」) */
+  /** 엑셀 내용 칸 — 「HB31차_준공」(차수 · 매입내역 「구분」) · 여러 줄을 합친 세금계산서면 「HB31차_준공+하자보수비」 */
   label: string;
   /** 거래처 */
   org: string;
-  /** 구분 — 준공 · 하자보수비 · 추가공사비 … */
+  /** 구분 — 준공 · 하자보수비 · 추가공사비 … (합친 줄이면 「준공+하자보수비」) */
   what: string;
   supply: number;
   vat: number;
   bank: string | null;
   account: string | null;
   holder: string | null;
+  /** 매입내역의 행 — 합친 줄이면 여럿(11-29 전에 지은 재료에는 없다) */
+  lines?: number[];
+}
+
+/** 대조를 거친 하도급사 세금계산서 한 장 — 엑셀의 한 줄이 이 한 장이다(agit_posts.passthru.invoices) */
+export interface PassthruInvoice {
+  file: PassthruFile;
+  /** 공급자 상호 — 세금계산서 그대로 */
+  supplier: string;
+  /** 작성일자 */
+  issued: string | null;
+  supply: number;
+  vat: number;
+  total: number;
+  /** 맞춘 매입내역의 행 */
+  lines: number[];
+}
+
+/** 세금계산서 한 장과 읽은 것(lib/agit/fee-read) */
+export interface PassthruInvoiceRead {
+  file: PassthruFile;
+  read: TaxInvoiceRead;
 }
 
 /** 패스스루 글의 재료 — agit_posts.passthru(migrations/0141). 승인 때 이것으로 다시 지어 본 글과 견준다 */
@@ -84,11 +114,13 @@ export interface AgitPassthruInput {
   receive: number;
   /** 플러그링크 입금 예정일 YYYY-MM-DD — 한백이 말한 날, 아니면 엑셀 총괄 시트의 그 차 「수금일자」(둘 다 없으면 null — 「미정」) */
   inDate: string | null;
-  /** 한백 → 하도급사 — 매입내역 그 차수 줄(한백 줄 빼고) */
+  /** 한백 → 하도급사 — 세금계산서마다 한 줄(passthruInvoiceRowsOf). 11-29 전에 지은 재료는 매입내역 그 차수 줄(한백 줄 빼고) 그대로다 */
   rows: PassthruPayRow[];
   /** 넘긴 한백사업내역리스트 — 재료의 출처(zip 에는 안 든다 — 차수 전부 · 한백 계좌까지 든 내부 장부다) */
   sheet: PassthruFile;
-  /** 넘긴 증빙 — 하도급사 세금계산서 · 공사하도급계약 · 기성산출물(zip 에 그대로 든다) */
+  /** 맞춰 본 하도급사 세금계산서 — rows 와 같은 차례 · zip 에 든다(11-29 전에 지은 재료에는 없다 — 세금계산서도 attach 에 있었다) */
+  invoices?: PassthruInvoice[];
+  /** 넘긴 그 밖의 증빙 — 공사하도급계약 · 기성산출물(zip 에 그대로 든다) */
   attach: PassthruFile[];
 }
 
@@ -120,8 +152,8 @@ const EPC_HEAD = { year: '해당년도', month: '해당월', round: '차수', su
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 const text = (v: Cell | undefined): string => (v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim());
-/** 상호에서 회사 꼴 · 빈칸을 걷는다 — 「㈜한백」 · 「한백 」 */
-const bareName = (s: string): string => s.replace(/주식회사|\(주\)|㈜|\s/g, '');
+/** 상호에서 회사 꼴 · 빈칸을 걷는다 — 「㈜한백」 · 「한백 」 · 세금계산서의 「주식회사 가나전기」 = 매입내역의 「가나전기」 */
+const bareName = (s: string): string => s.replace(/주식회사|유한회사|\(주\)|\(유\)|㈜|㈲|\s/g, '');
 /** 숫자 칸 — 엑셀의 떠도는 소수 자리(부가세가 소수 한 자리로 저장된 칸)는 원 단위로. 빈칸 · 글자는 null */
 function numOf(v: Cell | undefined): number | null {
   if (v === undefined || v === '') return null;
@@ -269,6 +301,7 @@ export function passthruReadOf(book: PassthruBook, round?: number | null): Passt
       bank: text(src.c[P.bank]) || null,
       account: /\d/.test(text(src.c[P.account])) ? text(src.c[P.account]) : null,
       holder: text(src.c[P.holder]) || null,
+      lines: [x.r],
     };
   });
   const paySum = rows.reduce((s, x) => s + x.supply, 0);
@@ -298,6 +331,165 @@ export function passthruReadOf(book: PassthruBook, round?: number | null): Passt
     own: { supply: own.reduce((s, x) => s + x.supply, 0), rows: own.length },
     notes,
   };
+}
+
+/* ── 세금계산서 대조 ── (한백 2026-11-29 「세금계산서 내역과 엑셀이 일치해야해 … 엑셀에 올라가는 정보도 수정해줘야해」) */
+
+/** 세액이 매입내역 부가세와 이만큼(장마다)까지 다르면 세금계산서 값으로 싣는다 — 줄마다 끊은 부가세의 차이. 넘으면 짓지 않는다 */
+const VAT_SLACK = 10;
+/** 줄 나누기를 찾는 걸음 상한 — 넘으면 「나눌 수 없음」(거래처 하나의 줄은 많아야 몇 줄이다) */
+const SPLIT_STEPS = 100_000;
+
+/**
+ * 거래처 하나의 줄(공급가)을 세금계산서마다 나눈다 — 세금계산서 k 의 공급가액 = 맡은 줄의 합, 줄은 쪼개지 않는다. 세금계산서 차례대로 맡은 줄의
+ * 자리(rows 의 번호 · 오름차순)를 돌려준다. 못 나누면 null(합이 다름 · 한 줄이 여러 장에 걸침 · 음수 줄이 있는데 여러 장).
+ */
+export function splitRowsByInvoice(rows: readonly number[], invoices: readonly number[]): number[][] | null {
+  const sum = (xs: readonly number[]) => xs.reduce((s, x) => s + x, 0);
+  if (invoices.length === 0 || sum(rows) !== sum(invoices)) return null;
+  if (invoices.length === 1) return [rows.map((_, i) => i)];
+  if (rows.some((x) => x <= 0)) return null;
+  const left = [...invoices];
+  const pick: number[] = [];
+  let steps = 0;
+  const go = (i: number): boolean => {
+    if (i === rows.length) return left.every((x) => x === 0);
+    if (++steps > SPLIT_STEPS) return false;
+    const tried = new Set<number>();
+    for (let k = 0; k < left.length; k++) {
+      /* 남은 액이 같은 세금계산서는 하나만 해 본다 — 뒤의 문제가 같다 */
+      if (left[k] < rows[i] || tried.has(left[k])) continue;
+      tried.add(left[k]);
+      left[k] -= rows[i];
+      pick[i] = k;
+      if (go(i + 1)) return true;
+      left[k] += rows[i];
+    }
+    return false;
+  };
+  return go(0) ? invoices.map((_, k) => pick.flatMap((p, i) => (p === k ? [i] : []))) : null;
+}
+
+/** 「349 · 352행(준공 · 하자보수비)」 — 매입내역 줄을 가리키는 말(행이 없는 옛 재료는 구분만) */
+function linesName(rows: readonly PassthruPayRow[]): string {
+  const lines = rows.flatMap((r) => r.lines ?? []);
+  const whats = rows.map((r) => r.what || '지급').join(' · ');
+  return lines.length ? `${lines.join(' · ')}행(${whats})` : `${whats} 줄`;
+}
+
+/**
+ * 하도급사 세금계산서와 엑셀(매입내역 그 차수 줄 — 한백 줄 뺀 것)을 맞추고, 엑셀의 줄을 세금계산서마다 한 줄로 다시 짓는다. 세금계산서는 공급자
+ * 상호로(없으면 예금주로) 거래처에 붙고, 거래처마다 세금계산서 공급가액 합 = 줄의 공급가 합이어야 한다. 한 장이 같은 거래처의 여러 줄을 합쳤으면
+ * 그 줄들이 한 줄이 된다(내용 칸은 구분을 「+」로 — 「HB31차_준공+하자보수비」, 한백이 11-29 원본 엑셀에서 손으로 합친 모양). 공급가액 · 세액은
+ * 세금계산서 값 — 세액이 그 줄들의 부가세와 10원 넘게 다르면 짓지 않는다. 줄의 차례는 매입내역 차례(합친 줄은 앞 줄 자리). 틀린 것을 다 모아 한 번에
+ * 던진다 — 정산 담당이 한백에게 그대로 말한다.
+ */
+export function passthruInvoiceRowsOf(round: number, rows: readonly PassthruPayRow[], invoices: readonly PassthruInvoiceRead[]): {
+  rows: PassthruPayRow[]; invoices: PassthruInvoice[]; notes: string[];
+} {
+  const tag = `HB${round}차`;
+  if (invoices.length === 0) throw new Error(`하도급사 세금계산서가 없습니다 — 매입내역 ${tag} 줄과 맞춰 볼 세금계산서 PDF 를 넘겨 주세요.`);
+  const problems: string[] = [];
+  const notes: string[] = [];
+
+  /* 한 장씩 — 다 읽혔는가 · 한백이 받은 것인가 · 금액 셋이 맞는가 */
+  type Inv = { file: PassthruFile; supplier: string; key: string; issued: string | null; supply: number; vat: number; total: number };
+  const good: Inv[] = [];
+  for (const { file, read } of invoices) {
+    const { supplier, receiver, supply, vat, total } = read;
+    if (!supplier || supply === null || vat === null || total === null || supply <= 0) {
+      problems.push(`${file.name} — 공급자 · 공급가액 · 세액 · 합계를 다 읽지 못했습니다(파일을 다시 넘겨 주세요).`);
+    } else if (!bareName(receiver ?? '').includes(HANBAEK)) {
+      problems.push(`${file.name} — 공급받는자가 한백이 아닙니다(${supplier} → ${receiver ?? '못 읽음'}). 하도급사가 한백에 끊은 세금계산서만 맞춰 봅니다.`);
+    } else if (supply + vat !== total) {
+      problems.push(`${file.name} — 금액이 맞지 않습니다(공급가액 ${won(supply)} + 세액 ${won(vat)} ≠ 합계 ${won(total)}).`);
+    } else if (Math.abs(vat - supply / 10) > VAT_SLACK) {
+      problems.push(`${file.name} — 세액 ${won(vat)}원이 공급가액 ${won(supply)}원의 10%와 다릅니다.`);
+    } else {
+      good.push({ file, supplier, key: bareName(supplier), issued: read.issued, supply, vat, total });
+    }
+  }
+
+  /* 거래처마다 — 매입내역 차례대로. 세금계산서는 상호로, 없으면 예금주로 붙인다(「가나전기」 ↔ 예금주 「주식회사 가나전기」) */
+  type Group = { org: string; key: string; names: Set<string>; rows: Array<{ row: PassthruPayRow; at: number }>; invs: Inv[] };
+  const groups: Group[] = [];
+  rows.forEach((row, at) => {
+    const key = bareName(row.org);
+    let g = groups.find((x) => x.key === key);
+    if (!g) groups.push((g = { org: row.org, key, names: new Set([key]), rows: [], invs: [] }));
+    if (row.holder) g.names.add(bareName(row.holder));
+    g.rows.push({ row, at });
+  });
+  for (const inv of good) {
+    const g = groups.find((x) => x.key === inv.key) ?? groups.find((x) => x.names.has(inv.key));
+    if (g) g.invs.push(inv);
+    else problems.push(`${inv.file.name} — 공급자 ${inv.supplier}는 매입내역 ${tag}의 하도급사(${groups.map((x) => x.org).join(' · ')})가 아닙니다.`);
+  }
+
+  const out: Array<{ at: number; k: number; row: PassthruPayRow; invoice: PassthruInvoice }> = [];
+  for (const g of groups) {
+    const all = g.rows.map((x) => x.row);
+    const rowSum = all.reduce((s, x) => s + x.supply, 0);
+    if (g.invs.length === 0) {
+      problems.push(`${g.org} 세금계산서가 없습니다(매입내역 ${linesName(all)} · 공급가 ${won(rowSum)}원) — 넘겨 주세요.`);
+      continue;
+    }
+    const invSum = g.invs.reduce((s, x) => s + x.supply, 0);
+    if (invSum !== rowSum) {
+      const twice = g.invs.some((a, i) => g.invs.some((b, j) => j > i && a.supply === b.supply && a.vat === b.vat && a.issued === b.issued));
+      problems.push(`${g.org} — 세금계산서 ${g.invs.length}장의 공급가액 합 ${won(invSum)}원이 매입내역 ${linesName(all)}의 공급가 합 `
+        + `${won(rowSum)}원과 다릅니다${twice ? ' — 같은 세금계산서를 두 번 넘긴 것 같습니다' : ''}.`);
+      continue;
+    }
+    const split = splitRowsByInvoice(all.map((x) => x.supply), g.invs.map((x) => x.supply));
+    const parts = split ? split.map((idx) => idx.map((i) => g.rows[i])) : null;
+    if (!parts) {
+      notes.push(`${g.org} 세금계산서 ${g.invs.length}장이 매입내역 줄을 그대로 나누지 않아(한 줄이 여러 장에 걸친다) 세금계산서마다 한 줄로 실었습니다 — 합은 같습니다.`);
+    }
+    /* 세액 — 세금계산서 값으로 싣는다. 맡은 줄의 부가세와 10원 넘게 다르면 짓지 않는다(나누지 못했으면 거래처 합으로 견준다) */
+    const pairs = parts ? g.invs.map((inv, k) => ({ invs: [inv], rows: parts[k] })) : [{ invs: g.invs, rows: g.rows }];
+    let vatOff = false;
+    for (const p of pairs) {
+      const a = p.invs.reduce((s, x) => s + x.vat, 0);
+      const b = p.rows.reduce((s, x) => s + x.row.vat, 0);
+      const where = linesName(p.rows.map((x) => x.row));
+      if (Math.abs(a - b) > VAT_SLACK * p.invs.length) {
+        problems.push(`${g.org} — 세금계산서 세액 ${won(a)}원이 매입내역 ${where}의 부가세 ${won(b)}원과 다릅니다.`);
+        vatOff = true;
+      } else if (a !== b) {
+        notes.push(`${g.org} 세액은 세금계산서 값(${won(a)}원)으로 실었습니다 — 매입내역 ${where}의 부가세는 ${won(b)}원.`);
+      }
+    }
+    if (vatOff) continue;
+    g.invs.forEach((inv, k) => {
+      const mine = parts ? parts[k] : g.rows;
+      const lines = mine.flatMap((x) => x.row.lines ?? []);
+      const what = [...new Set(mine.map((x) => x.row.what).filter(Boolean))].join('+');
+      const label = `${tag}_${what || '지급'}`;
+      /* 계좌 — 맡은 줄의 것(엑셀에서 읽을 때 빈 줄은 이미 같은 거래처의 다른 줄에서 빌렸다) */
+      const paid = mine.find((x) => x.row.account)?.row ?? mine[0].row;
+      if (new Set(mine.map((x) => x.row.account).filter(Boolean)).size > 1) {
+        notes.push(`${g.org} — 합친 줄(${linesName(mine.map((x) => x.row))})의 계좌가 서로 달라 앞 줄의 계좌를 실었습니다.`);
+      }
+      if (parts && mine.length > 1) {
+        notes.push(`${g.org} 세금계산서 1장(공급가액 ${won(inv.supply)}원)이 매입내역 ${linesName(mine.map((x) => x.row))}을 합친 것이라 `
+          + `엑셀에 한 줄(「${label}」)로 실었습니다.`);
+      }
+      out.push({
+        at: mine[0].at,
+        k,
+        row: {
+          label, org: g.org, what, supply: inv.supply, vat: inv.vat, bank: paid.bank, account: paid.account, holder: paid.holder, lines,
+        },
+        invoice: { file: inv.file, supplier: inv.supplier, issued: inv.issued, supply: inv.supply, vat: inv.vat, total: inv.total, lines },
+      });
+    });
+  }
+  if (problems.length) {
+    throw new Error([`세금계산서가 매입내역 ${tag} 줄과 맞지 않아 짓지 않았습니다.`, ...problems.map((p) => `- ${p}`)].join('\n'));
+  }
+  out.sort((a, b) => a.at - b.at || a.k - b.k);
+  return { rows: out.map((x) => x.row), invoices: out.map((x) => x.invoice), notes };
 }
 
 /**
@@ -355,7 +547,7 @@ const longDay = (day: string): string => {
 /** 글의 공사명 — 「플러그링크 마더EPC HB31차 (패스스루) 집행」(목록 · 감사기록의 이름 — lib/agit/post agitTitleOf 가 이 줄을 읽는다) */
 export const passthruTitleOf = (round: number): string => `플러그링크 마더EPC HB${round}차 (패스스루) 집행`;
 
-/** 부가세 — 매입내역의 값 그대로 더한다(세금계산서가 하도급사마다 한 장) */
+/** 부가세 — 엑셀 줄의 세액(세금계산서 값 · 옛 재료는 매입내역 값)을 그대로 더한다 */
 export const passthruVatOf = (input: Pick<AgitPassthruInput, 'rows'>): number => input.rows.reduce((s, r) => s + r.vat, 0);
 /** 내려줄 공급가 합 */
 export const passthruPayOf = (input: Pick<AgitPassthruInput, 'rows'>): number => input.rows.reduce((s, r) => s + r.supply, 0);
@@ -404,7 +596,7 @@ export interface AgitPassthruPlan {
   /** 엑셀 캡처 — 글의 청구금액 밑 그림(zip 에는 안 든다 — 10월 zip 그대로) */
   imageName: string;
   sheet: PurchaseSheet;
-  /** 넘긴 증빙 — 이름이 겹치면 뒤에 (2) */
+  /** zip 에 넣을 파일 — 맞춰 본 세금계산서(엑셀 줄 차례) · 그 밖의 증빙. 이름이 겹치면 뒤에 (2) */
   attach: PassthruFile[];
 }
 
@@ -422,7 +614,7 @@ function uniqueNames(files: readonly PassthruFile[]): PassthruFile[] {
   });
 }
 
-/** 패스스루 글의 첨부 — 구매요청간소화 엑셀(하도급사마다 한 줄 · 세액은 매입내역 값) · 넘긴 증빙 */
+/** 패스스루 글의 첨부 — 구매요청간소화 엑셀(세금계산서마다 한 줄 · 세액은 세금계산서 값 — 옛 재료는 매입내역 줄 · 값) · 세금계산서 · 그 밖의 증빙 */
 export function agitPassthruBundleOf(payDate: string, input: AgitPassthruInput, madeOn: string): AgitPassthruPlan {
   const [, m] = input.month.split('-').map(Number);
   const mon = passthruMonthName(input.month);
@@ -449,7 +641,7 @@ export function agitPassthruBundleOf(payDate: string, input: AgitPassthruInput, 
         note: '',
       })),
     },
-    attach: uniqueNames(input.attach),
+    attach: uniqueNames([...(input.invoices ?? []).map((x) => x.file), ...input.attach]),
   };
 }
 
@@ -491,7 +683,8 @@ export function passthruRemindPlan(due: PassthruRemindDue, today: string): Remin
         : `${passthruMonthName(due.month)} 플러그링크 패스스루 집행 상신 — 오늘이 알림 날입니다(매월 ${PASSTHRU_REMIND_DAY}일).`,
       '이번 차수가 든 한백사업내역리스트 엑셀을 이 대화에 넘겨 주세요 — 차수 · 하도급사 지급 줄 · 플러그링크에서 받을 돈 · 지급일 · 입금 예정일은 '
         + '콘솔이 엑셀에서 읽어 긴급구매요청 초안을 짓습니다(입금 예정일은 「매출수금매입내역_총괄」 시트의 「수금일자」 — 다른 날이면 알려 주세요). '
-        + '하도급사 세금계산서 · 공사하도급계약서 PDF 도 같이 넘기면 첨부 zip 에 넣습니다.',
+        + '하도급사 세금계산서 PDF 도 같이 넘겨 주세요 — 콘솔이 읽어 매입내역 줄과 맞춰 보고(한 장이 여러 줄을 합친 것이면 엑셀에도 한 줄로) '
+        + '첨부 zip 에 넣습니다. 공사하도급계약서 등 다른 증빙도 넘기면 같이 넣습니다.',
       '아지트에 올리면 이 할 일이 저절로 끝납니다.',
     ].join('\n'),
     alarm: {

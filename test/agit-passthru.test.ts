@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
 import {
-  agitPassthruBundleOf, agitPassthruPostOf, excelDayOf, latestPassthruRound, ledgerInDateOf, passthruDayOf, passthruReadOf, passthruRemindDue,
-  passthruRemindKey, passthruRemindPlan, purchaseRoundOf, type AgitPassthruInput, type Cell, type PassthruBook, type SheetRow,
+  agitPassthruBundleOf, agitPassthruPostOf, excelDayOf, latestPassthruRound, ledgerInDateOf, passthruDayOf, passthruInvoiceRowsOf, passthruReadOf,
+  passthruRemindDue, passthruRemindKey, passthruRemindPlan, purchaseRoundOf, splitRowsByInvoice, type AgitPassthruInput, type Cell, type PassthruBook,
+  type PassthruInvoiceRead, type PassthruPayRow, type SheetRow,
 } from '@/lib/agit/passthru';
+import type { TaxInvoiceRead } from '@/lib/agit/fee';
 import { passthruBookOf, passthruSheetBrief } from '@/lib/agit/passthru-read';
 import { sheetText } from '@/lib/agents/file-text';
 import {
@@ -85,9 +87,18 @@ describe('엑셀 읽기 — 매입내역 · EPC사업내역리스트', () => {
     expect(r.payDate).toBe('2026-11-27');
     expect(r.own).toEqual({ supply: 500_000, rows: 1 });
     expect(r.rows).toEqual([
-      { label: 'HB98차_준공', org: '가나전기', what: '준공', supply: 1_000_000, vat: 100_000, bank: '가상은행', account: '000-11-2222', holder: '가나전기' },
-      { label: 'HB98차_하자보수비', org: '가나전기', what: '하자보수비', supply: 200_000, vat: 20_000, bank: '가상은행', account: '000-11-2222', holder: '가나전기' },
-      { label: 'HB98차_추가공사비', org: '다라이브이', what: '추가공사비', supply: 300_000, vat: 30_000, bank: '나라은행', account: '111-222-333333', holder: '다라이브이' },
+      {
+        label: 'HB98차_준공', org: '가나전기', what: '준공', supply: 1_000_000, vat: 100_000, bank: '가상은행', account: '000-11-2222', holder: '가나전기',
+        lines: [10],
+      },
+      {
+        label: 'HB98차_하자보수비', org: '가나전기', what: '하자보수비', supply: 200_000, vat: 20_000, bank: '가상은행', account: '000-11-2222',
+        holder: '가나전기', lines: [12],
+      },
+      {
+        label: 'HB98차_추가공사비', org: '다라이브이', what: '추가공사비', supply: 300_000, vat: 30_000, bank: '나라은행', account: '111-222-333333',
+        holder: '다라이브이', lines: [13],
+      },
     ]);
     expect(r.notes).toEqual(['가나전기 하자보수비(매입내역 12행)에 계좌가 없어 같은 거래처의 HB98차 줄(10행) 계좌를 썼습니다.']);
     /* 입금 예정일 — 총괄 수금내역의 HB98 줄 「수금일자」(정산 줄 HB98_1 · 매출내역의 HB98 줄이 아니다) */
@@ -154,6 +165,145 @@ describe('엑셀 읽기 — 매입내역 · EPC사업내역리스트', () => {
     expect(passthruDayOf('', '입금 예정일')).toBeNull();
     expect(passthruDayOf(undefined, '입금 예정일')).toBeNull();
     expect(() => passthruDayOf('11월 26일', '입금 예정일')).toThrow('입금 예정일은 YYYY-MM-DD 로 줍니다.');
+  });
+});
+
+describe('세금계산서 대조 — 엑셀 줄은 세금계산서를 따른다 (한백 2026-11-29 「세금계산서 내역과 엑셀이 일치해야해」)', () => {
+  /** 지어낸 세금계산서 한 장 — 받는 쪽은 한백 */
+  const inv = (name: string, supplier: string, supply: number, vat: number, over: Partial<TaxInvoiceRead> = {}): PassthruInvoiceRead => ({
+    file: { url: `https://x.private.blob.vercel-storage.com/agent-files/settlement/${encodeURIComponent(name)}.pdf`, name: `${name}.pdf` },
+    read: { supplier, receiver: '(주)한백', issued: '2026-11-15', supply, vat, total: supply + vat, item: null, month: null, ...over },
+  });
+  /** 매입내역 HB98차의 하도급사 줄 — 가나전기 준공(10행) · 가나전기 하자보수비(12행 · 계좌는 10행에서 빌림) · 다라이브이 추가공사비(13행) */
+  const ROWS = passthruReadOf(BOOK).rows;
+  const pay = (r: number, what: string, supply: number, over: Partial<PassthruPayRow> = {}): PassthruPayRow => ({
+    label: `HB98차_${what}`, org: '가나전기', what, supply, vat: supply / 10, bank: '가상은행', account: '000-11-2222', holder: '가나전기', lines: [r], ...over,
+  });
+  const failOf = (fn: () => unknown): string[] => {
+    try {
+      fn();
+    } catch (e) {
+      return (e as Error).message.split('\n');
+    }
+    throw new Error('던지지 않았다');
+  };
+
+  it('한 장이 두 줄(준공 · 하자보수비)을 합쳤으면 엑셀에 한 줄 — 금액은 세금계산서 값 · 줄의 차례는 매입내역 차례', () => {
+    const got = passthruInvoiceRowsOf(98, ROWS, [inv('다라이브이', '다라이브이', 300_000, 30_000), inv('가나전기', '주식회사 가나전기', 1_200_000, 120_000)]);
+    expect(got.rows).toEqual([
+      {
+        label: 'HB98차_준공+하자보수비', org: '가나전기', what: '준공+하자보수비', supply: 1_200_000, vat: 120_000, bank: '가상은행', account: '000-11-2222',
+        holder: '가나전기', lines: [10, 12],
+      },
+      ROWS[2],
+    ]);
+    expect(got.invoices.map((v) => [v.file.name, v.supplier, v.issued, v.supply, v.vat, v.total, v.lines])).toEqual([
+      ['가나전기.pdf', '주식회사 가나전기', '2026-11-15', 1_200_000, 120_000, 1_320_000, [10, 12]],
+      ['다라이브이.pdf', '다라이브이', '2026-11-15', 300_000, 30_000, 330_000, [13]],
+    ]);
+    expect(got.notes).toEqual([
+      '가나전기 세금계산서 1장(공급가액 1,200,000원)이 매입내역 10 · 12행(준공 · 하자보수비)을 합친 것이라 엑셀에 한 줄(「HB98차_준공+하자보수비」)로 실었습니다.',
+    ]);
+    /* 엑셀 · 글은 맞춘 줄로 — 지급 2건 · 세액은 세금계산서 값 */
+    const input = { ...inputOf(), rows: got.rows, invoices: got.invoices };
+    expect(agitPassthruPostOf('2026-11-27', input)).toMatchObject({ total: 1_500_000, batches: 2 });
+    expect(agitPassthruBundleOf('2026-11-27', input, '2026-11-25').sheet.rows.map((x) => [x.content, x.org, x.supply, x.vat])).toEqual([
+      ['HB98차_준공+하자보수비', '가나전기', 1_200_000, 120_000],
+      ['HB98차_추가공사비', '다라이브이', 300_000, 30_000],
+    ]);
+  });
+
+  it('줄마다 한 장이면 줄은 그대로 · 세금계산서를 어떤 차례로 넘겨도 매입내역 차례', () => {
+    const got = passthruInvoiceRowsOf(98, ROWS, [
+      inv('가나 하자', '가나전기', 200_000, 20_000), inv('다라', '다라이브이', 300_000, 30_000), inv('가나 준공', '가나전기', 1_000_000, 100_000),
+    ]);
+    expect(got.rows).toEqual(ROWS);
+    expect(got.invoices.map((v) => v.file.name)).toEqual(['가나 준공.pdf', '가나 하자.pdf', '다라.pdf']);
+    expect(got.notes).toEqual([]);
+  });
+
+  it('세 줄을 두 장으로 — 합이 맞는 줄끼리 묶는다', () => {
+    const rows = [pay(20, '준공', 500_000), pay(21, '하자보수비', 300_000), pay(22, '추가공사비', 200_000)];
+    const got = passthruInvoiceRowsOf(98, rows, [inv('가', '가나전기', 700_000, 70_000), inv('나', '가나전기', 300_000, 30_000)]);
+    expect(got.rows.map((x) => [x.label, x.supply, x.vat, x.lines])).toEqual([
+      ['HB98차_준공+추가공사비', 700_000, 70_000, [20, 22]],
+      ['HB98차_하자보수비', 300_000, 30_000, [21]],
+    ]);
+    expect(splitRowsByInvoice([500, 300, 200], [700, 300])).toEqual([[0, 2], [1]]);
+    expect(splitRowsByInvoice([1, 2], [3])).toEqual([[0, 1]]);
+    expect(splitRowsByInvoice([1, 2], [4])).toBeNull();
+    expect(splitRowsByInvoice([300], [200, 100])).toBeNull();
+    expect(splitRowsByInvoice([100, -50], [25, 25])).toBeNull();
+    expect(splitRowsByInvoice([5, 5, 5, 5], [10, 10])).toEqual([[0, 1], [2, 3]]);
+  });
+
+  it('한 줄이 여러 장에 걸치면 — 합이 같으면 세금계산서마다 한 줄(구분은 그 거래처 줄의 것)', () => {
+    const got = passthruInvoiceRowsOf(98, [ROWS[2]], [inv('다라 1', '다라이브이', 200_000, 20_000), inv('다라 2', '다라이브이', 100_000, 10_000)]);
+    expect(got.rows.map((x) => [x.label, x.org, x.supply, x.vat, x.bank, x.lines])).toEqual([
+      ['HB98차_추가공사비', '다라이브이', 200_000, 20_000, '나라은행', [13]],
+      ['HB98차_추가공사비', '다라이브이', 100_000, 10_000, '나라은행', [13]],
+    ]);
+    expect(got.notes).toEqual(['다라이브이 세금계산서 2장이 매입내역 줄을 그대로 나누지 않아(한 줄이 여러 장에 걸친다) 세금계산서마다 한 줄로 실었습니다 — 합은 같습니다.']);
+  });
+
+  it('세액 — 10원 안의 차이는 세금계산서 값으로 · 넘으면 짓지 않는다', () => {
+    const near = passthruInvoiceRowsOf(98, ROWS, [inv('가나', '가나전기', 1_200_000, 119_995), inv('다라', '다라이브이', 300_000, 30_000)]);
+    expect(near.rows[0]).toMatchObject({ supply: 1_200_000, vat: 119_995 });
+    expect(near.notes).toContain('가나전기 세액은 세금계산서 값(119,995원)으로 실었습니다 — 매입내역 10 · 12행(준공 · 하자보수비)의 부가세는 120,000원.');
+    const rows = [ROWS[0], { ...ROWS[1], vat: 10_000 }, ROWS[2]];
+    expect(failOf(() => passthruInvoiceRowsOf(98, rows, [inv('가나', '가나전기', 1_200_000, 120_000), inv('다라', '다라이브이', 300_000, 30_000)]))).toEqual([
+      '세금계산서가 매입내역 HB98차 줄과 맞지 않아 짓지 않았습니다.',
+      '- 가나전기 — 세금계산서 세액 120,000원이 매입내역 10 · 12행(준공 · 하자보수비)의 부가세 110,000원과 다릅니다.',
+    ]);
+  });
+
+  it('예금주로도 붙인다 — 매입내역의 거래처가 줄임말이어도', () => {
+    const rows = [pay(30, '준공', 1_000_000, { org: '가나', holder: '주식회사 가나전기' })];
+    const got = passthruInvoiceRowsOf(98, rows, [inv('가나', '가나전기 주식회사', 1_000_000, 100_000)]);
+    expect(got.rows[0]).toMatchObject({ org: '가나', label: 'HB98차_준공', supply: 1_000_000 });
+  });
+
+  it('합친 줄의 계좌가 다르면 앞 줄의 계좌 · 짚는다', () => {
+    const rows = [pay(40, '준공', 1_000_000), pay(41, '하자보수비', 200_000, { account: '000-99-8888' })];
+    const got = passthruInvoiceRowsOf(98, rows, [inv('가나', '가나전기', 1_200_000, 120_000)]);
+    expect(got.rows[0]).toMatchObject({ account: '000-11-2222', lines: [40, 41] });
+    expect(got.notes).toContain('가나전기 — 합친 줄(40 · 41행(준공 · 하자보수비))의 계좌가 서로 달라 앞 줄의 계좌를 실었습니다.');
+  });
+
+  it('맞지 않으면 짓지 않는다 — 틀린 것을 다 모아 한 번에(정산 담당이 그대로 한백에게)', () => {
+    expect(() => passthruInvoiceRowsOf(98, ROWS, [])).toThrow('하도급사 세금계산서가 없습니다 — 매입내역 HB98차 줄과 맞춰 볼 세금계산서 PDF 를 넘겨 주세요.');
+    expect(failOf(() => passthruInvoiceRowsOf(98, ROWS, [
+      inv('가나', '가나전기', 1_100_000, 110_000),
+      inv('마바', '마바설비', 50_000, 5_000),
+      inv('충전매출', '주식회사 한백', 900_000, 90_000, { receiver: '플러그링크' }),
+      inv('셈 틀림', '다라이브이', 300_000, 30_000, { total: 333_000 }),
+      inv('흐림', '다라이브이', 300_000, 30_000, { supply: null }),
+    ]))).toEqual([
+      '세금계산서가 매입내역 HB98차 줄과 맞지 않아 짓지 않았습니다.',
+      '- 충전매출.pdf — 공급받는자가 한백이 아닙니다(주식회사 한백 → 플러그링크). 하도급사가 한백에 끊은 세금계산서만 맞춰 봅니다.',
+      '- 셈 틀림.pdf — 금액이 맞지 않습니다(공급가액 300,000 + 세액 30,000 ≠ 합계 333,000).',
+      '- 흐림.pdf — 공급자 · 공급가액 · 세액 · 합계를 다 읽지 못했습니다(파일을 다시 넘겨 주세요).',
+      '- 마바.pdf — 공급자 마바설비는 매입내역 HB98차의 하도급사(가나전기 · 다라이브이)가 아닙니다.',
+      '- 가나전기 — 세금계산서 1장의 공급가액 합 1,100,000원이 매입내역 10 · 12행(준공 · 하자보수비)의 공급가 합 1,200,000원과 다릅니다.',
+      '- 다라이브이 세금계산서가 없습니다(매입내역 13행(추가공사비) · 공급가 300,000원) — 넘겨 주세요.',
+    ]);
+    /* 같은 세금계산서를 두 번 넘겼으면 그렇다고 · 세액이 10% 가 아니면 */
+    expect(failOf(() => passthruInvoiceRowsOf(98, ROWS, [
+      inv('가나', '가나전기', 1_200_000, 120_000), inv('가나 (2)', '가나전기', 1_200_000, 120_000), inv('다라', '다라이브이', 300_000, 29_000),
+    ]))).toEqual([
+      '세금계산서가 매입내역 HB98차 줄과 맞지 않아 짓지 않았습니다.',
+      '- 다라.pdf — 세액 29,000원이 공급가액 300,000원의 10%와 다릅니다.',
+      '- 가나전기 — 세금계산서 2장의 공급가액 합 2,400,000원이 매입내역 10 · 12행(준공 · 하자보수비)의 공급가 합 1,200,000원과 다릅니다 — 같은 세금계산서를 두 번 넘긴 것 같습니다.',
+      '- 다라이브이 세금계산서가 없습니다(매입내역 13행(추가공사비) · 공급가 300,000원) — 넘겨 주세요.',
+    ]);
+  });
+
+  it('첨부 zip — 세금계산서(엑셀 줄 차례)가 먼저 · 그 밖의 증빙 · 옛 재료(세금계산서 칸 없음)는 첨부 그대로', () => {
+    const got = passthruInvoiceRowsOf(98, ROWS, [inv('다라이브이', '다라이브이', 300_000, 30_000), inv('가나전기', '가나전기', 1_200_000, 120_000)]);
+    const contract = { url: 'https://x.private.blob.vercel-storage.com/agent-files/settlement/d/con.pdf', name: '가나전기.pdf' };
+    const plan = agitPassthruBundleOf('2026-11-27', { ...inputOf(), rows: got.rows, invoices: got.invoices, attach: [contract] }, '2026-11-25');
+    expect(plan.attach.map((f) => f.name)).toEqual(['가나전기.pdf', '다라이브이.pdf', '가나전기 (2).pdf']);
+    expect(agitPassthruBundleOf('2026-11-27', inputOf({ attach: [INV] }), '2026-11-25').attach).toEqual([INV]);
   });
 });
 

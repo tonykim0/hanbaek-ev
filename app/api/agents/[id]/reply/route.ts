@@ -214,11 +214,12 @@ async function answer(
           };
         },
         /*
-         * 플러그링크 패스스루 집행 글 — 한백이 이 대화에 넘긴 한백사업내역리스트 엑셀을 콘솔이 칸으로 읽어 짓는다(lib/agit/passthru-run).
-         * 엑셀 · 증빙 파일은 이 담당에게 넘긴 것만
+         * 플러그링크 패스스루 집행 글 — 한백이 이 대화에 넘긴 한백사업내역리스트 엑셀을 콘솔이 칸으로 읽고, 하도급사 세금계산서를 읽어 맞춰 짓는다
+         * (lib/agit/passthru-run). 엑셀 · 세금계산서 · 증빙 파일은 이 담당에게 넘긴 것만
          */
         agitPassthruDraft: async (q: {
-          sheetFileId: string; attachFileIds: string[]; round: number | null; inDate: string | null; payDate: string | null; again: boolean;
+          sheetFileId: string; invoiceFileIds: string[]; attachFileIds: string[]; round: number | null; inDate: string | null;
+          payDate: string | null; again: boolean;
         }) => {
           const fileOf = async (id: string, what: string) => {
             const f = await repo.agentFileOf(agentId, id, actor);
@@ -226,16 +227,19 @@ async function answer(
             return { url: f.url, name: f.name };
           };
           const sheetFile = await fileOf(q.sheetFileId, '한백사업내역리스트 엑셀');
+          const invoices = [];
+          for (const id of q.invoiceFileIds) invoices.push(await fileOf(id, '하도급사 세금계산서'));
           const attach = [];
           for (const id of q.attachFileIds) attach.push(await fileOf(id, '첨부할 증빙'));
           const { post, plan, input, read, inDateFrom } = await draftAgitPassthruPost(actor, {
-            sheetFile, attach, round: q.round, inDate: q.inDate, payDate: q.payDate, again: q.again,
+            sheetFile, invoices, attach, round: q.round, inDate: q.inDate, payDate: q.payDate, again: q.again,
           });
           agitDrafted.push(post.id);
           return {
             id: post.id, plan, name: agitPostName(post), payDate: post.payDate, round: input.round, month: input.month,
             receive: input.receive, pay: passthruPayOf(input), vat: passthruVatOf(input),
-            rows: input.rows.map((r) => ({ org: r.org, supply: r.supply })), own: read.own,
+            rows: input.rows.map((r) => ({ label: r.label, org: r.org, supply: r.supply, vat: r.vat, lines: r.lines ?? [] })), own: read.own,
+            invoices: (input.invoices ?? []).map((v) => ({ name: v.file.name, supplier: v.supplier, issued: v.issued, supply: v.supply })),
             inDate: input.inDate, inDateFrom, attach: input.attach.map((f) => f.name), notes: read.notes,
           };
         },
