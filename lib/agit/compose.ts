@@ -26,6 +26,10 @@ export const SEL = {
   assigneeLabel: '.message-form-group__body .template-message-form__assignees .multi-value-input__label',
   assigneeText: '.message-form-group__body .template-message-form__assignees .multi-value-input__label-text',
   assigneeOption: '.message-form-group__body .template-message-form__assignees .mention-autocomplete__list li',
+  /** 후보 칸 안의 아지트 ID — 「아지트ID (이름) - 소속」의 앞 */
+  assigneeOptionId: '.user-display-name__id',
+  /** ↵ 가 넣을 후보(↓↑ 로 옮긴다 · 마우스를 올려도 안 바뀐다) — 고르개가 아니라 칸의 이름 */
+  assigneeOptionActive: 'mention-autocomplete__item--active',
   fileInput: '.message-form-group__body .message-form > input[type=file], .message-form-group__body .message-form input.attachments-box__file-input',
   submit: '.message-form-group__body button.message-form-submit-control__submit-button',
 } as const;
@@ -115,7 +119,56 @@ async function clickWhenShown(page: Page, selector: string, text: string, what: 
   await el.click();
 }
 
-/** 요청 담당을 콘솔의 「요청 담당」 그대로 — 글양식이 미리 넣은 사람이 다르면 빼고 모자란 사람은 넣는다 */
+/** 담당 후보 — 보이는 칸마다 아지트 ID 와 ↵ 가 넣을 칸인지(ID 칸이 없으면 첫 낱말) */
+const assigneeOptions = (page: Page) => page.evaluate((s: { option: string; id: string; active: string }) =>
+  [...document.querySelectorAll(s.option)].filter((li) => (li as HTMLElement).offsetParent !== null).map((li) => ({
+    id: (li.querySelector(s.id)?.textContent ?? (li.textContent ?? '').trim().split(/\s+/)[0] ?? '').trim(),
+    active: li.classList.contains(s.active),
+  })), { option: SEL.assigneeOption, id: SEL.assigneeOptionId, active: SEL.assigneeOptionActive });
+
+/**
+ * 요청 담당 한 사람 — 입력칸에 아지트 ID 를 치고, 후보 중 ID 가 꼭 그것인 칸을 ↓↑ 로 골라 ↵.
+ * ★후보를 마우스로 누르지 않는다★(2026-11-29 운영 「요청 담당이 맞지 않는다」 — 글양식이 요청 담당 한 사람을 넣어 두고, 둘째 담당을
+ * 누르다 멈췄다): 누르는 순간 입력칸 포커스가 빠지고 아지트가 조금 뒤 후보 목록을 닫는다. 서버 브라우저는 느려 누르고 떼는 사이에
+ * 목록이 닫혀 누른 것이 사라졌다 — 맥 크롬에서 누르고 400ms 뒤에 떼면 같은 꼴(칸에 글양식의 한 사람 · 입력칸에 친 ID)이고 50ms 면 들어간다.
+ * ↵ 는 포커스를 안 옮긴다. 입력칸은 <form> 밖이라 ↵ 가 글을 올리지 않는다(같은 날 확인). 쓰는 칸 본문의 멘션 목록은 포커스가 빠져도
+ * 안 닫혀(400ms 눌러도 들어간다) cc 는 누르기 그대로다.
+ */
+async function addAssignee(page: Page, id: string): Promise<'ok' | 'no-option' | 'not-added'> {
+  if ((await assigneesNow(page)).includes(id)) return 'ok';
+  /* 입력칸 — 화면 가운데로 · 마우스 없이 포커스. 남은 글자는 지운다 — 빈 칸의 ⌫ 는 앞 담당을 지우니 글자가 있을 때만 */
+  const left = await page.$eval(SEL.assigneeInput, (el) => {
+    const input = el as HTMLInputElement;
+    input.scrollIntoView({ block: 'center' });
+    input.focus();
+    input.select();
+    return input.value.length;
+  });
+  if (left) await page.keyboard.press('Backspace');
+  await page.keyboard.type(id, { delay: 60 });
+  const shown = await page.waitForFunction((s: { option: string; id: string }, t: string) =>
+    [...document.querySelectorAll(s.option)].some((li) => (li as HTMLElement).offsetParent !== null
+      && (li.querySelector(s.id)?.textContent ?? (li.textContent ?? '').trim().split(/\s+/)[0] ?? '').trim() === t),
+  { timeout: 15_000, polling: 300 }, { option: SEL.assigneeOption, id: SEL.assigneeOptionId }, id).then(() => true, () => false);
+  if (!shown) return 'no-option';
+  /* ↵ 가 넣을 칸을 그 사람으로 — ID 가 다른 ID 의 앞부분이면(「hong」 · 「hong.gd」) 둘 다 뜬다 */
+  for (let step = 0; step < 50; step++) {
+    const list = await assigneeOptions(page);
+    const at = list.findIndex((o) => o.id === id);
+    const now = list.findIndex((o) => o.active);
+    if (at < 0) return 'not-added';
+    if (at === now) break;
+    await page.keyboard.press(now < 0 || at > now ? 'ArrowDown' : 'ArrowUp');
+    await sleep(150);
+  }
+  if ((await assigneeOptions(page)).find((o) => o.active)?.id !== id) return 'not-added';
+  await page.keyboard.press('Enter');
+  /* 담당 칸에 설 때까지 — 서버 브라우저가 느리다 */
+  return page.waitForFunction((sel: string, t: string) => [...document.querySelectorAll(sel)].some((e) => (e.textContent ?? '').trim() === t),
+    { timeout: 5_000, polling: 200 }, SEL.assigneeText, id).then(() => 'ok' as const, () => 'not-added' as const);
+}
+
+/** 요청 담당을 콘솔의 「요청 담당」 그대로 — 글양식이 미리 넣은 사람(두 글양식 다 한 사람을 넣어 둔다)이 다르면 빼고 모자란 사람은 넣는다 */
 async function setAssignees(page: Page, want: readonly string[]): Promise<void> {
   for (const extra of (await assigneesNow(page)).filter((x) => !want.includes(x))) {
     await page.evaluate((sel: string, name: string) => {
@@ -125,14 +178,18 @@ async function setAssignees(page: Page, want: readonly string[]): Promise<void> 
     await sleep(500);
   }
   for (const id of want) {
-    if ((await assigneesNow(page)).includes(id)) continue;
-    await page.click(SEL.assigneeInput);
-    await page.type(SEL.assigneeInput, id, { delay: 60 });
-    await clickWhenShown(page, SEL.assigneeOption, id, '요청 담당');
-    await sleep(600);
+    /* 한 번 더 — 후보가 늦게 뜨거나 ↵ 가 먹지 않은 때 */
+    let got = await addAssignee(page, id);
+    if (got !== 'ok') got = await addAssignee(page, id);
+    if (got === 'no-option') throw new Error(`요청 담당 후보에 ${id} 가 안 나온다 — 정산 담당 화면 「요청 담당」의 아지트 ID 를 확인해 주세요`);
   }
   const now = await assigneesNow(page);
-  if (now.length !== want.length || want.some((x) => !now.includes(x))) throw new Error(`요청 담당이 맞지 않는다 — ${now.join(', ')}`);
+  const missing = want.filter((x) => !now.includes(x));
+  const extra = now.filter((x) => !want.includes(x));
+  if (missing.length || extra.length) {
+    const what = [missing.length && `못 넣음 ${missing.join(', ')}`, extra.length && `못 뺌 ${extra.join(', ')}`].filter(Boolean).join(' · ');
+    throw new Error(`요청 담당이 맞지 않는다 — ${what} · 칸에 ${now.join(', ') || '없음'}`);
+  }
 }
 
 /**
