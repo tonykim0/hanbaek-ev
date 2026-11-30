@@ -29,19 +29,20 @@ import { siteMatchOf, type SiteRef } from './site-match';
  */
 export type EvidenceDoc =
   | '행위신고' | '사용검사' | '계약서' | '양수도계약서' | '안전점검' | '한전포털' | '공문' | '사진대지'
-  | '도면' | '사진' | '의결서' | '신청서' | '기타'
+  | '도면' | '사진' | '의결서' | '신청서' | '설치확인서' | '기타'
   | '필증' | '회의록';
 
 /** 판독이 고르는 종류 — 옛 말(필증 · 회의록)은 빼고 */
 export const EVIDENCE_DOCS: EvidenceDoc[] = [
-  '행위신고', '사용검사', '계약서', '양수도계약서', '안전점검', '한전포털', '공문', '사진대지', '도면', '사진', '의결서', '신청서', '기타',
+  '행위신고', '사용검사', '계약서', '양수도계약서', '안전점검', '한전포털', '공문', '사진대지', '도면', '사진', '의결서', '신청서', '설치확인서', '기타',
 ];
 
 /** 화면의 이름 */
 export const DOC_LABEL: Record<EvidenceDoc, string> = {
   행위신고: '행위신고증명서', 사용검사: '사용검사 공문', 계약서: '설치 계약서', 양수도계약서: '자산양수도계약서',
   안전점검: '전기안전점검확인서', 한전포털: '한전 전력데이터 개방 포털 내역', 공문: '공문', 사진대지: '사진대지',
-  도면: '설계도면', 사진: '사진', 의결서: '입대의 의결서·회의록', 신청서: '설치 신청서', 기타: '기타', 필증: '필증', 회의록: '회의록',
+  도면: '설계도면', 사진: '사진', 의결서: '입대의 의결서·회의록', 신청서: '설치 신청서', 설치확인서: '설치 완료 확인서',
+  기타: '기타', 필증: '필증', 회의록: '회의록',
 };
 
 /**
@@ -49,15 +50,21 @@ export const DOC_LABEL: Record<EvidenceDoc, string> = {
  * 승인된 예: 설치 당시 계약서 · 한전 「전력데이터 개방 포털」 내역 · 전기안전점검확인서 · 철거 · 증설의 사용검사 관련 지자체 공문 ·
  * 공문 및 사진대지(공인기관 공문만 — 행위일자 · 기수 · 내용 · 도로명주소가 다 적혀야) · 준공 당시 건설사 설계도면.
  * 그 밖은 「신청 자체가 불가」하다. 한백: 자산양수도계약서는 인정 안 된다(설치가 아니라 운영사가 바뀐 것이다).
- *   ok  인정 — 행위신고증명서는 그 신고의 행위(증설 · 철거)를 받치는 지자체 증명서로 본다(「행위 전」 수로 지금 수를 받치는 것만 안 된다)
+ *   ok  인정 — 행위신고증명서는 그 신고의 행위(증설 · 철거)를 받치는 지자체 증명서로 본다(「행위 전」 수로 지금 수를 받치는 것만 안 된다).
+ *       ★단 수량이 적힌 것만★(한백 2026-12-01 「행위신고증명서에 반드시 수량이 있어야해. 수량이 없는 것들은 불인정」) — accepted()
  *   no  인정 안 됨 — 줄이 어긋남이 된다
- *   ask 사람이 본다 — 사진대지(공문과 같이여야) · 종류를 못 가린 것
+ *   ask 사람이 본다 — 사진대지(공문과 같이여야) · 종류를 못 가린 것 · 운영사가 발급한 설치 완료 확인서(공단 목록에 없다 —
+ *       한백 2026-12-01 「이건 모호. 공단 반려가능성있음」 — 막지도 통과시키지도 않고 반려될 수 있다고 짚는다)
  */
 export const EVIDENCE_ACCEPT: Record<EvidenceDoc, 'ok' | 'no' | 'ask'> = {
   행위신고: 'ok', 사용검사: 'ok', 계약서: 'ok', 안전점검: 'ok', 한전포털: 'ok', 공문: 'ok', 도면: 'ok', 필증: 'ok',
   양수도계약서: 'no', 사진: 'no', 의결서: 'no', 신청서: 'no', 회의록: 'no',
-  사진대지: 'ask', 기타: 'ask',
+  사진대지: 'ask', 설치확인서: 'ask', 기타: 'ask',
 };
+
+/** 공단이 인정하는 증빙인가 — 종류가 인정이어도 수량 없는 행위신고증명서는 인정 안 된다 */
+export const accepted = (act: EvidenceAct): boolean =>
+  EVIDENCE_ACCEPT[act.doc] === 'ok' && !(act.doc === '행위신고' && countOf(act) === null);
 
 /** 판독이 증빙에서 읽은 행위 하나 */
 export interface EvidenceAct {
@@ -413,6 +420,12 @@ function sameOperator(a: string | null | undefined, b: string | null | undefined
 /** 과금형 콘센트 줄인가 — 엑셀 산정란(D)은 환산 수량이고 비고에 실제 수량을 적는다(공단 안내 「과금형 콘센트 기설치수량 작성 방법」) */
 const isOutlet = (...texts: Array<string | null | undefined>) => texts.some((t) => /과금형|콘센트/.test(flat(t)));
 
+/**
+ * 과금형 콘센트의 산정 수 — 4기가 1기다(공단 작성 방법 · 한백 2026-12-01 「4기가 1기로 산정돼. 5기면 2기로」). 남는 것은 올린다 —
+ * 5기 → 2기 · 18기 → 5기(공단 안내의 예). 반올림이면 5기가 1기라 한백의 예와 어긋나 올림으로 했다.
+ */
+export const outletUnits = (n: number) => Math.ceil(n / 4);
+
 const qtyIn = (t: string | null | undefined): number | null => {
   const m = /(?<![\d.])(\d{1,4})\s*(?:기|대|개)(?![가-힣a-zA-Z])/.exec((t ?? '').normalize('NFC'));
   return m ? Number(m[1]) : null;
@@ -439,6 +452,8 @@ const hasNumber = (row: LegacyRow, act: EvidenceAct) =>
  * 같은 날 문서가 여럿이면 수량을 말하는 쪽). 10 점이 안 되면 짝이 아니다(해만 같은 것으로는 짓지 않는다).
  * 짝이 될 만하면(10 점부터) ★공단이 인정하는 서류가 12 점 앞선다★(rank) — 자료명이 「차지인 입대의 의결서」라도 같은 칸에 차지인
  * 4기 설치 계약서가 있으면 그 계약서가 그 행위의 증빙이다(운영 HB-2026-135 — 의결서와 짝을 지어 「인정 안 됨」으로 짚었었다).
+ * 수량 없는 행위신고증명서는 앞서지 않는다(accepted) — 같은 행위의 계약서 · 점검확인서가 있으면 그것이 증빙이다.
+ * 과금형 콘센트는 증빙의 실제 수량을 4기당 1기로 바꾼 수도 산정란과 견준다(outletUnits).
  */
 function pairScore(row: LegacyRow, when: RowWhen, act: EvidenceAct): { score: number; rank: number; by: string } {
   let score = 0;
@@ -449,10 +464,11 @@ function pairScore(row: LegacyRow, when: RowWhen, act: EvidenceAct): { score: nu
   else if (act.date && when.year && act.date.startsWith(when.year)) { score += 8; by.push('같은 해'); }
   if (docsNamedIn(row.evidence).has(act.doc)) { score += 10; by.push('서류 종류'); }
   const n = countOf(act);
-  if (n !== null && row.d !== null && (n === row.d || n === actualQtyOf(row))) { score += 10; by.push('기수'); }
+  if (n !== null && row.d !== null && (n === row.d || n === actualQtyOf(row)
+    || (isOutlet(row.evidence, row.note, act.charger) && outletUnits(n) === row.d))) { score += 10; by.push('기수'); }
   if (sameOperator(row.note, act.operator) || sameOperator(row.evidence, act.operator)) { score += 5; by.push('운영사'); }
-  if (act.doc === '행위신고') score += 1;
-  return { score, rank: score >= 10 && EVIDENCE_ACCEPT[act.doc] === 'ok' ? score + 12 : score, by: by.join(' · ') };
+  if (act.doc === '행위신고' && n !== null) score += 1;
+  return { score, rank: score >= 10 && accepted(act) ? score + 12 : score, by: by.join(' · ') };
 }
 
 /**
@@ -504,6 +520,30 @@ const sheetDateText = (row: LegacyRow, when: RowWhen) => {
 };
 
 /**
+ * 과금형 콘센트 줄의 기수 — 엑셀 산정란(D)은 환산 수량, 비고(K)가 실제 수량이다(공단 작성 방법). 셋을 본다:
+ * 증빙의 수 = 실제 수량 · 산정란 = 실제 수량(없으면 증빙의 수)을 4기당 1기로 올린 수 · 비고에 실제 수량이 적혔는가.
+ */
+function outletField(row: LegacyRow, act: EvidenceAct, n: number | null, evCount: string | null): FieldCheck {
+  const at = actualQtyAt(row);
+  const actual = at?.n ?? null;
+  const sheet = [row.d !== null ? `산정 ${row.d}기` : '산정 없음', at ? `실제 ${at.n}기(${at.from})` : null].filter(Boolean).join(' · ');
+  const evidence = n !== null ? `${evCount} → 산정 ${outletUnits(n)}기` : evCount;
+  const base = actual ?? n;
+  const diffs: string[] = [];
+  if (actual !== null && n !== null && n !== actual) diffs.push('실제 수량이 다름');
+  if (base !== null && row.d !== null && row.d !== outletUnits(base)) {
+    diffs.push(`산정란 — 콘센트 ${base}기면 ${outletUnits(base)}기(4기당 1기 · 남으면 올림)`);
+  }
+  if (diffs.length > 0) return { key: '기수', sheet, evidence, verdict: 'diff', why: diffs.join(' · ') };
+  const unsure = n === null ? (act.kw ? `증빙에 기수 없이 용량(${fmtKw(act.kw)})만` : '증빙에서 기수를 읽지 못함')
+    : row.d === null ? '엑셀 산정란 비어 있음'
+    : actual === null ? '과금형 콘센트 — 비고란에 실제 수량 없음' : null;
+  return unsure
+    ? { key: '기수', sheet, evidence, verdict: 'unsure', why: unsure }
+    : { key: '기수', sheet, evidence, verdict: 'ok', why: null };
+}
+
+/**
  * 짝지은 엑셀 줄과 증빙을 항목마다 견준다.
  * ★엑셀 일자가 비었거나 달까지만이어도 줄을 막지 않는다★ — 그 줄의 증빙이 맞는지가 물음이고, 빈 일자는 곁글로 남긴다(한백에게
  * 2026-11-30 제안한 그대로). 증빙에 일자 · 기수 · 주소가 없으면 확인 필요다 — 공단은 행위일자 · 기수 · 내용 · 주소가 다 적힌 자료만 본다.
@@ -513,12 +553,16 @@ function fieldsOf(row: LegacyRow, act: EvidenceAct, site: SiteRef | null): Field
   const f = actFacts(act);
   const out: FieldCheck[] = [];
 
+  const n = countOf(act);
   const accept = EVIDENCE_ACCEPT[act.doc];
+  const noQty = act.doc === '행위신고' && n === null;
   out.push({
     key: '서류', sheet: row.evidence, evidence: f.doc,
-    verdict: accept === 'ok' ? 'ok' : accept === 'no' ? 'diff' : 'unsure',
-    why: accept === 'no' ? `${DOC_LABEL[act.doc]} — 공단 인정 안 됨`
+    verdict: accepted(act) ? 'ok' : accept === 'ask' ? 'unsure' : 'diff',
+    why: noQty ? '수량 없는 행위신고증명서 — 공단 인정 안 됨'
+      : accept === 'no' ? `${DOC_LABEL[act.doc]} — 공단 인정 안 됨`
       : act.doc === '사진대지' ? '사진대지는 공인기관 공문과 같이여야 인정'
+      : act.doc === '설치확인서' ? '공단 인정 목록에 없음 — 반려될 수 있음'
       : accept === 'ask' ? '어떤 서류인지 가리지 못함' : null,
   });
 
@@ -552,25 +596,19 @@ function fieldsOf(row: LegacyRow, act: EvidenceAct, site: SiteRef | null): Field
     });
   }
 
-  const n = countOf(act);
-  const outlet = isOutlet(row.evidence, row.note, act.charger);
-  const at = outlet ? actualQtyAt(row) : null;
-  const actual = at?.n ?? null;
-  const sheetCount = row.d === null ? null
-    : outlet ? `산정 ${row.d}기${at ? ` · 실제 ${at.n}기(${at.from})` : ''}` : `${row.d}기`;
-  const want = outlet ? actual : row.d;
-  if (n === null) {
-    out.push({ key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'unsure',
+  if (noQty) {
+    out.push({ key: '기수', sheet: row.d === null ? null : `${row.d}기`, evidence: f.count, verdict: 'diff', why: '행위신고증명서에 수량 없음' });
+  } else if (isOutlet(row.evidence, row.note, act.charger)) {
+    out.push(outletField(row, act, n, f.count));
+  } else if (n === null) {
+    out.push({ key: '기수', sheet: row.d === null ? null : `${row.d}기`, evidence: f.count, verdict: 'unsure',
       why: act.kw ? `증빙에 기수 없이 용량(${fmtKw(act.kw)})만` : '증빙에서 기수를 읽지 못함' });
-  } else if (outlet && actual === null) {
-    out.push({ key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'unsure',
-      why: '과금형 콘센트 — 비고란에 실제 수량이 없음(산정란은 환산 수량)' });
-  } else if (want === null) {
-    out.push({ key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'unsure', why: '엑셀에 기수 없음' });
+  } else if (row.d === null) {
+    out.push({ key: '기수', sheet: null, evidence: f.count, verdict: 'unsure', why: '엑셀에 기수 없음' });
   } else {
-    out.push(n === want
-      ? { key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'ok' }
-      : { key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'diff', why: outlet ? '실제 수량이 다름' : '기수가 다름' });
+    out.push(n === row.d
+      ? { key: '기수', sheet: `${row.d}기`, evidence: f.count, verdict: 'ok' }
+      : { key: '기수', sheet: `${row.d}기`, evidence: f.count, verdict: 'diff', why: '기수가 다름' });
   }
 
   if (site) {
@@ -687,7 +725,9 @@ export function compareLegacy(
       const { score } = pairScore(row, when, act);
       if (score < 10 || (best && best.score >= score)) continue;
       const fields = fieldsOf(row, act, site);
-      if (fields.some((x) => x.verdict === 'diff')) continue;
+      // 수량 없는 행위신고증명서는 그 서류가 인정되지 않을 뿐 같은 행위다 — 다른 증빙이 받치는 줄에 붙는다(「엑셀에 없는 행위신고」로 짚지 않게)
+      const noQty = act.doc === '행위신고' && countOf(act) === null;
+      if (fields.some((x) => x.verdict === 'diff' && !(noQty && (x.key === '서류' || x.key === '기수')))) continue;
       best = { line, fields, score };
     }
     if (!best) continue;
@@ -748,7 +788,7 @@ export function compareLegacy(
       verdict: current ? 'current' : loose ? 'no-row' : 'extra',
       row: null, act, actCount: countOf(act), fields: looseFields(act),
       why: [current ? '이번 설치 건의 신고 — 기설치 이력이 아님'
-        : loose ? `${act.date ?? '날짜 없음'} 행위신고가 엑셀에 없음`
+        : loose ? `${act.date ?? '날짜 없음'} 행위신고가 엑셀에 없음${countOf(act) === null ? ' · 수량 없음(공단 인정 안 됨)' : ''}`
         : EVIDENCE_ACCEPT[act.doc] === 'no' ? `${DOC_LABEL[act.doc]} — 공단 인정 안 됨 · 어느 줄에도 안 붙음` : '어느 줄에도 안 붙음',
       copyNote(act)].filter(Boolean).join(' · '),
     });

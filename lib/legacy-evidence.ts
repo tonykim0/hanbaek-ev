@@ -50,7 +50,8 @@ ${names.map((n, i) => `${i + 1}. ${shownName(n)}`).join('\n')}
   한전포털 = 한국전력 「전력데이터 개방 포털」의 충전기 내역 화면.
   공문 = 지자체 · 공사 · 공단 등 기관의 공문(위 둘이 아닌 것). 사진대지 = 사진을 붙여 설명한 대지.
   도면 = 설계도면 · 배치도. 사진 = 사진만 있는 것. 의결서 = 입주자대표회의 의결서 · 회의록.
-  신청서 = 충전기 설치 신청서. 어느 것도 아니면 기타.
+  신청서 = 충전기 설치 신청서. 설치확인서 = 운영사 · 충전사업자가 발급한 설치 완료 확인서 · 설치 확인서(계약서가 아니다).
+  어느 것도 아니면 기타.
 - title: 문서 첫머리에 인쇄된 제목.
 - date: 문서의 발급·신고·증명 날짜(YYYY-MM-DD). 행위신고증명서는 「위와 같이 신고를 하였음을 증명합니다」 아래 날짜.
   계약서는 계약일, 필증 · 점검확인서는 발급일(점검일만 있으면 점검일), 한전포털은 화면에 적힌 설치 · 사용 시작일.
@@ -89,6 +90,17 @@ const ymd = (v: unknown): string | null => {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 };
 
+/**
+ * 운영사의 설치 완료 확인서 — 판독이 기타 · 계약서 · 공문으로 고르는 일이 있어 제목으로 바로잡는다(공단 인정 목록에 없다 —
+ * 계약서로 두면 인정으로 넘어간다, 한백 2026-12-01 「이건 모호. 공단 반려가능성있음」)
+ */
+export function docOfAnswer(doc: unknown, title: string | null): EvidenceDoc {
+  const d: EvidenceDoc = DOCS.includes(doc as EvidenceDoc) ? (doc as EvidenceDoc) : '기타';
+  const t = (title ?? '').normalize('NFC').replace(/\s+/g, '');
+  if ((d === '기타' || d === '계약서' || d === '공문') && /설치(?:완료)?확인서/.test(t) && !/계약/.test(t)) return '설치확인서';
+  return d;
+}
+
 /** 판독의 답을 다듬는다 — 이름은 보낸 것 중 하나로, 값은 정해진 것 중 하나로 */
 export function actsOf(raw: unknown, names: string[]): EvidenceAct[] {
   const list = (raw as { acts?: RawAct[] } | null)?.acts;
@@ -98,7 +110,7 @@ export function actsOf(raw: unknown, names: string[]): EvidenceAct[] {
     if (!file) return [];
     return [{
       file,
-      doc: DOCS.includes(a.doc as EvidenceDoc) ? (a.doc as EvidenceDoc) : '기타',
+      doc: docOfAnswer(a.doc, str(a.title)),
       title: str(a.title),
       date: ymd(a.date),
       number: str(a.number)?.replace(/^제\s*/, '').replace(/\s*호$/, '') ?? null,
