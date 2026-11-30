@@ -11,10 +11,11 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
-import { documents, parkingChecks } from '@/lib/db/schema';
+import { documents, parkingChecks, projects } from '@/lib/db/schema';
 import {
   PARKING_SLOTS, parkingFilesOf, parkingIssueCount, sameParkingFiles, type ParkingCheck,
 } from '@/lib/parking-check';
+import { docsOutsideConsole } from '@/lib/stage';
 import type { DocFile } from '@/types/project';
 import type { ProjectRepository } from '../repository';
 import { assertAdmin, type TxLike } from './shared';
@@ -29,7 +30,9 @@ export async function loadParkingCheck(projectId: string, tx?: TxLike): Promise<
   return (row?.result as ParkingCheck | undefined) ?? null;
 }
 
-export const parkingCheckStore: Pick<ProjectRepository, 'saveParkingCheck' | 'acceptParkingCheck'> = {
+export const parkingCheckStore: Pick<
+  ProjectRepository, 'saveParkingCheck' | 'acceptParkingCheck' | 'skipParkingCheck'
+> = {
   async saveParkingCheck(projectId, check, actor): Promise<void> {
     assertAdmin(actor, '건축물대장 대조');
     await getDb().transaction(async (tx) => {
@@ -86,6 +89,39 @@ export const parkingCheckStore: Pick<ProjectRepository, 'saveParkingCheck' | 'ac
         field: 'parkingCheckAccepted',
         oldValue: check.accepted ? `${check.accepted.by} ${check.accepted.at}` : null,
         newValue: accepted ? `${accepted.by} ${accepted.at}` : null,
+      });
+    });
+  },
+
+  /**
+   * 「대조 없이 넘기기」 · 「넘김 취소」 (한백 2026-11-30 「건축물대장 대조에서 없이 넘어갈수있도록 해줘. 나만」).
+   *
+   * 기설치 대조의 skipPreInstallCheck 와 같은 꼴이다 — ★결과가 아니라 현장에 적는다★(다시 대조하면 결과를 덮는다). 그래서
+   * 「확인함」과 달리 다시 대조하거나 서류 · 계약접수일이 바뀌어도 그대로다. 계약 확인과 같은 현장 잠금 안에서 쓴다.
+   * 이관 현장은 대조하지 않으니(계약 확인의 docsExempt) 넘길 것이 없다. 무르는 것은 언제든 된다.
+   */
+  async skipParkingCheck(projectId, skip, actor): Promise<void> {
+    assertAdmin(actor, '건축물대장 대조 없이 넘기기');
+    await getDb().transaction(async (tx) => {
+      await lockProject(tx, projectId);
+      const [p] = await tx.select({
+        mgmtNo: projects.mgmtNo, at: projects.parkingCheckSkippedAt, by: projects.parkingCheckSkippedBy,
+      }).from(projects).where(eq(projects.id, projectId)).limit(1);
+      if (!p) throw new Error('현장을 찾을 수 없습니다.');
+      if (skip && docsOutsideConsole(p.mgmtNo)) {
+        throw new Error('건축물대장 대조를 하지 않는 현장입니다 — 넘길 것이 없습니다.');
+      }
+      if (Boolean(p.at) === skip) return;
+      const at = skip ? new Date() : null;
+      await tx.update(projects)
+        .set({ parkingCheckSkippedAt: at, parkingCheckSkippedBy: skip ? actor.name : null })
+        .where(eq(projects.id, projectId));
+      await writeAudit(tx, {
+        projectId, actor,
+        action: skip ? '건축물대장 대조 없이 넘김' : '건축물대장 대조 없이 넘김 취소',
+        field: 'parkingCheckSkipped',
+        oldValue: p.at ? `${p.by ?? ''} ${new Date(p.at).toISOString()}` : null,
+        newValue: at ? `${actor.name} ${at.toISOString()}` : null,
       });
     });
   },

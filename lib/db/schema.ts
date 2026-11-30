@@ -289,6 +289,12 @@ export const projects = pgTable('projects', {
   preCheckSkippedAt: timestamp('pre_check_skipped_at', { withTimezone: true }),
   preCheckSkippedBy: text('pre_check_skipped_by'),
   /**
+   * 한백이 건축물대장 대조 없이 넘겼다 — 대조가 계약 확인을 막지 않는다(migrations/0142 · lib/parking-check parkingBlocker).
+   * 위 기설치 넘김과 같은 까닭으로 결과(parking_checks)가 아니라 현장에 둔다. null 이면 넘기지 않았다.
+   */
+  parkingCheckSkippedAt: timestamp('parking_check_skipped_at', { withTimezone: true }),
+  parkingCheckSkippedBy: text('parking_check_skipped_by'),
+  /**
    * ★죽은 칸★ — 코드가 읽지도 쓰지도 않는다 (2026-09-03).
    *
    * 기설치 조사 반려였는데, 기설치 두 칸(설치이력·증빙)의 서류 반려와 결과가 같은

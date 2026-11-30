@@ -138,6 +138,17 @@ describe('건축물대장 대조 — 계약 확인의 조건', () => {
     expect(parkingBlocker({ needed: false, check: null, currentFiles: [], receivedOn: RECEIVED })).toBeNull();
   });
 
+  it('★한백이 대조 없이 넘기면 보지 않는다★ — 대조 전 · 서류 바뀜 · 옛 판 · 짚을 것이 남아도 (한백 2026-11-30)', () => {
+    const skipped = (check: ParkingCheck | null, currentFiles = ['a', 'b'], receivedOn = RECEIVED) =>
+      parkingBlocker({ needed: true, check, currentFiles, receivedOn, skipped: true });
+    expect(skipped(null, ['a'])).toBeNull();
+    expect(skipped(base, ['a'])).toBeNull();
+    expect(skipped({ ...base, version: undefined })).toBeNull();
+    expect(skipped(flagged)).toBeNull();
+    expect(parkingBlocker({ needed: true, check: null, currentFiles: ['a'], receivedOn: RECEIVED, skipped: false }))
+      .toBe('건축물대장 대조 전');
+  });
+
   it('견주는 것이 늘기 전의 결과는 맞음이어도, 넘겼어도 다시 대조 — 안 본 것을 단추에 적는다', () => {
     expect(block({ ...base, version: undefined })).toBe('건축물대장 다시 대조 — 주소·발급일·연락처 확인 추가');
     expect(block({ ...flagged, version: 1, accepted })).toBe('건축물대장 다시 대조 — 주소·발급일·연락처 확인 추가');

@@ -264,6 +264,15 @@ export interface ProjectRepository {
   acceptParkingCheck(projectId: string, checkedAt: string, accept: boolean, actor: Actor): Promise<void>;
 
   /**
+   * 건축물대장 대조 없이 넘긴다 · 무른다. [한백 전용]
+   *
+   * 기설치 대조의 skipPreInstallCheck 와 같은 꼴(한백 2026-11-30 「건축물대장 대조에서 없이 넘어갈수있도록 해줘. 나만」) —
+   * 결과가 아니라 현장에 붙어 다시 대조해도 그대로다. getProject 의 project.parkingCheckSkipped 로 읽힌다. 이관 현장(서류가
+   * 콘솔 밖 — 대조하지 않는다)은 거절한다.
+   */
+  skipParkingCheck(projectId: string, skip: boolean, actor: Actor): Promise<void>;
+
+  /**
    * 영업사·시공사를 고친다. [한백 전용]
    *
    * ★이 문자열은 표시용이 아니라 접근 키다.★ 협력사가 자기 현장을 보는 판정이

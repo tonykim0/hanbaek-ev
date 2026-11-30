@@ -441,6 +441,10 @@ export function registerRejectOf(
  * 통과는 둘 중 하나다: 지금 칸의 파일로 돌린 대조가 짚을 것 0, 또는 남아 있어도 한백이 그 결과를 보고 넘김(accepted).
  * 파일이 바뀌면 둘 다 무효다 — 발급일을 견준 계약접수일을 그 뒤에 고쳐도 그렇다. 글은 계약 확인 단추 이름에 그대로
  * 붙는다(「… — 계약 확인 불가」, 화면 규칙 3).
+ *
+ * ★한백이 대조 없이 넘기면 보지 않는다★ (skipped · 한백 2026-11-30 「건축물대장 대조에서 없이 넘어갈수있도록 해줘. 나만」) —
+ * 기설치 대조의 넘김(preCheckBlocker skipped)과 같은 문이다. 결과가 아니라 현장에 붙어(projects.parking_check_skipped_*) 다시
+ * 대조하거나 서류 · 계약접수일이 바뀌어도 그대로고, 무르는 것은 한백 관리자의 「넘김 취소」다.
  */
 export function parkingBlocker(input: {
   needed: boolean;
@@ -448,8 +452,10 @@ export function parkingBlocker(input: {
   currentFiles: string[];
   /** 지금 계약접수일 — 대조가 발급일을 견준 날짜와 다르면 다시 대조다 */
   receivedOn: string;
+  /** 한백이 대조 없이 넘겼다(project.parkingCheckSkipped) */
+  skipped?: boolean;
 }): string | null {
-  if (!input.needed) return null;
+  if (!input.needed || input.skipped) return null;
   const c = input.check;
   if (!c) return '건축물대장 대조 전';
   // 견주는 것이 늘기 전의 결과 — 그 항목을 안 봤다. 넘긴 것(accepted)도 그때 본 것까지다.

@@ -329,6 +329,12 @@ export interface Project {
    */
   preCheckSkipped?: { by: string; at: string } | null;
   /**
+   * ★한백이 건축물대장 대조 없이 넘겼다★ (한백 2026-11-30 「건축물대장 대조에서 없이 넘어갈수있도록 해줘. 나만」) — 위 기설치
+   * 넘김과 같은 꼴: 대조가 계약 확인을 막지 않고(lib/parking-check parkingBlocker), 다시 대조하거나 서류가 바뀌어도 그대로다.
+   * 무르는 것은 한백 관리자의 「넘김 취소」. null 이면 넘기지 않았다. at 은 ISO 시각.
+   */
+  parkingCheckSkipped?: { by: string; at: string } | null;
+  /**
    * 기설치 조사를 했는가.
    *
    * ★'없음' 과 「아직 안 봤음」은 다른 것이다.★ 접수 기본값이 '없음' 이라 이 값 없이는

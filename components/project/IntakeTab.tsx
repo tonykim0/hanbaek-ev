@@ -900,6 +900,7 @@ export function IntakeTab({
                 check={parkingCheck}
                 currentFiles={parkingFiles}
                 receivedOn={project.createdAt}
+                skipped={project.parkingCheckSkipped ?? null}
                 canRun={canReview}
                 step={shownGroups.length + 1}
               />
@@ -971,6 +972,7 @@ export function IntakeTab({
               check: parkingCheck,
               currentFiles: parkingFiles,
               receivedOn: project.createdAt,
+              skipped: Boolean(project.parkingCheckSkipped),
             })}
           />
         )}

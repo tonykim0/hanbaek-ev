@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { POST as ACCEPT } from '@/app/api/projects/[id]/parking/check/accept/route';
+import { POST as SKIP } from '@/app/api/projects/[id]/parking/check/skip/route';
 import { getRepository } from '@/lib/data';
 import { shiftMonths } from '@/lib/date';
 import { getDb } from '@/lib/db/client';
@@ -69,6 +70,40 @@ describe('건축물대장 대조 — 계약 확인의 조건', () => {
       await expect(repo.confirmContract(id, true, admin)).rejects.toThrow(/건축물대장 다시 대조 — 계약접수일 바뀜/);
 
       await repo.saveParkingCheck(id, checkOf(await filesNow(id)), admin);
+      await expect(repo.confirmContract(id, true, admin)).resolves.toBeUndefined();
+      expect((await repo.getProject(id, viewerOf(USERS.admin)))?.project.contractConfirmedAt).not.toBeNull();
+    }, { confirm: false });
+  });
+
+  it('★대조 없이 넘기면 대조 전이어도 확인한다★ — 한백 관리자만 · 다시 대조해도 그대로 · 무르면 다시 막힌다 (한백 2026-11-30)', async () => {
+    await withPayableProject(async ({ id }) => {
+      await getDb().delete(parkingChecks).where(eq(parkingChecks.projectId, id));
+      await expect(repo.confirmContract(id, true, admin)).rejects.toThrow(/건축물대장 대조 전/);
+
+      // 넘기기 — 한백 관리자만. 협력사 · 열람 전용은 403
+      await signIn(USERS.ecoelec);
+      expect((await call(SKIP, { params: { id }, body: { skip: true } })).status).toBe(403);
+      await signIn(USERS.viewer);
+      expect((await call(SKIP, { params: { id }, body: { skip: true } })).status).toBe(403);
+      await signIn(USERS.admin);
+      expect((await call(SKIP, { params: { id }, body: {} })).status).toBe(400);
+      expect((await call(SKIP, { params: { id }, body: { skip: true } })).status).toBe(200);
+      signOut();
+      const skippedBy = async () => (await repo.getProject(id, viewerOf(USERS.admin)))!.project.parkingCheckSkipped?.by ?? null;
+      expect(await skippedBy()).toBe(admin.name);
+
+      // 넘긴 것은 결과가 아니라 현장에 붙었다 — 다시 대조해 짚을 것이 나와도 그대로다
+      await repo.saveParkingCheck(id, checkOf(await filesNow(id), {
+        basis: null, issues: [{ key: 'view-only', text: '열람용 건축물대장 — 접수 불가(발급용으로 다시)' }],
+      }), admin);
+      expect(await skippedBy()).toBe(admin.name);
+
+      // 무르면 다시 막힌다 — 이번엔 대조 결과가 막는다
+      await repo.skipParkingCheck(id, false, admin);
+      expect(await skippedBy()).toBeNull();
+      await expect(repo.confirmContract(id, true, admin)).rejects.toThrow(/건축물대장 대조 1건 미확인/);
+
+      await repo.skipParkingCheck(id, true, admin);
       await expect(repo.confirmContract(id, true, admin)).resolves.toBeUndefined();
       expect((await repo.getProject(id, viewerOf(USERS.admin)))?.project.contractConfirmedAt).not.toBeNull();
     }, { confirm: false });

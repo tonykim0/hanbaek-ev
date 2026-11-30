@@ -145,6 +145,8 @@ export const contractStore: Pick<
           check: await loadParkingCheck(projectId, tx),
           currentFiles: parkingFilesOf(record.documents),
           receivedOn: record.project.createdAt,
+          // 한백이 대조 없이 넘겼다(2026-11-30) — 넘기기·무르기도 같은 현장 잠금을 잡는다(store/parking-check)
+          skipped: Boolean(record.project.parkingCheckSkipped),
         });
         if (parking) throw new Error(`${parking} — 건축물대장 대조가 끝나야 계약을 확인할 수 있습니다.`);
       }

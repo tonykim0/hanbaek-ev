@@ -169,6 +169,9 @@ export function toProject(r: ProjectRow): Project {
     preCheckSkipped: r.preCheckSkippedAt
       ? { by: r.preCheckSkippedBy ?? '', at: new Date(r.preCheckSkippedAt).toISOString() }
       : null,
+    parkingCheckSkipped: r.parkingCheckSkippedAt
+      ? { by: r.parkingCheckSkippedBy ?? '', at: new Date(r.parkingCheckSkippedAt).toISOString() }
+      : null,
     preChecked: r.preChecked,
     powerType: r.powerType as PowerType | null,
     replType: r.replType as ReplType | null,
