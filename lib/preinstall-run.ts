@@ -17,7 +17,8 @@ import { loadPreInstallCheck } from '@/lib/data/store/preinstall-check';
 import { readLegacySheet, type LegacySheet } from '@/lib/legacy-sheet';
 import { readEvidence, readSheetScans } from '@/lib/legacy-evidence';
 import {
-  CHECKED_KINDS, checkedFilesOf, compareLegacy, sameFiles, sealOf, subsidyOnly, type PreInstallCheck, type SheetScan,
+  CHECKED_KINDS, checkedFilesOf, compareLegacy, outdatedPreCheck, PRECHECK_VERSION, sameFiles, sealOf, subsidyOnly,
+  type PreInstallCheck, type SheetScan,
 } from '@/lib/preinstall-check';
 import { background } from '@/lib/background';
 import { AUTO, fetchAll, fetchFile, named, SETTLE_MS } from '@/lib/check-kit';
@@ -29,6 +30,7 @@ export async function runPreInstallCheck(detail: ProjectDetail): Promise<PreInst
   const logFiles = docOf('legacylog')?.files ?? [];
   const evFiles = docOf('legacyev')?.files ?? [];
   const base: PreInstallCheck = {
+    version: PRECHECK_VERSION,
     checkedAt: new Date().toISOString(),
     files: [...logFiles, ...evFiles].map((f) => f.url),
     sheetFile: null, sheet: null, lines: [], standing: null, unread: [], problem: null,
@@ -75,6 +77,8 @@ export async function runPreInstallCheck(detail: ProjectDetail): Promise<PreInst
   const ctx = {
     // 이 날 뒤의 행위신고는 이번 설치 건이다 — 접수 선언이 없는 옛 현장은 확인일로 받친다
     since: p.contractSubmittedAt ?? p.contractConfirmedAt ?? null,
+    // 증빙이 이 단지의 것인가 — 신청자 · 주소를 콘솔의 현장명 · 주소와 견준다(lib/site-match)
+    site: { name: p.name, addr: p.addr },
   };
   const sheetFacts = { standing: sheet.standing, final: sheet.final, badSplit: sheet.badSplit, none: sheet.none };
 
@@ -114,7 +118,7 @@ async function currentFiles(projectId: string): Promise<{ all: string[]; hasLog:
  * ★접수 단계에서 저절로 대조한다★ (한백 지시 2026-10-07) — 응답을 보낸 뒤에 돈다.
  *
  * 여러 장을 연달아 올리면 올림마다 불린다. 그래서 잠깐 기다렸다가 ★그때도 칸이 같을 때만★ 돈다 — 그새 또
- * 올라왔으면 그 올림이 돈다(마지막 하나만). 이미 이 서류로 대조했으면 다시 돌지 않는다(한백이 누른 것 포함).
+ * 올라왔으면 그 올림이 돈다(마지막 하나만). 이미 이 서류로 대조했으면 다시 돌지 않는다(한백이 누른 것 포함 · 낮은 판의 결과는 빼고).
  * 도는 사이 서류가 바뀌었으면 결과를 버린다 — 뒤의 올림이 다시 돈다.
  *
  * @param kind 바뀐 칸 — 설치이력·증빙이 아니면 할 일이 없다. 없으면(계약서 접수) 칸을 가리지 않는다.
@@ -128,7 +132,8 @@ export function schedulePreInstallCheck(projectId: string, kind?: string, settle
     const now = await currentFiles(projectId);
     if (!sameFiles(before.all, now.all) || !now.hasLog) return;
     const prev = await loadPreInstallCheck(projectId);
-    if (prev && sameFiles(prev.files, now.all)) return;
+    // 같은 서류로 이미 대조했으면 다시 안 돈다 — 낮은 판의 결과(PRECHECK_VERSION)는 다시 돈다
+    if (prev && sameFiles(prev.files, now.all) && !outdatedPreCheck(prev)) return;
     const repo = getRepository();
     const detail = await repo.getProject(projectId, { role: AUTO.role, org: null });
     if (!detail) return;

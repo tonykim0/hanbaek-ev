@@ -1,24 +1,63 @@
 /**
  * 기설치 이력 엑셀 ↔ 증빙 대조 — ★판정은 코드가 한다★ (한백 지시 2026-10-06).
  *
- * 증빙(행위신고증명서·필증·예전 계약서)의 숫자는 판독이 읽어 오고(lib/legacy-evidence),
+ * 증빙(행위신고증명서 · 설치 계약서 · 전기안전점검확인서 …)의 내용은 판독이 읽어 오고(lib/legacy-evidence),
  * 엑셀은 코드가 읽는다(lib/legacy-sheet). 맞는지 가르는 것은 여기 — 같은 입력이면 같은 답이다.
  *
- * 무엇을 견주나 (안내문 public/notices/legacy-charger-history.html 의 「제출 전 확인」에서 왔다):
- *   · 엑셀 한 줄 ↔ 그 행위의 증빙 — 신고번호가 J열에 적혀 있으면 그것으로, 아니면 행위 일자로 짝을
- *     짓고 기수를 견준다(행위 일자 = 증명서 발급 일자가 양식의 작성 방법이다).
- *   · 지금 서 있는 수 — 엑셀(신규 − 철거) ↔ 마지막 행위신고의 「행위 후」.
- *     이번 설치 건으로 낸 신고가 섞여 있으면(계약 접수일 뒤의 신고) 그 신고의 「행위 전」이 기설치다.
- *   · 콘솔의 조사 결과(있음/없음) ↔ 엑셀 — 조사를 했다고 표시된 현장만.
+ * ★엑셀 한 줄 = 한 행위, 그 행위의 증빙과 항목마다 견준다★ (한백 2026-11-30 「실제 기설치 충전기 설치이력파일 내용과 증빙이 하나하나
+ * 다 일치하는지가 중요한거야」). 그전에는 짝을 신고번호 · 행위 일자(하루까지 같은 것)로만 지어, 일자 칸이 비었거나 「2021. 11」처럼
+ * 달까지만 적은 줄(운영 설치이력 155줄 중 날짜가 온전한 줄은 42줄)은 증빙을 열어 보지도 않고 「날짜 없음 행위의 증빙을 찾지 못함」으로
+ * 끝났다. 이제는:
+ *   · 짝 — 신고번호 → 같은 날 → 같은 달 → 자료명(J)이 말하는 서류 종류 · 기수 · 운영사, 점수가 높은 것부터(pairScore).
+ *     자료명에 적힌 날짜(「계약서(2022.09.01)」)도 그 줄의 일자다(whenOf). 남은 줄 하나 · 남은 증빙 하나면 그 둘이 짝이다.
+ *   · 항목 — 서류(공단 인정 범위) · 일자 · 구분 · 기수 · 현장(이 단지의 서류인가) · 운영사(나란히만)를 FieldCheck 로 남겨
+ *     화면이 엑셀 값과 증빙 값을 나란히 보인다.
+ *   · ★공단 인정 범위★ (한백 2026-11-30 「자산양수도계약서 인정안됨」 + 공단 안내 「기설치수량 증빙자료 인정 범위」) — EVIDENCE_ACCEPT.
+ *   · ★「지금 서 있는 수」를 행위신고의 「행위 전」으로 받치지 않는다★ — 공단이 인정하지 않는다(그 수가 어떻게 생겼는지 모른다:
+ *     15기를 놓고 5기를 걷었을 수도 있다). 그래서 그 견줌(standing)을 걷었다 — 줄마다 그 행위의 증빙을 본다.
  *
- * ★판정이 막지는 않는다 — 짚기만 한다.★ 판독은 스캔 품질에 따라 틀리고, 반려는 사람이 누른다.
+ * ★판정이 반려하지는 않는다 — 짚기만 한다.★ 판독은 스캔 품질에 따라 틀리고, 반려는 사람이 누른다.
  * 막는 것은 ★대조를 했느냐★다 (한백 지시 2026-10-07 「검증 필수」): 보조사업 현장은 대조가 맞음이거나
  * 한백이 결과를 보고 「확인함」으로 넘겨야 계약을 확인한다 — preCheckBlocker 가 그 한 곳이다.
  */
 import type { LegacyRow, LegacySheet } from './legacy-sheet';
+import { siteMatchOf, type SiteRef } from './site-match';
 
-/** 증빙 문서의 종류 — 행위신고만 「엑셀에 없는 행위」를 짚는다(나머지는 받침 자료다) */
-export type EvidenceDoc = '행위신고' | '필증' | '계약서' | '회의록' | '공문' | '도면' | '사진' | '기타';
+/**
+ * 증빙 문서의 종류. 「필증」 · 「회의록」은 옛 판독(2026-11-30 전)의 말이다 — 지금은 안전점검 · 사용검사 · 의결서로 갈린다.
+ * 행위신고만 「엑셀에 없는 행위」를 짚는다(나머지가 짝 없이 남으면 참고다).
+ */
+export type EvidenceDoc =
+  | '행위신고' | '사용검사' | '계약서' | '양수도계약서' | '안전점검' | '한전포털' | '공문' | '사진대지'
+  | '도면' | '사진' | '의결서' | '신청서' | '기타'
+  | '필증' | '회의록';
+
+/** 판독이 고르는 종류 — 옛 말(필증 · 회의록)은 빼고 */
+export const EVIDENCE_DOCS: EvidenceDoc[] = [
+  '행위신고', '사용검사', '계약서', '양수도계약서', '안전점검', '한전포털', '공문', '사진대지', '도면', '사진', '의결서', '신청서', '기타',
+];
+
+/** 화면의 이름 */
+export const DOC_LABEL: Record<EvidenceDoc, string> = {
+  행위신고: '행위신고증명서', 사용검사: '사용검사 공문', 계약서: '설치 계약서', 양수도계약서: '자산양수도계약서',
+  안전점검: '전기안전점검확인서', 한전포털: '한전 전력데이터 개방 포털 내역', 공문: '공문', 사진대지: '사진대지',
+  도면: '설계도면', 사진: '사진', 의결서: '입대의 의결서·회의록', 신청서: '설치 신청서', 기타: '기타', 필증: '필증', 회의록: '회의록',
+};
+
+/**
+ * ★기설치 증빙 인정 범위 — 공단 기준★ (한백 2026-11-30). 공단은 엑셀에 적은 「행위가 발생한 시점」을 받치는 자료를 본다.
+ * 승인된 예: 설치 당시 계약서 · 한전 「전력데이터 개방 포털」 내역 · 전기안전점검확인서 · 철거 · 증설의 사용검사 관련 지자체 공문 ·
+ * 공문 및 사진대지(공인기관 공문만 — 행위일자 · 기수 · 내용 · 도로명주소가 다 적혀야) · 준공 당시 건설사 설계도면.
+ * 그 밖은 「신청 자체가 불가」하다. 한백: 자산양수도계약서는 인정 안 된다(설치가 아니라 운영사가 바뀐 것이다).
+ *   ok  인정 — 행위신고증명서는 그 신고의 행위(증설 · 철거)를 받치는 지자체 증명서로 본다(「행위 전」 수로 지금 수를 받치는 것만 안 된다)
+ *   no  인정 안 됨 — 줄이 어긋남이 된다
+ *   ask 사람이 본다 — 사진대지(공문과 같이여야) · 종류를 못 가린 것
+ */
+export const EVIDENCE_ACCEPT: Record<EvidenceDoc, 'ok' | 'no' | 'ask'> = {
+  행위신고: 'ok', 사용검사: 'ok', 계약서: 'ok', 안전점검: 'ok', 한전포털: 'ok', 공문: 'ok', 도면: 'ok', 필증: 'ok',
+  양수도계약서: 'no', 사진: 'no', 의결서: 'no', 신청서: 'no', 회의록: 'no',
+  사진대지: 'ask', 기타: 'ask',
+};
 
 /** 판독이 증빙에서 읽은 행위 하나 */
 export interface EvidenceAct {
@@ -26,28 +65,59 @@ export interface EvidenceAct {
   file: string;
   doc: EvidenceDoc;
   title: string | null;
-  /** 발급·신고 일자 YYYY-MM-DD */
+  /** 발급 · 신고 · 계약 · 점검 일자 YYYY-MM-DD */
   date: string | null;
   /** 신고번호 — 「2021-공동주택과-행위신고(증설)-116」 */
   number: string | null;
   kind: '신규 설치' | '교체 설치' | '철거' | null;
-  /** 행위 전·후의 충전기 기수 */
+  /** 행위 전 · 후의 충전기 기수 */
   before: number | null;
   after: number | null;
-  /** 이 행위로 설치·교체·철거한 기수 — 문서에 적힌 것 */
+  /** 이 행위로 설치 · 교체 · 철거한 기수 — 문서에 적힌 것 */
   count: number | null;
+  /*
+   * 아래는 2026-11-30 부터 읽는다 — 옛 결과에는 없다.
+   */
+  /** 신청자 · 설치 장소의 이름(단지명 · 관리사무소 · 기관) */
+  site?: string | null;
+  /** 설치 장소 주소 — 적힌 그대로 */
+  addr?: string | null;
+  /** 충전사업자 · 공급자(운영사) 이름 */
+  operator?: string | null;
+  /** 충전기 종류 — 적힌 그대로(「완속충전기」 · 「과금형 콘센트」 · 「7kW」) */
+  charger?: string | null;
+  /** 기수 없이 용량만 적힌 문서의 총 용량(kW) — 전기안전점검확인서 「380V / 28kW」 */
+  kw?: number | null;
+  /** 발급 · 증명한 기관(지자체 · 한국전기안전공사 · 한전 …) */
+  issuer?: string | null;
 }
 
 export type LineVerdict =
   | 'ok'           // 맞음
-  | 'diff'         // 어긋남
+  | 'diff'         // 어긋남 — 항목이 다르거나 공단이 인정하지 않는 증빙
+  | 'unsure'       // 확인 필요 — 짝은 지었는데 증빙에서 못 읽은 항목이 있다(기수 없음 · 용량만 · 주소 없음 …)
   | 'no-evidence'  // 엑셀 줄에 짝 증빙이 없다
   | 'exempt'       // 보조사업 설치분 — 설치 증빙 면제(안내문 유형 2)
   | 'review'       // 설계도면이 증빙인 줄(준공 시 설치) — 날짜로 짝지을 수 없어 사람이 본다
-  | 'no-count'     // 짝은 있는데 증빙에서 기수를 못 읽었다
+  | 'no-count'     // (옛 결과) 짝은 있는데 증빙에서 기수를 못 읽었다 — 지금은 unsure 의 한 갈래다
   | 'no-row'       // 행위신고가 있는데 엑셀에 그 줄이 없다
   | 'current'      // 이번 설치 건으로 낸 신고 — 이력이 아니다
-  | 'extra';       // 짝 없는 받침 자료(필증·계약서 등) — 짚지 않는다
+  | 'extra';       // 짝 없는 받침 자료(계약서 · 사진 등) — 짚지 않는다
+
+export type FieldKey = '서류' | '일자' | '구분' | '기수' | '현장' | '운영사';
+
+/** 엑셀 한 줄과 그 증빙의 한 항목 — 화면이 두 값을 나란히 보인다 */
+export interface FieldCheck {
+  key: FieldKey;
+  /** 엑셀 쪽(현장은 콘솔의 현장) — 적힌 그대로, 없으면 null */
+  sheet: string | null;
+  /** 증빙 쪽 — 판독이 읽은 것, 없으면 null */
+  evidence: string | null;
+  /** ok 맞음 · diff 다름 · unsure 확인 필요(못 읽음) · info 견주지 않고 나란히만 */
+  verdict: 'ok' | 'diff' | 'unsure' | 'info';
+  /** 다름 · 확인 필요 · 덧붙일 말 — 짧게 */
+  why?: string | null;
+}
 
 export interface CheckLine {
   verdict: LineVerdict;
@@ -55,18 +125,42 @@ export interface CheckLine {
   act: EvidenceAct | null;
   /** 증빙이 말하는 이 행위의 기수 */
   actCount: number | null;
-  /** 어긋남·빠짐의 한 줄 — 사람이 읽는다 */
+  /** 어긋남 · 빠짐의 한 줄 — 사람이 읽는다 */
   why: string | null;
+  /** 항목마다 — 2026-11-30 부터. 옛 결과에는 없다 */
+  fields?: FieldCheck[];
+  /** 짝을 지은 근거 — 「신고번호」 · 「같은 날」 · 「같은 달」 · 「서류 종류 · 기수」 · 「남은 증빙 하나」 */
+  pairedBy?: string | null;
+  /**
+   * 같은 행위를 받치는 다른 증빙 — 행위신고 뒤의 사용검사 공문 · 필증, 계약 뒤의 점검확인서처럼. 엑셀 일자에 들거나 그 뒤
+   * 한 해 안이고 다른 항목이 어긋나지 않는 것만 붙인다(짝 없는 증빙으로 따로 짚지 않게). 줄의 판정은 act 가 정한다.
+   */
+  more?: Array<{ act: EvidenceAct; fields: FieldCheck[] }>;
 }
 
+/**
+ * 대조의 판 — 견주는 것이 바뀌면 올린다. 낮은 판의 결과는 계약 확인을 다시 막고(preCheckBlocker) 다음 자동 대조가 다시 돈다
+ * (건축물대장 대조 PARKING_CHECK_VERSION 과 같은 문). 2 = 항목별 대조 · 공단 인정 범위 · 「행위 전」 견줌 걷음(2026-11-30).
+ */
+export const PRECHECK_VERSION = 2;
+
+/** 낮은 판의 결과가 계약 확인을 막는 까닭 — 단추 이름(「… — 계약 확인 불가」)과 대조 머리의 꼬리표가 같은 말을 쓴다 */
+export const OUTDATED_REASON = '기설치 다시 대조 — 항목별 대조 · 공단 인정 범위 추가';
+
+/** 낮은 판의 결과인가 — 증빙과 견준 줄이 있었던 결과만(기설치 없음 · 대조 못 함 · 보조사업 이력은 판이 올라도 답이 같다) */
+export const outdatedPreCheck = (c: PreInstallCheck): boolean =>
+  (c.version ?? 1) < PRECHECK_VERSION && !c.subsidyOnly && c.lines.some((l) => l.row !== null && l.verdict !== 'exempt');
+
 export interface PreInstallCheck {
+  /** 대조의 판(PRECHECK_VERSION) — 옛 결과에는 없다(= 1) */
+  version?: number;
   checkedAt: string;
   /** 대조에 쓴 파일 주소 — 칸의 파일이 이것과 달라지면 「다시 대조」 */
   files: string[];
   sheetFile: string | null;
   sheet: Pick<LegacySheet, 'standing' | 'final' | 'badSplit' | 'none'> | null;
   lines: CheckLine[];
-  /** 지금 서 있는 수 — 엑셀 ↔ 증빙 */
+  /** (옛 결과) 지금 서 있는 수 — 엑셀 ↔ 마지막 행위신고의 행위 전 · 후. 판 2 부터 null 이다(공단이 「행위 전」 수를 인정하지 않는다) */
   standing: { sheet: number; evidence: number | null; from: string | null; verdict: 'ok' | 'diff' | 'unknown' } | null;
   /** 판독이 못 읽은 증빙 파일 */
   unread: string[];
@@ -210,7 +304,7 @@ export function issueCount(c: PreInstallCheck, cpo: string): number {
   const seal = c.seal && missingSeals(c.seal, cpo).length > 0 ? 1 : 0;
   // 줄 대조를 못 했어도 직인은 본다(스캔본만 낸 현장) — 둘을 같이 센다
   if (c.problem) return 1 + seal;
-  return c.lines.filter((l) => l.verdict === 'diff' || l.verdict === 'no-evidence'
+  return c.lines.filter((l) => l.verdict === 'diff' || l.verdict === 'unsure' || l.verdict === 'no-evidence'
       || l.verdict === 'no-row' || l.verdict === 'no-count').length
     + (c.standing?.verdict === 'diff' ? 1 : 0)
     + (c.sheet?.badSplit.length ?? 0)
@@ -236,69 +330,413 @@ const kindKey = (k: string | null) => {
   return null;
 };
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** 글자 안의 온전한 날짜 — 「계약서(2022.09.01)」 · 「[2022-07-08]」 · 「2023년 7월 20일」. 신고번호(「2022-건축과-…」)에는 안 걸린다 */
+function fullDateIn(text: string): string | null {
+  for (const m of text.normalize('NFC').matchAll(/(?<!\d)((?:19|20)\d\d)\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})(?!\d)/g)) {
+    const mo = Number(m[2]); const d = Number(m[3]);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return `${m[1]}-${pad2(mo)}-${pad2(d)}`;
+  }
+  return null;
+}
+
+/** 글자 안의 해 · 달 — 「2021. 11」 · 「2025.08-」 · 「설치시기 : 2023.07」 */
+function monthIn(text: string): string | null {
+  for (const m of text.normalize('NFC').matchAll(/(?<!\d)((?:19|20)\d\d)\s*[.\-/년]\s*(\d{1,2})(?!\d)/g)) {
+    const mo = Number(m[2]);
+    if (mo >= 1 && mo <= 12) return `${m[1]}-${pad2(mo)}`;
+  }
+  return null;
+}
+
+const yearIn = (text: string): string | null => /(?<!\d)((?:19|20)\d\d)(?!\d)/.exec(text.normalize('NFC'))?.[1] ?? null;
+
+/** 엑셀 한 줄의 「언제」 — 어디서 얼마나 온전히 읽었는가 */
+export interface RowWhen {
+  date: string | null;
+  /** YYYY-MM */
+  month: string | null;
+  year: string | null;
+  /** 일자 칸(B) · 증빙 자료명 · 비고(J · K) — 둘 다 없으면 null */
+  from: '일자' | '자료명' | null;
+}
+
+/**
+ * 엑셀 줄의 행위 시점 — 일자 칸이 온전하면 그것, 아니면 자료명 · 비고에 적힌 날짜(「계약서(2022.09.01)」), 그것도 없으면
+ * 일자 칸의 해 · 달(「2021. 11」). 자료명의 날짜는 일자 칸이 말하는 해 · 달과 어긋나지 않을 때만 쓴다.
+ * 운영 설치이력 144개(2026-11-30): 날짜가 온전한 줄 42 · 보조사업 57 · 나머지 56줄 중 일자 칸이 빈 줄 44 · 달이나 해까지만 12.
+ */
+export function whenOf(row: LegacyRow): RowWhen {
+  if (row.date) return { date: row.date, month: row.date.slice(0, 7), year: row.date.slice(0, 4), from: '일자' };
+  const b = row.dateText ?? '';
+  const bMonth = monthIn(b);
+  const bYear = bMonth?.slice(0, 4) ?? yearIn(b);
+  const text = `${row.evidence ?? ''} ${row.note ?? ''}`;
+  const jDate = fullDateIn(text);
+  const fits = (v: string) => !bYear || v.startsWith(bMonth ?? bYear);
+  if (jDate && fits(jDate)) return { date: jDate, month: jDate.slice(0, 7), year: jDate.slice(0, 4), from: '자료명' };
+  if (bMonth) return { date: null, month: bMonth, year: bYear, from: '일자' };
+  const jMonth = monthIn(text);
+  if (jMonth && fits(jMonth)) return { date: null, month: jMonth, year: jMonth.slice(0, 4), from: '자료명' };
+  if (bYear) return { date: null, month: null, year: bYear, from: '일자' };
+  return { date: null, month: null, year: null, from: null };
+}
+
+/** 자료명(J)이 말하는 증빙 종류 — 짝을 지을 때 그 종류의 증빙에 점수를 준다 */
+function docsNamedIn(evidence: string | null): Set<EvidenceDoc> {
+  const t = flat(evidence);
+  const out = new Set<EvidenceDoc>();
+  if (/행위신고|행위허가|신고증명/.test(t)) out.add('행위신고');
+  if (/사용검사/.test(t)) out.add('사용검사');
+  if (/양수도|양도/.test(t)) out.add('양수도계약서');
+  else if (/계약|협약/.test(t)) out.add('계약서');
+  // 「전기안전점검필증」은 점검확인서다 — 「필증」만 있으면 어느 쪽인지 모른다(사용검사필증 · 점검필증)
+  if (/점검|사용전검사/.test(t)) { out.add('안전점검'); out.add('필증'); }
+  else if (/필증/.test(t)) { out.add('안전점검'); out.add('사용검사'); out.add('필증'); }
+  if (/포털|전력데이터/.test(t)) out.add('한전포털');
+  if (/공문|과-\d+호/.test(t)) out.add('공문');
+  if (/사진대지/.test(t)) out.add('사진대지');
+  else if (/사진/.test(t)) out.add('사진');
+  if (/의결|회의록/.test(t)) { out.add('의결서'); out.add('회의록'); }
+  if (/신청서/.test(t)) out.add('신청서');
+  return out;
+}
+
+/** 운영사 이름의 낱말 — 「(주)」 · 「주식회사」를 걷고 소문자로 */
+const opKey = (s: string | null | undefined) => flat(s).toLowerCase().replace(/\(주\)|㈜|주식회사|\(유\)/g, '');
+function sameOperator(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = opKey(a); const y = opKey(b);
+  return x.length >= 2 && y.length >= 2 && (x.includes(y) || y.includes(x));
+}
+
+/** 과금형 콘센트 줄인가 — 엑셀 산정란(D)은 환산 수량이고 비고에 실제 수량을 적는다(공단 안내 「과금형 콘센트 기설치수량 작성 방법」) */
+const isOutlet = (...texts: Array<string | null | undefined>) => texts.some((t) => /과금형|콘센트/.test(flat(t)));
+
+const qtyIn = (t: string | null | undefined): number | null => {
+  const m = /(?<![\d.])(\d{1,4})\s*(?:기|대|개)(?![가-힣a-zA-Z])/.exec((t ?? '').normalize('NFC'));
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * 과금형 콘센트의 실제 수량 — 비고(K)에 적는다(공단 작성 방법). 자료명(J)의 수는 산정란(D)과 다를 때만 실제 수량으로 본다 —
+ * 「차지인 4기 계약서」에 산정 4기면 그 4는 산정란의 수를 옮겨 적은 것이다. 「3kW」 · 「1,2차」에는 안 걸린다.
+ */
+function actualQtyAt(row: LegacyRow): { n: number; from: '비고' | '자료명' } | null {
+  const k = qtyIn(row.note);
+  if (k !== null) return { n: k, from: '비고' };
+  const j = qtyIn(row.evidence);
+  return j !== null && j !== row.d ? { n: j, from: '자료명' } : null;
+}
+/** 짝을 지을 때 — 자료명 · 비고에 적힌 수 어느 쪽이든 */
+const actualQtyOf = (row: LegacyRow) => qtyIn(row.note) ?? qtyIn(row.evidence);
+
+const hasNumber = (row: LegacyRow, act: EvidenceAct) =>
+  !!act.number && flat(`${row.evidence ?? ''}${row.note ?? ''}`).includes(numberKey(act.number));
+
+/**
+ * 짝의 점수 — 신고번호 100 · 같은 날 40 · 같은 달 25 · 같은 해 8 · 자료명이 말하는 서류 10 · 기수 10 · 운영사 5 (행위신고 +1 —
+ * 같은 날 문서가 여럿이면 수량을 말하는 쪽). 10 점이 안 되면 짝이 아니다(해만 같은 것으로는 짓지 않는다).
+ * 짝이 될 만하면(10 점부터) ★공단이 인정하는 서류가 12 점 앞선다★(rank) — 자료명이 「차지인 입대의 의결서」라도 같은 칸에 차지인
+ * 4기 설치 계약서가 있으면 그 계약서가 그 행위의 증빙이다(운영 HB-2026-135 — 의결서와 짝을 지어 「인정 안 됨」으로 짚었었다).
+ */
+function pairScore(row: LegacyRow, when: RowWhen, act: EvidenceAct): { score: number; rank: number; by: string } {
+  let score = 0;
+  const by: string[] = [];
+  if (hasNumber(row, act)) { score += 100; by.push('신고번호'); }
+  if (act.date && when.date === act.date) { score += 40; by.push('같은 날'); }
+  else if (act.date && when.month && act.date.startsWith(when.month)) { score += 25; by.push('같은 달'); }
+  else if (act.date && when.year && act.date.startsWith(when.year)) { score += 8; by.push('같은 해'); }
+  if (docsNamedIn(row.evidence).has(act.doc)) { score += 10; by.push('서류 종류'); }
+  const n = countOf(act);
+  if (n !== null && row.d !== null && (n === row.d || n === actualQtyOf(row))) { score += 10; by.push('기수'); }
+  if (sameOperator(row.note, act.operator) || sameOperator(row.evidence, act.operator)) { score += 5; by.push('운영사'); }
+  if (act.doc === '행위신고') score += 1;
+  return { score, rank: score >= 10 && EVIDENCE_ACCEPT[act.doc] === 'ok' ? score + 12 : score, by: by.join(' · ') };
+}
+
+/**
+ * 같은 서류인가 — 협력사가 같은 공문을 여러 PDF 에 겹쳐 올리는 일이 흔하다(운영 HB-2026-055: 네 파일에 같은 처리 알림 · 필증이
+ * 두세 번씩 — 겹친 것이 「엑셀에 없는 행위신고」로 짚혔다). 제목과 일자 · 번호 · 기수 중 하나가 있어야 같다고 본다
+ * (제목도 아무것도 없는 사진끼리는 서로 다른 사진이다).
+ */
+const dupKey = (a: EvidenceAct): string | null =>
+  a.title && (a.date || a.number || countOf(a) !== null)
+    ? [a.doc, flat(a.title), a.date ?? '', a.number ? numberKey(a.number) : '', countOf(a) ?? '', a.kind ?? '',
+      a.before ?? '', a.after ?? '', a.kw ?? '', flat(a.charger), opKey(a.operator)].join('|') : null;
+
+const fmtKw = (kw: number) => `${Number.isInteger(kw) ? kw : kw.toFixed(1)}kW`;
+
+/** 증빙 쪽 값 — 짝이 없는 증빙도 같은 모양으로 보인다 */
+function actFacts(act: EvidenceAct) {
+  const n = countOf(act);
+  const span = act.before !== null || act.after !== null ? ` (${act.before ?? '?'} → ${act.after ?? '?'})` : '';
+  return {
+    doc: act.title && act.title !== DOC_LABEL[act.doc] ? `${DOC_LABEL[act.doc]} 「${act.title}」` : DOC_LABEL[act.doc],
+    date: act.date,
+    kind: act.kind,
+    count: n !== null ? `${n}기${span}${act.charger ? ` · ${act.charger}` : ''}`
+      : act.kw ? `기수 없음 · ${fmtKw(act.kw)}` : null,
+    site: [act.site, act.addr].filter(Boolean).join(' · ') || null,
+    operator: act.operator ?? null,
+  };
+}
+
+/** 증빙 일자가 엑셀이 말하는 날 · 달 · 해에 드는가 */
+const sameWhen = (when: RowWhen, date: string) =>
+  when.date ? when.date === date : when.month ? date.startsWith(when.month) : !!when.year && date.startsWith(when.year);
+
+/** 행위 뒤에 나는 서류 — 사용검사 공문 · 필증, 전기안전점검확인서 */
+const FOLLOW_UP: ReadonlySet<EvidenceDoc> = new Set(['사용검사', '안전점검', '필증']);
+
+/** 뒤에 나는 서류가 엑셀 일자보다 뒤(한 해 안)인가 — 그 행위의 뒤처리일 수 있다 */
+function afterAct(act: EvidenceAct, when: RowWhen): boolean {
+  if (!FOLLOW_UP.has(act.doc) || !act.date || !when.year) return false;
+  const start = when.date ?? (when.month ? `${when.month}-01` : `${when.year}-01-01`);
+  const end = `${Number(start.slice(0, 4)) + 1}${start.slice(4)}`;
+  return act.date > start && act.date <= end;
+}
+
+const sheetDateText = (row: LegacyRow, when: RowWhen) => {
+  const b = row.dateText ?? row.date;
+  if (when.from === '자료명') return `${b ? `「${b}」` : '비어 있음'} · 자료명에 ${when.date ?? when.month}`;
+  return b ?? '비어 있음';
+};
+
+/**
+ * 짝지은 엑셀 줄과 증빙을 항목마다 견준다.
+ * ★엑셀 일자가 비었거나 달까지만이어도 줄을 막지 않는다★ — 그 줄의 증빙이 맞는지가 물음이고, 빈 일자는 곁글로 남긴다(한백에게
+ * 2026-11-30 제안한 그대로). 증빙에 일자 · 기수 · 주소가 없으면 확인 필요다 — 공단은 행위일자 · 기수 · 내용 · 주소가 다 적힌 자료만 본다.
+ */
+function fieldsOf(row: LegacyRow, act: EvidenceAct, site: SiteRef | null): FieldCheck[] {
+  const when = whenOf(row);
+  const f = actFacts(act);
+  const out: FieldCheck[] = [];
+
+  const accept = EVIDENCE_ACCEPT[act.doc];
+  out.push({
+    key: '서류', sheet: row.evidence, evidence: f.doc,
+    verdict: accept === 'ok' ? 'ok' : accept === 'no' ? 'diff' : 'unsure',
+    why: accept === 'no' ? `${DOC_LABEL[act.doc]} — 공단 인정 안 됨`
+      : act.doc === '사진대지' ? '사진대지는 공인기관 공문과 같이여야 인정'
+      : accept === 'ask' ? '어떤 서류인지 가리지 못함' : null,
+  });
+
+  const sheetDate = sheetDateText(row, when);
+  if (!act.date) out.push({ key: '일자', sheet: sheetDate, evidence: null, verdict: 'unsure', why: '증빙에 일자 없음' });
+  else if (when.year && !sameWhen(when, act.date) && afterAct(act, when)) {
+    // 사용검사 · 점검은 행위신고 · 설치 뒤에 난다 — 엑셀 일자가 신고일이면 어긋남이 아니다(운영 HB-2026-087 · 055)
+    out.push({ key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'unsure', why: `${DOC_LABEL[act.doc]} 일자가 엑셀 일자 뒤 — 같은 행위인지 확인` });
+  } else if (when.date) {
+    out.push(when.date === act.date
+      ? { key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'ok' }
+      : { key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'diff', why: '일자가 다름' });
+  } else if (when.month) {
+    out.push(act.date.startsWith(when.month)
+      ? { key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'ok', why: '엑셀은 달까지만' }
+      : { key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'diff', why: '달이 다름' });
+  } else if (when.year) {
+    out.push(act.date.startsWith(when.year)
+      ? { key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'info', why: '엑셀은 해까지만' }
+      : { key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'diff', why: '해가 다름' });
+  } else {
+    out.push({ key: '일자', sheet: sheetDate, evidence: act.date, verdict: 'info', why: '엑셀 일자 비어 있음' });
+  }
+
+  const rk = kindKey(row.kind);
+  const ak = kindKey(act.kind);
+  if (row.kind || act.kind) {
+    out.push({
+      key: '구분', sheet: row.kind, evidence: act.kind,
+      verdict: rk && ak ? (rk === ak ? 'ok' : 'diff') : 'info', why: rk && ak && rk !== ak ? '구분이 다름' : null,
+    });
+  }
+
+  const n = countOf(act);
+  const outlet = isOutlet(row.evidence, row.note, act.charger);
+  const at = outlet ? actualQtyAt(row) : null;
+  const actual = at?.n ?? null;
+  const sheetCount = row.d === null ? null
+    : outlet ? `산정 ${row.d}기${at ? ` · 실제 ${at.n}기(${at.from})` : ''}` : `${row.d}기`;
+  const want = outlet ? actual : row.d;
+  if (n === null) {
+    out.push({ key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'unsure',
+      why: act.kw ? `증빙에 기수 없이 용량(${fmtKw(act.kw)})만` : '증빙에서 기수를 읽지 못함' });
+  } else if (outlet && actual === null) {
+    out.push({ key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'unsure',
+      why: '과금형 콘센트 — 비고란에 실제 수량이 없음(산정란은 환산 수량)' });
+  } else if (want === null) {
+    out.push({ key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'unsure', why: '엑셀에 기수 없음' });
+  } else {
+    out.push(n === want
+      ? { key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'ok' }
+      : { key: '기수', sheet: sheetCount, evidence: f.count, verdict: 'diff', why: outlet ? '실제 수량이 다름' : '기수가 다름' });
+  }
+
+  if (site) {
+    const consoleSite = `콘솔 ${[site.name, site.addr].filter(Boolean).join(' · ')}`;
+    if (!act.site && !act.addr) {
+      out.push({ key: '현장', sheet: consoleSite, evidence: null, verdict: 'unsure', why: '증빙에 현장 이름 · 주소 없음' });
+    } else {
+      const m = siteMatchOf(site, { name: act.site ?? null, addr: act.addr ?? null });
+      out.push({
+        key: '현장', sheet: consoleSite, evidence: f.site,
+        verdict: m === 'same' ? 'ok' : m === 'other' ? 'diff' : 'info',
+        why: m === 'other' ? '다른 현장의 증빙으로 보임' : m === 'unknown' ? '이 현장인지 가리지 못함' : null,
+      });
+    }
+  }
+
+  // 운영사는 나란히만 — 양도 · 인수로 이름이 바뀌는 일이 흔하다(티비유 → 에바 · 지엔텔 → GS차지비).
+  // 엑셀에는 운영사 칸이 없고 비고(K)에 적는다 — 비고의 다른 말(「과금형 콘센트 18기」)이 운영사로 읽히지 않게 비고라고 적는다
+  if (row.note || act.operator) {
+    out.push({ key: '운영사', sheet: row.note ? `비고 「${row.note}」` : null, evidence: act.operator ?? null, verdict: 'info' });
+  }
+  return out;
+}
+
+/** 짝 없는 증빙의 항목 — 견주지 않고 읽은 것만 */
+function looseFields(act: EvidenceAct): FieldCheck[] {
+  const f = actFacts(act);
+  return ([
+    ['서류', f.doc], ['일자', f.date], ['구분', f.kind], ['기수', f.count], ['현장', f.site], ['운영사', f.operator],
+  ] as Array<[FieldKey, string | null]>)
+    .filter(([, v]) => v !== null)
+    .map(([key, evidence]) => ({ key, sheet: null, evidence, verdict: 'info' as const }));
+}
+
+/** 항목들로 줄의 판정 — 다름이 하나라도 있으면 어긋남, 못 읽은 것이 있으면 확인 필요 */
+function lineOf(row: LegacyRow, act: EvidenceAct, fields: FieldCheck[], pairedBy: string): CheckLine {
+  const bad = fields.filter((x) => x.verdict === 'diff');
+  const unsure = fields.filter((x) => x.verdict === 'unsure');
+  // 다름은 두 값을 같이 적는다(서류는 까닭이 곧 값이다 — 「자산양수도계약서 — 공단 인정 안 됨」) · 확인 필요는 까닭만
+  const say = (xs: FieldCheck[]) => xs.map((x) => (x.verdict === 'diff' && x.key !== '서류'
+    ? `${x.key} — 엑셀 ${x.sheet ?? '없음'} · 증빙 ${x.evidence ?? '없음'}`
+    : `${x.key} — ${x.why ?? `엑셀 ${x.sheet ?? '없음'} · 증빙 ${x.evidence ?? '없음'}`}`)).join(' · ');
+  return {
+    verdict: bad.length > 0 ? 'diff' : unsure.length > 0 ? 'unsure' : 'ok',
+    row, act, actCount: countOf(act), fields, pairedBy,
+    why: bad.length > 0 ? say(bad) : unsure.length > 0 ? say(unsure) : null,
+  };
+}
+
+/** 설계도면이 증빙인 줄 — 「도면」 · 「준공 시」 */
+const isDrawingRow = (row: LegacyRow) => /도면|준공시|준공당시/.test(flat(`${row.evidence ?? ''}${row.note ?? ''}`));
+
 export function compareLegacy(
   sheet: LegacySheet,
-  acts: EvidenceAct[],
+  input: EvidenceAct[],
   ctx: {
     /** 계약 접수일 — 이 날 이후의 신고는 이번 설치 건이다. 모르면 null */
     since: string | null;
+    /** 콘솔의 그 현장 — 증빙이 이 단지의 것인지 본다. 없으면 그 항목을 견주지 않는다 */
+    site?: SiteRef | null;
   }
 ): Pick<PreInstallCheck, 'lines' | 'standing'> {
   const isCurrent = (a: EvidenceAct) => a.doc === '행위신고' && !!ctx.since && !!a.date && a.date >= ctx.since;
+  const site = ctx.site ?? null;
+  // 같은 서류가 여러 파일에 겹쳐 있으면 하나로 본다 — 겹친 수는 그 증빙의 곁글로(dupKey)
+  const copies = new Map<EvidenceAct, number>();
+  const acts: EvidenceAct[] = [];
+  {
+    const first = new Map<string, EvidenceAct>();
+    for (const a of input) {
+      const k = dupKey(a);
+      const seen = k ? first.get(k) : undefined;
+      // 한 파일 안의 같은 모양은 다른 서류다(동마다 같은 양식) — 다른 파일에 또 있을 때만 겹친 것
+      if (seen && seen.file !== a.file) { copies.set(seen, (copies.get(seen) ?? 0) + 1); continue; }
+      if (k) first.set(k, a);
+      acts.push(a);
+    }
+  }
+  const copyNote = (a: EvidenceAct) => (copies.get(a) ? `같은 서류가 ${copies.get(a)}번 더 있음` : null);
   const used = new Set<EvidenceAct>();
+  const paired = new Map<LegacyRow, CheckLine>();
+
+  // 짝을 지을 줄 — 보조사업 설치분(증빙 면제)과 설계도면 줄(사람이 본다)은 따로 간다
+  const candidates = sheet.rows.filter((r) => !rowSubsidy(r) && !isDrawingRow(r));
+  const pool = acts.filter((a) => !isCurrent(a) && a.doc !== '도면');
+
+  // 점수가 높은 짝부터 — 같은 점수면 엑셀 줄 차례 · 증빙 차례
+  const scored = candidates.flatMap((row, ri) => {
+    const when = whenOf(row);
+    return pool.map((act, ai) => ({ row, act, ri, ai, ...pairScore(row, when, act) }));
+  }).filter((x) => x.score >= 10)
+    .sort((a, b) => b.rank - a.rank || a.ri - b.ri || a.ai - b.ai);
+  for (const x of scored) {
+    if (paired.has(x.row) || used.has(x.act)) continue;
+    used.add(x.act);
+    paired.set(x.row, lineOf(x.row, x.act, fieldsOf(x.row, x.act, site), x.by));
+  }
+  // 남은 줄 하나 · 남은 증빙 하나면 그 둘이 짝이다 — 일자 칸이 비고 자료명도 엉성한 줄(「계약서류」)이 흔하다
+  const restRows = candidates.filter((r) => !paired.has(r));
+  const restActs = pool.filter((a) => !used.has(a));
+  if (restRows.length === 1 && restActs.length === 1) {
+    used.add(restActs[0]);
+    paired.set(restRows[0], lineOf(restRows[0], restActs[0], fieldsOf(restRows[0], restActs[0], site), '남은 증빙 하나'));
+  }
+
+  // 같은 행위를 받치는 다른 증빙 — 짝 없이 남은 것 중 그 줄의 일자에 들거나 그 뒤 한 해 안이고 어긋나는 항목이 없는 것(more)
+  for (const act of pool) {
+    if (used.has(act) || !act.date) continue;
+    let best: { line: CheckLine; fields: FieldCheck[]; score: number } | null = null;
+    for (const line of paired.values()) {
+      const row = line.row!;
+      const when = whenOf(row);
+      if (!hasNumber(row, act) && !sameWhen(when, act.date) && !afterAct(act, when)) continue;
+      const { score } = pairScore(row, when, act);
+      if (score < 10 || (best && best.score >= score)) continue;
+      const fields = fieldsOf(row, act, site);
+      if (fields.some((x) => x.verdict === 'diff')) continue;
+      best = { line, fields, score };
+    }
+    if (!best) continue;
+    used.add(act);
+    best.line.more = [...(best.line.more ?? []), { act, fields: best.fields }];
+  }
+  // 붙인 증빙이 더 낫게 받치면(맞음 > 확인 필요 > 어긋남) 그것이 그 줄의 증빙이다
+  const RANK: Partial<Record<LineVerdict, number>> = { ok: 2, unsure: 1, diff: 0 };
+  for (const [row, line] of paired) {
+    if (!line.more) continue;
+    const all = [{ act: line.act!, fields: line.fields ?? [] }, ...line.more];
+    const judged = all.map((x) => ({ x, line: lineOf(row, x.act, x.fields, line.pairedBy ?? '') }));
+    const top = judged.reduce((a, b) => ((RANK[b.line.verdict] ?? 0) > (RANK[a.line.verdict] ?? 0) ? b : a));
+    if (top.x === all[0]) continue;
+    paired.set(row, { ...top.line, pairedBy: line.pairedBy, more: all.filter((x) => x !== top.x) });
+  }
+
   const lines: CheckLine[] = [];
-
   for (const row of sheet.rows) {
-    const free = acts.filter((a) => !used.has(a) && !isCurrent(a));
-    const text = flat(`${row.evidence ?? ''}${row.note ?? ''}`);
-    const act = free.find((a) => a.number && text.includes(numberKey(a.number)))
-      // 같은 날 문서가 여럿이면(행위신고와 그 필증) 수량을 말하는 쪽 — 행위신고가 먼저다
-      ?? free.filter((a) => a.date && a.date === row.date)
-        .sort((a, b) => Number(b.doc === '행위신고') - Number(a.doc === '행위신고'))[0];
-
-    if (!act) {
-      // 보조사업 설치분 — 사업연도·대기번호가 있어야 면제다(subsidyIdOf). 읽은 번호를 곁글로 남겨 사람이 이력 조회와 견준다
-      const id = rowSubsidy(row);
-      if (id) {
-        lines.push({ verdict: 'exempt', row, act: null, actCount: null, why: `보조사업 ${id.year}년 ${id.no}번 · 증빙 면제` });
-        continue;
-      }
-      /*
-       * ★설계도면이 증빙인 줄은 「개별 검토 필요」다★ (한백 지시 2026-10-06).
-       * 준공 때 건설사가 설치한 충전기는 행위신고가 없어 도면으로 센다(안내문 유형 6) — 행위 일자는
-       * 사용승인일이라 도면에 찍힌 날짜와 짝이 안 맞고, 기수도 도면의 기호를 세어야 한다.
-       * 코드가 맞다 틀리다 할 수 없으니 「증빙 없음」으로 짚지 않고 사람에게 넘긴다.
-       * 증빙 칸에 도면이 있으면 그 줄에 붙여 어느 파일을 보면 되는지 보이게 한다.
-       */
-      if (/도면|준공시|준공당시/.test(text)) {
-        const drawing = free.find((a) => a.doc === '도면');
-        if (drawing) used.add(drawing);
-        lines.push({
-          verdict: 'review', row, act: drawing ?? null, actCount: drawing ? countOf(drawing) : null,
-          why: drawing ? '설계도면 증빙' : '설계도면 증빙 — 증빙 칸에서 도면을 찾지 못함',
-        });
-        continue;
-      }
+    const line = paired.get(row);
+    if (line) { lines.push(line); continue; }
+    // 보조사업 설치분 — 사업연도·대기번호가 있어야 면제다(subsidyIdOf). 읽은 번호를 곁글로 남겨 사람이 이력 조회와 견준다
+    const id = rowSubsidy(row);
+    if (id) {
+      lines.push({ verdict: 'exempt', row, act: null, actCount: null, why: `보조사업 ${id.year}년 ${id.no}번 · 증빙 면제` });
+      continue;
+    }
+    /*
+     * ★설계도면이 증빙인 줄은 「개별 검토 필요」다★ (한백 지시 2026-10-06).
+     * 준공 때 건설사가 설치한 충전기는 행위신고가 없어 도면으로 센다(안내문 유형 6 · 공단도 「준공 당시 건설사 설계도면」을 받는다) —
+     * 행위 일자는 사용승인일이라 도면에 찍힌 날짜와 짝이 안 맞고, 기수도 도면의 기호를 세어야 한다.
+     * 코드가 맞다 틀리다 할 수 없으니 「증빙 없음」으로 짚지 않고 사람에게 넘긴다.
+     * 증빙 칸에 도면이 있으면 그 줄에 붙여 어느 파일을 보면 되는지 보이게 한다.
+     */
+    if (isDrawingRow(row)) {
+      const drawing = acts.find((a) => a.doc === '도면' && !used.has(a));
+      if (drawing) used.add(drawing);
       lines.push({
-        verdict: 'no-evidence', row, act: null, actCount: null,
-        why: /보조/.test(text)
-          ? '보조사업 표기에 사업연도·대기번호가 없어 면제 불가'
-          : `${row.date ?? '날짜 없음'} 행위의 증빙을 찾지 못함`,
+        verdict: 'review', row, act: drawing ?? null, actCount: drawing ? countOf(drawing) : null,
+        why: drawing ? '설계도면 증빙' : '설계도면 증빙 — 증빙 칸에서 도면을 찾지 못함',
       });
       continue;
     }
-    used.add(act);
-    const n = countOf(act);
-    const whys: string[] = [];
-    if (n !== null && row.d !== null && n !== row.d) whys.push(`기수 — 엑셀 ${row.d}기 · 증빙 ${n}기`);
-    const rk = kindKey(row.kind);
-    const ak = kindKey(act.kind);
-    if (rk && ak && rk !== ak) whys.push(`구분 — 엑셀 ${row.kind} · 증빙 ${act.kind}`);
-    if (act.date && row.date && act.date !== row.date) whys.push(`일자 — 엑셀 ${row.date} · 증빙 ${act.date}`);
+    const w = whenOf(row);
     lines.push({
-      verdict: whys.length > 0 ? 'diff' : n === null ? 'no-count' : 'ok',
-      row, act, actCount: n,
-      why: whys.length > 0 ? whys.join(' · ') : n === null ? '증빙에서 기수를 읽지 못함' : null,
+      verdict: 'no-evidence', row, act: null, actCount: null,
+      why: /보조/.test(flat(`${row.evidence ?? ''}${row.note ?? ''}`))
+        ? '보조사업 표기에 사업연도·대기번호가 없어 면제 불가'
+        : `${row.kind ?? '행위'} ${row.d ?? '?'}기${w.date ?? w.month ? ` (${w.date ?? w.month})` : ''}의 증빙을 찾지 못함`,
     });
   }
 
@@ -308,38 +746,30 @@ export function compareLegacy(
     const loose = act.doc === '행위신고' && !current;
     lines.push({
       verdict: current ? 'current' : loose ? 'no-row' : 'extra',
-      row: null, act, actCount: countOf(act),
-      why: loose ? `${act.date ?? '날짜 없음'} 행위신고가 엑셀에 없음` : null,
+      row: null, act, actCount: countOf(act), fields: looseFields(act),
+      why: [current ? '이번 설치 건의 신고 — 기설치 이력이 아님'
+        : loose ? `${act.date ?? '날짜 없음'} 행위신고가 엑셀에 없음`
+        : EVIDENCE_ACCEPT[act.doc] === 'no' ? `${DOC_LABEL[act.doc]} — 공단 인정 안 됨 · 어느 줄에도 안 붙음` : '어느 줄에도 안 붙음',
+      copyNote(act)].filter(Boolean).join(' · '),
     });
+  }
+  // 짝지은 증빙이 겹쳐 있었으면 그 줄의 서류 항목에도 적는다(어긋남은 아니다)
+  const noted = (act: EvidenceAct, fields: FieldCheck[]) => {
+    const note = copyNote(act);
+    return note ? fields.map((f) => (f.key === '서류' && !f.why ? { ...f, why: note } : f)) : fields;
+  };
+  for (const l of lines) {
+    if (!l.row || !l.act) continue;
+    if (l.fields) l.fields = noted(l.act, l.fields);
+    if (l.more) l.more = l.more.map((m) => ({ act: m.act, fields: noted(m.act, m.fields) }));
   }
 
   /*
-   * 지금 서 있는 수의 증빙 — 이번 설치 건의 신고가 있으면 그 「행위 전」(안내문 유형 4),
-   * 없으면 마지막 행위신고의 「행위 후」(유형 5). 날짜 없는 신고는 순서를 알 수 없어 빼고 센다.
+   * ★「지금 서 있는 수」를 행위신고의 「행위 전 · 후」로 견주지 않는다★ (공단 기준 — 한백 2026-11-30). 그 수가 어떻게 생긴 것인지
+   * 알 수 없어 공단이 인정하지 않는다. 엑셀의 줄마다 그 행위의 증빙이 맞는지가 전부다 — standing 은 null(옛 결과에만 있다).
+   * 콘솔의 조사 결과(있음/없음)와 견주던 줄은 2026-10-15 에 걷었다(components/project/PreInstall 머리 주석).
    */
-  const reports = acts.filter((a) => a.doc === '행위신고' && a.date);
-  const current = reports.filter(isCurrent).sort((a, b) => a.date!.localeCompare(b.date!))[0];
-  const last = reports.filter((a) => !isCurrent(a) && a.after !== null)
-    .sort((a, b) => b.date!.localeCompare(a.date!))[0];
-  const pick = current && current.before !== null
-    ? { n: current.before, from: `${current.date} 신고의 행위 전` }
-    : last ? { n: last.after!, from: `${last.date} 신고의 행위 후` } : null;
-  // 줄이 전부 보조사업 면제면 견줄 증빙이 없다 — 「행위신고 없음」으로 짚지 않는다
-  const allExempt = lines.length > 0 && lines.every((l) => l.verdict === 'exempt');
-  const standing = allExempt ? null : {
-    sheet: sheet.standing,
-    evidence: pick?.n ?? null,
-    from: pick?.from ?? null,
-    // 엑셀이 0기이고 행위신고도 없으면 맞다 — 기설치 없는 현장의 정상 모양이다
-    verdict: pick === null ? (sheet.standing === 0 ? 'ok' as const : 'unknown' as const)
-      : pick.n === sheet.standing ? 'ok' as const : 'diff' as const,
-  };
-
-  /*
-   * 콘솔의 조사 결과(있음/없음)와 견주던 줄은 걷었다 (2026-10-15) — 그 값을 적던 「현장 확인 결과」가 메모 칸인데
-   * 판정에 쓰였다(components/project/PreInstall 머리 주석).
-   */
-  return { lines, standing };
+  return { lines, standing: null };
 }
 
 /** 대조에 쓴 파일과 지금 칸의 파일이 같은가 — 다르면 지난 결과를 믿지 않는다(「서류가 바뀜」) */
@@ -399,6 +829,8 @@ export function preCheckBlocker(input: {
   if (!sameFiles(c.files, input.currentFiles)) return '기설치 서류 바뀜 — 다시 대조';
   // 순수 보조사업 이력 — 증빙이 필요 없어 검수하지 않는다(subsidyOnly, 한백 지시 2026-10-08)
   if (c.subsidyOnly) return null;
+  // 항목별 대조 · 공단 인정 범위 전의 결과 — 그때의 「맞음」 · 「확인함」은 지금 기준이 아니다(PRECHECK_VERSION)
+  if (outdatedPreCheck(c)) return OUTDATED_REASON;
   const left = issueCount(c, input.cpo) + reviewCount(c);
   if (left > 0 && !c.accepted) return `기설치 대조 ${left}건 미확인`;
   return null;

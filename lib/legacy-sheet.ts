@@ -17,6 +17,12 @@ export interface LegacyRow {
   row: number;
   /** YYYY-MM-DD — 못 읽으면 null */
   date: string | null;
+  /**
+   * 행위 일자 칸에 적힌 그대로 — 날짜가 온전하지 않아도(「2021. 11」 · 「2022-」 · 「2025.08-」) 남긴다(2026-11-30).
+   * 운영 설치이력 144개의 155줄 중 날짜가 온전한 줄은 42줄이었다 — 달까지만 적은 줄도 그 달로 증빙과 견준다(preinstall-check whenOf).
+   * 옛 대조 결과에는 없다.
+   */
+  dateText?: string | null;
   /** 신규 설치 · 교체 설치 · 철거 (적힌 그대로) */
   kind: string | null;
   d: number | null;
@@ -284,11 +290,12 @@ export async function readLegacySheet(buf: Buffer): Promise<LegacySheet> {
     if (r <= start) continue;
     const kind = strOf(get(r, 'kind'));
     const d = numOf(get(r, 'd'));
-    const date = dateOf(get(r, 'date'), date1904);
+    const rawDate = get(r, 'date');
+    const date = dateOf(rawDate, date1904);
     // I열 수식만 깔린 빈 줄은 건너뛴다 — 구분·기수·일자 중 하나라도 있어야 행위다
     if (!kind && d === null && !date) continue;
     rows.push({
-      row: r, date, kind, d,
+      row: r, date, dateText: typeof rawDate === 'number' ? date : strOf(rawDate), kind, d,
       e: numOf(get(r, 'e')), f: numOf(get(r, 'f')), g: numOf(get(r, 'g')),
       evidence: strOf(get(r, 'evidence')),
       note: strOf(get(r, 'note')),

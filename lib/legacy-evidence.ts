@@ -1,5 +1,5 @@
 /**
- * 기설치 증빙을 읽는다 — 행위신고증명서·필증·예전 계약서에 ★인쇄된 숫자★만.
+ * 기설치 증빙을 읽는다 — 행위신고증명서 · 설치 계약서 · 전기안전점검확인서 …에 ★적힌 것★만.
  *
  * 판독은 읽기만 한다. 엑셀과 맞는지는 코드가 가른다(lib/preinstall-check) — 판독에게
  * 「맞는지 봐 달라」고 물으면 같은 서류에 날마다 다른 답이 온다.
@@ -14,33 +14,47 @@
 import type { NormalizedFile } from './files';
 import { askPdfJson, preparePdfs } from './vision-ask';
 import { nameOfAnswer, shownName } from './check-kit';
-import type { EvidenceAct, EvidenceDoc, SheetScan } from './preinstall-check';
+import { EVIDENCE_DOCS, type EvidenceAct, type EvidenceDoc, type SheetScan } from './preinstall-check';
 
 /* 판독 호출(모델·거절 처리·나눠 읽기)은 lib/vision-ask 에 있다 — 운영사 직인 읽기(lib/cpo-seal)와 같이 쓴다 */
 
-const DOCS: EvidenceDoc[] = ['행위신고', '필증', '계약서', '회의록', '공문', '도면', '사진', '기타'];
+const DOCS = EVIDENCE_DOCS;
 const KINDS = ['신규 설치', '교체 설치', '철거'] as const;
 
+/*
+ * ★2026-11-30 — 엑셀 한 줄과 증빙을 항목마다 견주려고 더 읽는다★ (한백 「실제 설치이력 파일 내용과 증빙이 하나하나 다 일치하는지」):
+ * 서류 종류를 공단 인정 범위에 맞춰 가르고(lib/preinstall-check EVIDENCE_ACCEPT — 자산양수도계약서 · 사진 · 의결서는 인정 안 됨),
+ * 이 단지의 서류인지 볼 신청자 · 주소, 운영사, 기수 없이 용량만 적힌 문서(전기안전점검확인서 「380V / 28kW」)의 용량을 읽는다.
+ * 판단은 여전히 코드다 — 여기서는 적힌 것만.
+ */
 export function evidencePrompt(names: string[]): string {
-  return `한백 EV 충전기 사업의 「기설치 충전기 증빙」 문서들입니다. 각 문서에 ★인쇄된 것만★ 읽어 JSON 으로 답하세요.
+  return `한백 EV 충전기 사업의 「기설치 충전기 증빙」 문서들입니다. 각 문서에 ★인쇄된 것(손글씨 포함 — 적힌 것)만★ 읽어 JSON 으로 답하세요.
 판단·추측·계산 결과를 지어내지 마세요. 안 보이면 null 입니다. JSON 외의 글은 쓰지 마세요.
 
 ## 문서 (${names.length}개 — originalName 에 이 이름을 그대로)
 ${names.map((n, i) => `${i + 1}. ${shownName(n)}`).join('\n')}
 
 ## 답 모양
-{"acts":[{"originalName":"…","doc":"행위신고","title":"행위신고증명서","date":"2021-12-16","number":"2021-공동주택과-행위신고(증설)-116","kind":"신규 설치","before":4,"after":8,"count":4}]}
+{"acts":[{"originalName":"…","doc":"계약서","title":"전기자동차 충전기 설치 계약서(공용)","date":"2022-09-01","number":null,"kind":"신규 설치","before":null,"after":null,"count":4,"charger":"완속충전기","kw":null,"site":"호남신학대학교","addr":"광주광역시 남구 제중로 77 (양림동)","operator":"GS커넥트주식회사","issuer":null}]}
 
 ## 항목
 - 문서마다 한 항목 이상. 기수가 안 보이는 문서도 항목을 내고 숫자는 null.
   한 문서(증명서 한 장)에 행위가 둘 이상 적혀 있으면(예: 교체 설치 + 신규 설치) 행위마다 한 항목.
+  한 파일에 서로 다른 문서가 묶여 있으면(계약서 + 사진) 문서마다 한 항목.
 - doc: ${DOCS.join(' · ')} 중 하나.
-  행위신고 = 공동주택 행위신고증명서·행위허가증명서·행위신고 처리 통보.
-  필증 = 사용검사필증·안전점검필증·사용전검사 필증 등. 도면 = 설계도면·배치도.
+  행위신고 = 공동주택 행위신고증명서 · 행위허가증명서 · 행위신고 처리 통보(지자체).
+  사용검사 = 사용검사필증 · 사용검사 관련 지자체 공문.
+  계약서 = 충전기 설치 계약서 · 설치 협약서 · 부지사용 협약서(충전기를 놓기로 한 계약).
+  양수도계약서 = 자산양수도 · 사업양수도 · 양도양수 계약서(충전기의 주인 · 운영사가 바뀐 계약).
+  안전점검 = 한국전기안전공사 전기안전점검확인서 · 사용전검사 필증 · 안전점검 필증.
+  한전포털 = 한국전력 「전력데이터 개방 포털」의 충전기 내역 화면.
+  공문 = 지자체 · 공사 · 공단 등 기관의 공문(위 둘이 아닌 것). 사진대지 = 사진을 붙여 설명한 대지.
+  도면 = 설계도면 · 배치도. 사진 = 사진만 있는 것. 의결서 = 입주자대표회의 의결서 · 회의록.
+  신청서 = 충전기 설치 신청서. 어느 것도 아니면 기타.
 - title: 문서 첫머리에 인쇄된 제목.
 - date: 문서의 발급·신고·증명 날짜(YYYY-MM-DD). 행위신고증명서는 「위와 같이 신고를 하였음을 증명합니다」 아래 날짜.
-  계약서는 계약일, 필증은 발급일.
-- number: 신고번호·허가번호가 인쇄돼 있으면 그대로(「제」·「호」는 빼고). 없으면 null.
+  계약서는 계약일, 필증 · 점검확인서는 발급일(점검일만 있으면 점검일), 한전포털은 화면에 적힌 설치 · 사용 시작일.
+- number: 신고번호·허가번호·문서번호가 인쇄돼 있으면 그대로(「제」·「호」는 빼고). 없으면 null.
 - before / after: 「①행위전」「②행위후」에 적힌 ★전기차 충전기 기수(= 충전기 주차면 수)★.
   ★서식은 「용도 · 면적(㎡)」 두 칸인데, 충전기 신고는 면적 칸에 기수를 적는 일이 흔하다★ —
   용도가 전기차충전기·충전시설인 칸 옆의 숫자는 면적 칸에 있어도 기수로 읽는다
@@ -50,16 +64,25 @@ ${names.map((n, i) => `${i + 1}. ${shownName(n)}`).join('\n')}
   행위전 용도가 그냥 주차장·지하주차장이고 충전기 표기가 없으면 before 는 0.
   행위신고가 아닌 문서는 null.
 - count: 이 행위로 설치·교체·철거한 기수가 문서에 적혀 있으면 그 수(예: 「전기차충전기8기설치」 → 8).
-  필증·계약서는 거기 적힌 충전기 대수(계약 대수·설치 대수). 적혀 있지 않으면 null — 전후 차이를 계산해 넣지 말 것.
+  계약서 · 필증 · 포털 내역은 거기 적힌 충전기 대수(수량 칸 「4기」 · 손글씨 「4기」 포함 · 포털은 줄 수).
+  적혀 있지 않으면 null — 전후 차이를 계산하거나 용량을 나눠 넣지 말 것.
+- charger: 충전기 종류가 적혀 있으면 그대로(「완속충전기」 · 「급속」 · 「과금형 콘센트」 · 「7kW」). 없으면 null.
+- kw: 기수 대신 설비 용량만 적혀 있으면(예: 전기안전점검확인서 「점검전기설비 380V / 28kW」) 그 kW 숫자. 없으면 null.
+- site: 신청자 · 설치 장소 · 고객의 이름(아파트 단지명 · 관리사무소 · 기관명). 충전사업자 이름이 아니다. 없으면 null.
+- addr: 설치 장소 · 신청자의 주소를 적힌 그대로(도로명이든 지번이든). 충전사업자 · 기관의 주소가 아니다. 없으면 null.
+- operator: 충전사업자 · 공급자 · 운영사 이름(「GS커넥트주식회사」 · 「에버온」). 점검확인서 · 포털은 신청인 · 사업자 칸. 없으면 null.
+- issuer: 그 문서를 발급 · 증명한 기관(「○○시 ○○구청」 · 「한국전기안전공사」 · 「한국전력공사」). 계약서처럼 당사자끼리 쓴 문서는 null.
 - kind: ${KINDS.join(' · ')} 중 하나. 충전기가 새로 늘면 신규 설치, 바꾸면 교체 설치, 걷으면 철거. 알 수 없으면 null.`;
 }
 
 interface RawAct {
   originalName?: unknown; doc?: unknown; title?: unknown; date?: unknown; number?: unknown;
   kind?: unknown; before?: unknown; after?: unknown; count?: unknown;
+  charger?: unknown; kw?: unknown; site?: unknown; addr?: unknown; operator?: unknown; issuer?: unknown;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+const kwOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const ymd = (v: unknown): string | null => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(v) ?? '');
@@ -83,6 +106,12 @@ export function actsOf(raw: unknown, names: string[]): EvidenceAct[] {
       before: num(a.before),
       after: num(a.after),
       count: num(a.count),
+      charger: str(a.charger),
+      kw: kwOf(a.kw),
+      site: str(a.site),
+      addr: str(a.addr),
+      operator: str(a.operator),
+      issuer: str(a.issuer),
     }];
   });
 }

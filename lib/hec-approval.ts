@@ -18,8 +18,7 @@
  * 막는다 — 한쪽이 지번이거나 비었으면 가리지 못한 것이다(warn).
  * ④ 를 막지 않는 것은 승인서와 콘솔 중 어느 쪽이 틀렸는지 모르기 때문이다 — 메일 제목의 기수는 콘솔 값이다(lib/site-mail hecLetter).
  */
-import { roadKeyOf } from './parking-check';
-import { regionPartsOf } from './region';
+import { siteMatchOf, squash } from './site-match';
 import type { DocCheck } from './site-mail';
 
 /** 승인서 한 장에서 읽은 것 — pptx 는 코드가(readApprovalSlides), PDF · 사진은 판독이(approvalReadOf) 읽는다 */
@@ -44,9 +43,6 @@ export interface ApprovalSite {
   /** 계약 라인의 대수 합 — 메일 제목의 「N기」 */
   qty: number;
 }
-
-/** 빈칸 · 줄바꿈을 걷은 글자 — 「삼흥로 88번길 8」과 「삼흥로88번길 8」이 같아진다 */
-const squash = (s: string) => s.normalize('NFC').replace(/\s+/g, '');
 
 /** 양식 제목 — 「설치 신청·승인서」 · 「설치 신청 • 승인서」(PDF) · 가운뎃점 없이 「설치신청승인서」 */
 const TITLE = /설치신청[·•ㆍ・‧∙.]?승인서/;
@@ -152,78 +148,6 @@ export function approvalReadOf(raw: unknown): ApprovalRead {
   return { form: true, name, addr: str(r.addr), qty, blank: !name || zeroes, text: null };
 }
 
-/** 글자 안에 도로명 열쇠가 있는가 — 「제중로 77」이 「제중로 771」에 걸리지 않게 번호 뒤를 본다 */
-function hasRoadKey(hay: string, key: string): boolean {
-  const h = squash(hay);
-  const k = squash(key);
-  for (let i = h.indexOf(k); i >= 0; i = h.indexOf(k, i + 1)) {
-    if (!/[0-9-]/.test(h[i + k.length] ?? '')) return true;
-  }
-  return false;
-}
-
-/**
- * 지번 열쇠 — 「상모동 76-1」 · 「모현동1가 142-2」(마지막 동 · 리 · 가 + 번지). 도로명이 없는 주소끼리 같은 곳인지 볼 때만 쓴다 —
- * 맞으면 이 현장이고, 달라도 막지는 않는다(지번은 쓰는 꼴이 갈려 다르다고 단정하지 않는다).
- */
-function jibunKeyOf(addr: string | null | undefined): string | null {
-  if (!addr) return null;
-  const all = [...squash(addr.replace(/\([^)]*\)/g, ' ')).matchAll(/([가-힣0-9]*[가-힣](?:동|리|가))(산?\d+(?:-\d+)?)/g)];
-  const m = all.at(-1);
-  return m ? `${m[1]}${m[2]}` : null;
-}
-
-/** 도로 이름 — 도로명 열쇠의 번호 앞(「삼흥로88번길 10」 → 「삼흥로88번길」) */
-const roadOf = (addr: string | null | undefined): string | null => {
-  const key = roadKeyOf(addr);
-  return key ? squash(key.slice(0, key.lastIndexOf(' '))) : null;
-};
-
-/**
- * 같은 길인가 — 번호는 안 본다. ★아파트 단지는 동마다 건물번호가 다르다★(운영 2026-11-06: 콘솔 「삼흥로88번길 10」 ↔ 승인서
- * 「삼흥로 88번길 8」 · 「승학길 90」 ↔ 「승학길 88」 — 같은 현장이었다). 「삼흥로 88번길」을 띄어 쓰면 열쇠가 「88번길」만 잡혀
- * 끝이 같으면 같은 길로 본다(세 글자부터).
- */
-function sameRoad(a: string | null, b: string | null): boolean {
-  if (!a || !b) return false;
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  return short === long || (short.length >= 3 && long.endsWith(short));
-}
-
-/** 이름 낱말에서 걷는 말 — 어느 현장에나 붙어 이름을 가르지 못한다 */
-const GENERIC = /아파트|입주자대표회의|입대의|관리사무소|관리단|자치운영회|주식회사|\(주\)|㈜|^상가$|^apt$/gi;
-
-/**
- * 이름의 낱말 — 지역(콘솔이 이름 앞에 붙인 「경북 포항」 · lib/region regionPartsOf) · 괄호 · 흔한 말을 걷고 두 글자부터.
- * 「경북 영천 문화아파트」 → 「문화」 · 「주안 태평아파트」 → 「주안」 「태평」
- */
-function nameWords(name: string, region: ReadonlySet<string>): string[] {
-  return name.normalize('NFC').replace(/\([^)]*\)/g, ' ').split(/[\s,·]+/)
-    .filter((t) => t && !region.has(t))
-    .map((t) => t.replace(GENERIC, ''))
-    .filter((t) => t.length >= 2);
-}
-
-/**
- * 승인서의 현장명이 콘솔 현장명과 같은 곳을 가리키는가 — 낱말 하나가 같거나(두 글자부터), 한쪽이 다른 쪽을 품으면(세 글자부터).
- * 승인서는 이름을 다르게 적는 일이 흔하다(콘솔 「경북 영천 문화아파트」 ↔ 승인서 「문화아파트」 — 운영에서 길도 달랐다(단지가 두
- * 길에 걸쳤다)).
- */
-function sameName(site: ApprovalSite, approval: string | null): boolean {
-  if (!approval) return false;
-  const region = new Set(regionPartsOf(site.addr));
-  const a = nameWords(approval, region);
-  const c = nameWords(site.name, region);
-  return a.some((x) => c.some((y) => x === y || (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x)))));
-}
-
-/** 승인서의 현장명을 못 읽었을 때(판독이 칸을 못 찾음 등) — 콘솔 이름의 낱말(세 글자부터)이 그 쪽 글자에 있는가 */
-function nameInText(site: ApprovalSite, text: string | null): boolean {
-  if (!text) return false;
-  const t = squash(text);
-  return nameWords(site.name, new Set(regionPartsOf(site.addr))).some((w) => w.length >= 3 && t.includes(w));
-}
-
 /** 보이는 이름 — 「승인서 「라온705 · 경기도 용인시 …」」 */
 const shown = (r: ApprovalRead) => [r.name, r.addr].filter(Boolean).join(' · ') || '현장명 · 주소 없음';
 
@@ -236,20 +160,12 @@ export function judgeApproval(read: ApprovalRead, site: ApprovalSite): DocCheck[
   if (read.blank) return [{ level: 'block', why: '빈 양식입니다(현장명 · 기수가 비어 있음)' }];
 
   const out: DocCheck[] = [];
-  const siteKey = roadKeyOf(site.addr);
-  const hay = [read.addr, read.text].filter(Boolean).join('\n');
-  const jibun = jibunKeyOf(site.addr);
-  const addrHit = (siteKey !== null && hasRoadKey(hay, siteKey))
-    || sameRoad(roadOf(site.addr), roadOf(read.addr))
-    || (jibun !== null && jibun === jibunKeyOf(read.addr));
-  const nameHit = sameName(site, read.name) || (read.name === null && nameInText(site, read.text));
-  if (!addrHit && !nameHit) {
-    // ★길도 이름도 다르고 둘 다 도로명일 때만★ 다른 현장이다 — 한쪽이 지번이거나 비었으면 가리지 못한 것이다
-    if (siteKey !== null && roadKeyOf(read.addr) !== null) {
-      return [{ level: 'block', why: `다른 현장의 승인서로 보입니다 — 승인서 「${shown(read)}」 · 콘솔 주소 「${site.addr}」` }];
-    }
-    out.push({ level: 'warn', why: `이 현장의 승인서인지 가리지 못했습니다 — 승인서 「${shown(read)}」` });
+  // ★길도 이름도 다르고 둘 다 도로명일 때만★ 다른 현장이다 — 한쪽이 지번이거나 비었으면 가리지 못한 것이다(lib/site-match)
+  const match = siteMatchOf(site, read);
+  if (match === 'other') {
+    return [{ level: 'block', why: `다른 현장의 승인서로 보입니다 — 승인서 「${shown(read)}」 · 콘솔 주소 「${site.addr}」` }];
   }
+  if (match === 'unknown') out.push({ level: 'warn', why: `이 현장의 승인서인지 가리지 못했습니다 — 승인서 「${shown(read)}」` });
   if (read.qty !== null && site.qty > 0 && read.qty !== site.qty) {
     out.push({ level: 'warn', why: `기수가 다릅니다 — 승인서 ${read.qty}기 · 콘솔 ${site.qty}기` });
   }

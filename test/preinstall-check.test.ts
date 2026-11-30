@@ -7,8 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LegacyRow, LegacySheet } from '@/lib/legacy-sheet';
 import {
-  bundledAsPdf, checkedFilesOf, compareLegacy, issueCount, preCheckBlocker, missingSeals, reviewCount, SEAL_FIX_REASON, sealOf,
-  subsidyIdOf, subsidyOnly, type EvidenceAct, type PreInstallCheck, type SheetScan,
+  bundledAsPdf, checkedFilesOf, compareLegacy, issueCount, OUTDATED_REASON, PRECHECK_VERSION, preCheckBlocker, missingSeals,
+  reviewCount, SEAL_FIX_REASON, sealOf, subsidyIdOf, subsidyOnly, whenOf, type EvidenceAct, type PreInstallCheck, type SheetScan,
 } from '@/lib/preinstall-check';
 
 const row = (r: number, date: string, d: number, kind = '신규 설치', evidence: string | null = null, note: string | null = null): LegacyRow =>
@@ -35,47 +35,54 @@ const whole = (r: ReturnType<typeof compareLegacy>): PreInstallCheck =>
   ({ checkedAt: '', files: [], sheetFile: null, sheet: { standing: 0, final: 0, badSplit: [], none: false }, unread: [], problem: null, ...r });
 
 describe('엑셀 줄 ↔ 증빙', () => {
-  it('금천효성1차 — 세 줄 다 맞고, 지금 16기도 마지막 신고의 행위 후와 같다', () => {
+  it('금천효성1차 — 세 줄 다 맞고, 항목마다 엑셀 값과 증빙 값을 나란히 남긴다', () => {
     const r = compareLegacy(금천효성, 증명서, ctx);
     expect(r.lines.map((l) => [l.row?.row, l.verdict, l.actCount])).toEqual([[10, 'ok', 4], [11, 'ok', 4], [12, 'ok', 8]]);
-    expect(r.standing).toEqual({ sheet: 16, evidence: 16, from: '2025-11-21 신고의 행위 후', verdict: 'ok' });
+    expect(r.lines[1].fields).toEqual([
+      { key: '서류', sheet: null, evidence: '행위신고증명서', verdict: 'ok', why: null },
+      { key: '일자', sheet: '2021-12-16', evidence: '2021-12-16', verdict: 'ok' },
+      { key: '구분', sheet: '신규 설치', evidence: '신규 설치', verdict: 'ok', why: null },
+      { key: '기수', sheet: '4기', evidence: '4기 (4 → 8)', verdict: 'ok' },
+    ]);
+    // ★「지금 서 있는 수」를 행위신고의 행위 전 · 후로 받치지 않는다★ — 공단이 인정하지 않는다(2026-11-30)
+    expect(r.standing).toBeNull();
     expect(issueCount(whole(r), HEC)).toBe(0);
   });
 
   it('★기수가 다르면 어긋남★ — 엑셀 2021 줄을 5기로 적은 경우', () => {
     const bad = sheetOf([금천효성.rows[0], { ...금천효성.rows[1], d: 5 }, 금천효성.rows[2]], 17);
     const r = compareLegacy(bad, 증명서, ctx);
-    expect(r.lines[1]).toMatchObject({ verdict: 'diff', why: '기수 — 엑셀 5기 · 증빙 4기' });
-    expect(r.standing?.verdict).toBe('diff');
-    expect(issueCount(whole(r), HEC)).toBe(2);
+    expect(r.lines[1]).toMatchObject({ verdict: 'diff', why: '기수 — 엑셀 5기 · 증빙 4기 (4 → 8)' });
+    expect(issueCount(whole(r), HEC)).toBe(1);
   });
 
   it('신고번호가 J열에 있으면 날짜가 달라도 짝을 짓고, 날짜 어긋남을 말한다', () => {
     const acts = [act('2018-10-01', 0, 4, { number: '제2018-공동주택과-행위신고(증축)-4 호' }), ...증명서.slice(1)];
     const r = compareLegacy(금천효성, acts, ctx);
-    expect(r.lines[0]).toMatchObject({ verdict: 'diff', why: '일자 — 엑셀 2018-09-28 · 증빙 2018-10-01' });
+    expect(r.lines[0]).toMatchObject({ verdict: 'diff', why: '일자 — 엑셀 2018-09-28 · 증빙 2018-10-01', pairedBy: '신고번호 · 같은 해 · 서류 종류 · 기수' });
   });
 
   it('증빙이 없는 줄 — 보조사업 설치분(비고에 사업연도·대기번호)은 면제, 아니면 짚는다', () => {
     const s = sheetOf([row(8, '2020-03-01', 2, '신규 설치', null, '보조사업으로 설치한 충전시설(2020년 1111번)'), row(9, '2022-05-01', 3)], 5);
     const r = compareLegacy(s, [], ctx);
     expect(r.lines.map((l) => l.verdict)).toEqual(['exempt', 'no-evidence']);
-    expect(r.standing?.verdict).toBe('unknown');
+    expect(r.lines[1].why).toBe('신규 설치 3기 (2022-05-01)의 증빙을 찾지 못함');
   });
 
-  it('행위신고가 있는데 엑셀에 그 줄이 없으면 짚는다 — 필증·계약서는 받침 자료라 짚지 않는다', () => {
+  it('행위신고가 있는데 엑셀에 그 줄이 없으면 짚는다 — 그 줄의 뒤처리 서류(필증)는 그 줄에 붙는다', () => {
     const extra = [...증명서, act('2023-04-02', 8, 8, { doc: '행위신고', kind: '교체 설치', count: 2 }),
-      act('2019-01-05', null, null, { doc: '필증', count: 4 })];
+      act('2019-01-05', null, null, { doc: '필증', count: 4, file: '필증.pdf' })];
     const r = compareLegacy(금천효성, extra, ctx);
-    const loose = r.lines.filter((l) => !l.row);
-    expect(loose.map((l) => l.verdict)).toEqual(['no-row', 'extra']);
+    expect(r.lines.filter((l) => !l.row).map((l) => l.verdict)).toEqual(['no-row']);
+    // 2018-09-28 신고 4기의 필증 — 그 줄의 「같은 행위의 다른 증빙」이고 줄의 판정은 행위신고가 정한다
+    expect(r.lines[0]).toMatchObject({ verdict: 'ok', more: [{ act: { file: '필증.pdf' } }] });
   });
 
-  it('★이번 설치 건의 신고★(접수일 뒤)는 이력이 아니다 — 그 행위 전 수가 기설치다', () => {
+  it('★이번 설치 건의 신고★(접수일 뒤)는 이력이 아니다', () => {
     const acts = [...증명서, act('2026-09-20', 16, 21)];
     const r = compareLegacy(금천효성, acts, ctx);
-    expect(r.lines.at(-1)?.verdict).toBe('current');
-    expect(r.standing).toMatchObject({ evidence: 16, from: '2026-09-20 신고의 행위 전', verdict: 'ok' });
+    expect(r.lines.at(-1)).toMatchObject({ verdict: 'current', why: '이번 설치 건의 신고 — 기설치 이력이 아님' });
+    expect(issueCount(whole(r), HEC)).toBe(0);
   });
 
   it('★설계도면이 증빙인 줄은 「개별 검토 필요」★ — 증빙 없음으로 짚지 않고 따로 센다 (한백 2026-10-06)', () => {
@@ -103,9 +110,123 @@ describe('엑셀 줄 ↔ 증빙', () => {
     expect(compareLegacy(s, [], ctx).lines[0].verdict).toBe('no-evidence');
   });
 
-  it('기수를 못 읽은 증빙은 「못 읽음」 — 맞다고 하지 않는다', () => {
+  it('기수를 못 읽은 증빙은 확인 필요 — 맞다고 하지 않는다', () => {
     const acts = [act('2018-09-28', null, null), ...증명서.slice(1)];
-    expect(compareLegacy(금천효성, acts, ctx).lines[0].verdict).toBe('no-count');
+    expect(compareLegacy(금천효성, acts, ctx).lines[0]).toMatchObject({ verdict: 'unsure', why: '기수 — 증빙에서 기수를 읽지 못함' });
+  });
+});
+
+/*
+ * ★항목별 대조 · 공단 인정 범위★ (한백 2026-11-30 「실제 기설치 충전기 설치이력파일 내용과 증빙이 하나하나 다 일치하는지」 ·
+ * 「자산양수도계약서 인정안됨」). 현장 · 운영사 · 주소는 지어낸 것이다 — 모양만 운영 설치이력에서 왔다.
+ */
+describe('엑셀 줄 ↔ 증빙 — 항목별', () => {
+  /** 일자 칸에 날짜로 안 읽히는 글(「2021. 11」)이 있거나 빈 줄 */
+  const loose = (r: number, dateText: string | null, d: number, evidence: string | null, note: string | null = null): LegacyRow =>
+    ({ row: r, date: null, dateText, kind: '신규 설치', d, e: null, f: null, g: null, evidence, note });
+  const contract = (extra: Partial<EvidenceAct> = {}): EvidenceAct => ({
+    file: '설치계약서.pdf', doc: '계약서', title: '전기자동차 충전기 설치 계약서', date: '2022-09-01', number: null,
+    kind: '신규 설치', before: null, after: null, count: 4, operator: '가나차저 주식회사', ...extra,
+  });
+
+  it('일자 칸이 비어도 자료명의 날짜로 짝을 짓고, 그 날짜로 견준다', () => {
+    const r = compareLegacy(sheetOf([loose(8, null, 4, '계약서(2022.09.01)', '가나차저')], 4), [contract()], ctx);
+    expect(whenOf(r.lines[0].row!)).toMatchObject({ date: '2022-09-01', from: '자료명' });
+    expect(r.lines[0]).toMatchObject({ verdict: 'ok', pairedBy: '같은 날 · 서류 종류 · 기수 · 운영사' });
+    expect(r.lines[0].fields?.find((f) => f.key === '일자')).toMatchObject({ sheet: '비어 있음 · 자료명에 2022-09-01', verdict: 'ok' });
+  });
+
+  it('달까지만 적은 줄(「2021. 11」)은 같은 달의 증빙이 맞음 · 다른 달이면 어긋남', () => {
+    const s = sheetOf([loose(8, '2021. 11', 4, '계약서')], 4);
+    expect(compareLegacy(s, [contract({ date: '2021-11-20' })], ctx).lines[0]).toMatchObject({ verdict: 'ok' });
+    expect(compareLegacy(s, [contract({ date: '2021-12-20' })], ctx).lines[0])
+      .toMatchObject({ verdict: 'diff', why: '일자 — 엑셀 2021. 11 · 증빙 2021-12-20' });
+  });
+
+  it('★자산양수도계약서는 공단이 인정하지 않는다★ — 그것만 있으면 어긋남, 설치 계약서가 같이 있으면 계약서가 증빙이다', () => {
+    const s = sheetOf([loose(8, null, 2, '가나차저 -> 다라볼트 양수도계약서')], 2);
+    const transfer: EvidenceAct = {
+      ...contract({ count: 2 }), file: '양수도.pdf', doc: '양수도계약서', title: '자산 양수도 계약서', date: '2025-10-23', operator: '다라볼트',
+    };
+    expect(compareLegacy(s, [transfer], ctx).lines[0])
+      .toMatchObject({ verdict: 'diff', why: '서류 — 자산양수도계약서 — 공단 인정 안 됨' });
+    const both = compareLegacy(s, [transfer, contract({ count: 2, date: '2024-01-26' })], ctx);
+    expect(both.lines[0]).toMatchObject({ verdict: 'ok', act: { doc: '계약서' } });
+    expect(both.lines[1]).toMatchObject({ verdict: 'extra', why: '자산양수도계약서 — 공단 인정 안 됨 · 어느 줄에도 안 붙음' });
+  });
+
+  it('입대의 의결서는 자료명에 적혀 있어도 인정 서류(계약서)가 먼저다', () => {
+    const s = sheetOf([loose(8, '2021. 10', 4, '가나차저 입대의 의결서')], 4);
+    const minutes: EvidenceAct = { ...contract(), file: '의결서.jpg', doc: '의결서', title: null, date: '2021-05-12', count: null, operator: null };
+    const r = compareLegacy(s, [minutes, contract({ date: null })], ctx);
+    expect(r.lines[0]).toMatchObject({ verdict: 'unsure', act: { doc: '계약서' }, why: '일자 — 증빙에 일자 없음' });
+    expect(r.lines[1]).toMatchObject({ verdict: 'extra', act: { doc: '의결서' } });
+  });
+
+  it('용량만 적힌 점검확인서는 기수로 나누지 않고 확인 필요', () => {
+    const s = sheetOf([loose(8, null, 4, '전기안전점검필증')], 4);
+    const check: EvidenceAct = { ...contract(), file: '점검.pdf', doc: '안전점검', title: '전기안전점검 확인서', date: '2025-08-11', count: null, kw: 28, kind: null };
+    expect(compareLegacy(s, [check], ctx).lines[0])
+      .toMatchObject({ verdict: 'unsure', why: '기수 — 증빙에 기수 없이 용량(28kW)만' });
+  });
+
+  it('★다른 단지의 증빙이면 어긋남★ — 길도 이름도 다른 도로명 주소', () => {
+    const s = sheetOf([loose(8, null, 4, '계약서(2022.09.01)')], 4);
+    const site = { name: '경기 가나 마바아파트', addr: '경기도 가나시 마바로 12' };
+    const same = compareLegacy(s, [contract({ site: '마바아파트 입주자대표회의', addr: '가나시 마바로 14' })], { ...ctx, site });
+    expect(same.lines[0].fields?.find((f) => f.key === '현장')).toMatchObject({ verdict: 'ok' });
+    const other = compareLegacy(s, [contract({ site: '사아아파트', addr: '경기도 가나시 사아로 7' })], { ...ctx, site });
+    expect(other.lines[0]).toMatchObject({ verdict: 'diff', why: '현장 — 엑셀 콘솔 경기 가나 마바아파트 · 경기도 가나시 마바로 12 · 증빙 사아아파트 · 경기도 가나시 사아로 7' });
+  });
+
+  it('★과금형 콘센트는 비고란의 실제 수량과 견준다★ — 산정란은 환산 수량(공단 작성 방법)', () => {
+    const outlet = contract({ charger: '과금형 콘센트', count: 18 });
+    const withNote = compareLegacy(sheetOf([loose(8, null, 5, '계약서(2022.09.01)', '과금형 콘센트 18기')], 5), [outlet], ctx);
+    expect(withNote.lines[0].fields?.find((f) => f.key === '기수')).toMatchObject({ sheet: '산정 5기 · 실제 18기(비고)', verdict: 'ok' });
+    // 비고에 실제 수량이 없으면 — 자료명의 수가 산정란과 같으면 옮겨 적은 것이라 실제 수량으로 보지 않는다
+    const noNote = compareLegacy(sheetOf([loose(8, null, 4, '가나차저 4기 계약서(2022.09.01)')], 4), [contract({ charger: '과금형 콘센트' })], ctx);
+    expect(noNote.lines[0]).toMatchObject({ verdict: 'unsure', why: '기수 — 과금형 콘센트 — 비고란에 실제 수량이 없음(산정란은 환산 수량)' });
+  });
+
+  it('남은 줄 하나 · 남은 증빙 하나면 그 둘이 짝이다', () => {
+    const r = compareLegacy(sheetOf([loose(8, null, 3, '계약서류')], 3), [contract({ count: 3, date: '2020-04-01' })], ctx);
+    expect(r.lines[0]).toMatchObject({ pairedBy: expect.stringContaining('서류 종류'), verdict: 'ok' });
+    const lone = compareLegacy(sheetOf([loose(8, null, 3, null)], 3), [contract({ count: null, date: null, kind: null, operator: null })], ctx);
+    expect(lone.lines[0]).toMatchObject({ pairedBy: '남은 증빙 하나', verdict: 'unsure' });
+  });
+
+  it('★같은 서류가 여러 파일에 겹치면 하나로 본다★ — 겹친 것이 「엑셀에 없는 행위신고」로 짚히지 않게', () => {
+    const notice = act('2022-01-13', null, null, { count: 3, title: '행위신고 처리 알림', number: '가나과-1929', file: '묶음1.pdf' });
+    const s = sheetOf([loose(8, '2022. 01-', 3, '행위신고 증명서')], 3);
+    const r = compareLegacy(s, [notice, { ...notice, file: '묶음2.pdf' }], ctx);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0].fields?.[0]).toMatchObject({ key: '서류', verdict: 'ok', why: '같은 서류가 1번 더 있음' });
+    // 한 파일 안의 같은 모양은 다른 서류다(동마다 같은 양식) — 하나로 접지 않고 같은 줄의 다른 증빙으로 붙는다
+    const twice = compareLegacy(s, [notice, { ...notice }], ctx);
+    expect(twice.lines).toHaveLength(1);
+    expect(twice.lines[0].more).toHaveLength(1);
+    expect(twice.lines[0].fields?.[0].why).toBeNull();
+  });
+
+  it('행위 뒤의 사용검사 공문은 같은 줄에 붙고, 그것만 있으면 확인 필요(행위신고일과 다를 수 있다)', () => {
+    const s = sheetOf([loose(8, '2025.08-', 3, '행위신고 증명서 및 필증')], 3);
+    const inspect = act('2025-09-24', null, null, { doc: '사용검사', title: '사용검사 처리 알림', count: 3, file: '사용검사.pdf' });
+    expect(compareLegacy(s, [inspect], ctx).lines[0])
+      .toMatchObject({ verdict: 'unsure', why: '일자 — 사용검사 공문 일자가 엑셀 일자 뒤 — 같은 행위인지 확인' });
+    const r = compareLegacy(s, [act('2025-08-11', 0, 3), inspect], ctx);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatchObject({ verdict: 'ok', act: { doc: '행위신고' }, more: [{ act: { file: '사용검사.pdf' } }] });
+  });
+
+  it('★판 1(항목별 대조 전)의 결과는 계약 확인을 다시 막는다★ — 다시 대조하면 풀린다', () => {
+    const r = compareLegacy(금천효성, 증명서, ctx);
+    const old: PreInstallCheck = { ...whole(r), version: undefined, accepted: { by: '한백', at: '2026-10-07T02:00:00.000Z' } };
+    const gate = (c: PreInstallCheck) => preCheckBlocker({ needed: true, check: c, currentFiles: [], cpo: HEC });
+    expect(gate(old)).toBe(OUTDATED_REASON);
+    expect(gate({ ...old, version: PRECHECK_VERSION })).toBeNull();
+    // 기설치 없음 · 보조사업 이력은 판이 올라도 답이 같다 — 막지 않는다
+    expect(gate({ ...whole({ lines: [], standing: null }), version: undefined })).toBeNull();
+    expect(gate({ ...old, subsidyOnly: true })).toBeNull();
   });
 });
 
@@ -188,8 +309,9 @@ describe('기설치 없음 설치이력의 직인', () => {
     expect(sealOf(null, [scan('흐림.pdf', true, false, null)], null)).toBeNull();
   });
 
-  it('기설치 없는 현장의 「지금 서 있는 수」는 행위신고가 없어도 맞음이다', () => {
-    expect(compareLegacy(none(null), [], ctx).standing?.verdict).toBe('ok');
+  it('기설치 없는 현장은 줄이 없고 짚을 것도 없다', () => {
+    const r = compareLegacy(none(null), [], ctx);
+    expect(r).toEqual({ lines: [], standing: null });
   });
 });
 

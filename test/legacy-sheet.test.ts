@@ -92,6 +92,17 @@ describe('설치이력 엑셀 읽기', () => {
     expect(s.rows[1].date).toBe('2020-02-01');
   });
 
+  it('일자 칸의 글자 그대로를 남긴다 — 「2021. 11」처럼 날짜로 안 읽혀도 대조가 달 · 해로 쓴다(2026-11-30)', async () => {
+    const buf = await xlsx({
+      5: HEAD, 7: { A: '전체' },
+      8: { B: '2021. 11', C: '신규 설치', D: 4 },
+      9: { B: 43371, C: '신규 설치', D: 2 },
+      10: { C: '신규 설치', D: 3, J: '계약서(2022.09.01)' },
+    });
+    const s = await readLegacySheet(buf);
+    expect(s.rows.map((r) => [r.date, r.dateText])).toEqual([[null, '2021. 11'], ['2018-09-28', '2018-09-28'], [null, null]]);
+  });
+
   it('「이력 없음」 엑셀 — 행 없이 전체 줄 비고에만 적는다', async () => {
     const s = await readLegacySheet(await xlsx({
       5: HEAD, 7: { A: '전체', K: '준공 이후 충전시설 설치 및 철거 이력 없음' },
