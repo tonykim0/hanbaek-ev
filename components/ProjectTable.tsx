@@ -120,7 +120,7 @@ export type TableSort = ReturnType<typeof useTableSort>;
  */
 const PIN_EDGE = 'shadow-[inset_-1px_0_0_theme(colors.slate.200)]';
 /*
- * 머리 줄의 가르는 선도 그림자다 — 머리 줄은 상자 위에 붙는데(아래 useFitToScreen), 테두리는 붙지 않고 줄과 같이 밀려
+ * 머리 줄의 가르는 선도 그림자다 — 머리 줄은 상자 위에 붙는데(아래 usePageScroll), 테두리는 붙지 않고 줄과 같이 밀려
  * 올라가 머리 줄 밑이 비었다. 붙은 현장 칸은 오른쪽 선과 같이 그린다. 합계 줄은 붙지 않지만(아래 tfoot) 왼쪽에 붙는 합계 칸이
  * 같은 까닭으로 윗선을 그림자로 그려서, 줄 전체를 그림자로 맞춘다.
  */
@@ -134,48 +134,94 @@ const PIN_FOOT = 'sticky left-0 z-[1] bg-slate-50 shadow-[inset_-1px_0_0_theme(c
 const LEAD: readonly ColKey[] = ['stage', 'lastDone'];
 
 /*
- * ★표는 제 상자 안에서 스크롤한다 — 머리 줄 · 현장 열이 붙어 있게★ (한백 2026-11-11 「페이지 스크롤 내려도 맨위에있는
- * 속성들은 고정되게 해줘」). 머리 줄은 처음부터 sticky 였는데 붙지 않았다: 가로로 미는 상자(overflow-x-auto)는 세로로도 스크롤
- * 상자가 되어(한 축이 auto 면 다른 축도 auto), 머리 줄은 늘어나기만 하는 그 상자에 붙은 채 페이지와 같이 올라갔다.
- * 그래서 상자의 높이를 화면 아래 끝까지로 묶고 그 안에서 스크롤한다 — 위의 보기 · 필터 줄도 늘 보이고, 가로 스크롤 막대도
- * 표 맨 밑(138줄 아래)이 아니라 화면 안에 선다.
- * 높이는 그 자리에서 잰다 — 위쪽 줄(필터 판을 펴면 길어진다 · 좁은 화면은 접힌다)의 높이를 숫자로 적지 않는다. 본문(main)의
- * 크기가 바뀔 때마다 다시 잰다(ResizeObserver — 배치가 끝난 뒤에 불린다). 창의 resize 만 들으면 그 순간의 배치가 아직 옛 것이라
- * 넓은 창을 좁히면 상자가 117px 짧게 남았다. 첫 그림(서버)은 어림값이다. 화면이 아주 낮으면 FIT_MIN 을 지키고 페이지가 조금 스크롤한다.
+ * ★표는 페이지와 같이 스크롤한다 — 머리 줄 · 현장 열 · 가로 스크롤 막대는 화면에 붙어 있다★ (한백 2026-12-01 「현장페이지가
+ * 일정 수준 이상 넘어가면 작은 창 안에서 스크롤 하게끔 되어있는데 전체 화면에 다 보여주고 스크롤 하게끔해줘」).
+ * 11-11(「페이지 스크롤 내려도 맨위에있는 속성들은 고정되게 해줘」)에는 표를 제 상자 안에서 스크롤하게 했다 — 상자 높이를 화면 아래
+ * 끝까지로 묶었더니 위의 제목 · 보기 · 필터 줄이 자리를 먹어 상자가 작았고, 페이지와 상자 두 겹으로 스크롤했다.
+ *
+ * 지금: 레일(rail)이 표의 온 높이만큼 페이지에 자리를 잡고, 상자(box)는 그 안에서 상단 바 밑에 붙는다(sticky · 높이는 화면에서 상단
+ * 바를 뺀 만큼). 페이지가 내려간 만큼 상자 안을 같이 민다(scrollTop) — 표는 페이지와 한 몸으로 움직이고, 위의 제목 · 필터 줄은 페이지와
+ * 같이 올라가 표가 화면을 다 쓴다. 표 끝이 화면 안으로 올라오면 상자가 거기까지 줄어든다 — 머리 줄은 끝까지 붙어 있다(상자가 레일을
+ * 넘으면 sticky 가 풀려 페이지 아래 여백만큼 머리 줄이 상단 바 밑으로 밀려 갔다). 표가 짧으면 상자는 표 높이 그대로라 아무것도 붙지 않는다.
+ * 왜 이렇게 하나: 가로로 미는 상자(overflow-x auto)는 세로로도 스크롤 상자가 되어(한 축이 auto 면 다른 축도) 그 안의 머리 줄(sticky)은
+ * 페이지에 붙지 못한다 — 머리 줄이 처음 sticky 였을 때 한 번도 안 붙은 까닭이다. 상자를 화면에 붙이고 안을 페이지에 맞춰 밀면 머리 줄 ·
+ * 현장 열은 상자 안에서 그대로 붙고, 가로 스크롤 막대도 늘 화면 밑에 선다(표의 마지막 줄 밑이 아니라 — 마우스로 가로를 미는 자리).
+ *
+ * 상자는 세로로 스스로 스크롤하지 않는다(overflow-y hidden) — 휠 · 터치 · 키보드의 세로 이동은 페이지로 가고 가로만 상자가 받는다.
+ * 찾기(⌘F) · 칸 초점처럼 브라우저가 상자를 직접 밀면 페이지를 그만큼 옮겨 맞춘다(우리가 민 값은 expected 로 가른다 — 안 가르면 빠르게
+ * 내릴 때 한 박자 늦은 값을 보고 페이지를 되돌렸다). 높이는 그 자리에서 잰다: 표의 크기(필터 · 열 고르기 · 사이드바 접기)와 창 크기가
+ * 바뀔 때마다. 첫 그림(서버)은 표의 온 높이 그대로라 높이를 잡아도 페이지 길이가 안 바뀐다. 화면이 아주 낮으면 상자는 FIT_MIN 을 지킨다.
  */
 const FIT_MIN = 320;
-const FIT_FALLBACK = 'calc(100dvh - 15rem)';
 
-function useFitToScreen(ref: RefObject<HTMLElement>, on: boolean): number | null {
-  const [max, setMax] = useState<number | null>(null);
+function usePageScroll(rail: RefObject<HTMLDivElement>, box: RefObject<HTMLDivElement>, on: boolean) {
   useEffect(() => {
-    const el = ref.current;
-    const main = el?.closest('main');
-    if (!on || !el) return;
-    const fit = () => {
-      const r = el.getBoundingClientRect();
-      // 상자 밑에 남는 자리(본문 아래 여백 · 판의 테두리) — 상자의 지금 높이와 상관없이 본문 끝에서 잰다
-      const below = main ? Math.max(0, main.getBoundingClientRect().bottom - r.bottom) : 24;
-      const next = Math.max(FIT_MIN, Math.floor(window.innerHeight - (r.top + window.scrollY) - below));
-      setMax((prev) => (prev === next ? prev : next));
+    const r = rail.current;
+    const b = box.current;
+    const table = b?.firstElementChild;
+    if (!on || !r || !b || !table) return;
+    /** 우리가 마지막으로 민 자리 — 상자의 scroll 이 우리 것인지 브라우저(찾기 · 초점) 것인지 가른다 */
+    let expected = b.scrollTop;
+    /** 레일 높이 = 표 + 테두리 · 가로 스크롤 막대 */
+    let full = 0;
+    // 붙는 자리는 sticky top 이 쥔다(상단 바 · 대행 띠 — ConsoleShell 의 --console-top)
+    const stickTop = () => parseFloat(getComputedStyle(b).top) || 0;
+    // 표 높이는 내린 정수로 센다 — 표 높이는 소수(4320.625)라 scrollHeight − clientHeight 로 끝까지 밀면 상자가 소수 자리
+    // (3570.625)에 서고, 그때 크롬이 그 위의 휠을 상자에 붙잡아 정수로 1px 만 맞추고 삼켰다(맨 아래에서 위로 안 올라감).
+    const tableH = () => Math.floor(table.getBoundingClientRect().height);
+    const end = () => Math.max(0, tableH() - b.clientHeight);
+    /** 페이지가 레일 머리를 지나간 만큼 — 상자가 붙기 전에는 음수 */
+    const passed = () => Math.round(stickTop() - r.getBoundingClientRect().top);
+    const want = () => Math.max(0, Math.min(end(), passed()));
+    const sync = () => {
+      const top = stickTop();
+      // 높이: 붙는 자리부터 화면 끝까지, 레일 끝이 그보다 위면 레일 끝까지 — 상자가 레일 안에 있어야 붙은 채로 남는다
+      const left = Math.floor(r.getBoundingClientRect().bottom - top);
+      const px = `${Math.min(full, Math.max(FIT_MIN, Math.min(window.innerHeight - top, left)))}px`;
+      if (b.style.height !== px) b.style.height = px;
+      const w = want();
+      if (b.scrollTop !== w) b.scrollTop = w;
+      expected = b.scrollTop;
     };
-    fit();
-    // 다음 그림에서 잰다 — 잰 값이 상자 높이를 바꾸면 그 자리에서 또 불려 「ResizeObserver loop」가 난다
+    const size = () => {
+      full = tableH() + b.offsetHeight - b.clientHeight;
+      r.style.height = `${full}px`;
+      sync();
+    };
+    const onBox = () => {
+      if (b.scrollTop === expected) return; // 가로로 민 것 · 우리가 민 것
+      // 한두 픽셀은 브라우저가 맞춘 반올림이다 — 페이지를 밀지 않고 상자를 제자리로
+      if (Math.abs(b.scrollTop - want()) < 2) sync();
+      else {
+        // 브라우저가 상자 위 끝에 세운 자리(scrollTop)가 붙은 상자의 위 끝에 오도록 페이지를 옮긴다 — 붙기 전이면 그 사이 거리까지
+        // (want 로 재면 맨 위에서 마지막 줄에 초점을 줄 때 상자가 붙기까지의 거리만큼 덜 내려가 줄이 화면 밖에 남았다).
+        // 바로 옮긴다 — html 의 scroll-behavior smooth 를 따르면 페이지가 천천히 따라오는 동안 sync 가 상자를 되돌려 표가 튄다
+        window.scrollBy({ top: b.scrollTop - passed(), behavior: 'instant' });
+        expected = b.scrollTop;
+      }
+    };
+    size();
+    // 다음 그림에서 잰다 — 잰 값이 높이를 바꾸면 그 자리에서 또 불려 「ResizeObserver loop」가 난다
     let frame = 0;
     const later = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(size);
     };
     const ro = new ResizeObserver(later);
-    if (main) ro.observe(main);
+    ro.observe(table);
+    window.addEventListener('scroll', sync, { passive: true });
     window.addEventListener('resize', later);
+    b.addEventListener('scroll', onBox, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();
+      window.removeEventListener('scroll', sync);
       window.removeEventListener('resize', later);
+      b.removeEventListener('scroll', onBox);
+      b.style.height = '';
+      r.style.height = '';
     };
-  }, [ref, on]);
-  return max;
+  }, [rail, box, on]);
 }
 
 export default function ProjectTable({
@@ -258,19 +304,25 @@ export default function ProjectTable({
     );
   }
 
+  const rail = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  const fit = useFitToScreen(scroll, rows.length > 0);
+  usePageScroll(rail, scroll, rows.length > 0);
 
   if (rows.length === 0) return <Blank>조건에 맞는 현장이 없습니다.</Blank>;
 
   return (
-    <div className="overflow-hidden rounded-panel border border-slate-200 bg-white">
+    // 레일 — 표의 온 높이만큼 페이지에 자리를 잡는다(usePageScroll). overflow 를 주지 않는다: 주면 그것이 스크롤 상자가 되어 안의 상자가 화면에 못 붙는다.
+    <div ref={rail}>
       {/*
-        * 가로 · 세로 모두 이 상자 안에서 민다 — 머리 줄 · 현장 열이 상자 가장자리에 붙는다(useFitToScreen · 합계 줄은 안 붙는다, 아래 tfoot).
-        * relative 가 있어야 한다: 줄마다의 화면 읽기 이름(단계 칸의 sr-only — absolute)이 상자 밖의 기준을 잡아 상자를 빠져나가,
-        * 표가 상자 안에서 스크롤하는데도 페이지가 표 길이만큼 늘었다(복제한 120줄에서 페이지가 2,300px 더 스크롤했다).
+        * 상단 바 밑에 붙는 상자 — 가로는 이 상자가 밀고 세로는 페이지가 민다. 머리 줄 · 현장 열이 상자 가장자리에 붙는다(합계 줄은 안 붙는다, 아래 tfoot).
+        * 줄마다의 화면 읽기 이름(단계 칸의 sr-only — absolute)은 이 상자를 기준으로 잡는다(sticky 도 기준이 된다) — 상자 밖의 기준을 잡으면
+        * 상자를 빠져나가 페이지를 표 길이만큼 더 늘였다(11-11 · 복제한 120줄에서 2,300px).
         */}
-      <div ref={scroll} className="relative overflow-auto" style={{ maxHeight: fit ?? FIT_FALLBACK }}>
+      <div
+        ref={scroll}
+        className="sticky overflow-x-auto overflow-y-hidden rounded-panel border border-slate-200 bg-white"
+        style={{ top: 'var(--console-top, 48px)' }}
+      >
         {/* 최소 폭은 보이는 열 수에 따라간다 — 열이 적은데 가로 스크롤이 남으면 이상하다 */}
         <table
           className="text-center w-full text-base"
