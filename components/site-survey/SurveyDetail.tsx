@@ -433,7 +433,7 @@ function ContractState({ s }: { s: SiteSurvey }) {
       </Link>
     );
   }
-  if (stage === '계약 체결' && s.contractedAt) return <span className={TEXT.body}>체결 {dayOf(new Date(s.contractedAt))}</span>;
+  if (stage === '계약 체결 완료' && s.contractedAt) return <span className={TEXT.body}>체결 {dayOf(new Date(s.contractedAt))}</span>;
   if (stage === '계약 실패' && s.failedAt) {
     return (
       <span className={TEXT.body}>

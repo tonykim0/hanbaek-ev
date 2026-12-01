@@ -69,7 +69,7 @@ describe('단계는 한 일에서 셈한다', () => {
     expect(stageOf(survey())).toBe('실사 요청');
     expect(stageOf(survey(scheduled))).toBe('실사 예정');
     expect(stageOf(survey(surveyed))).toBe('실사 완료');
-    expect(stageOf(survey({ ...surveyed, contractedAt: '2026-12-06T00:00:00.000Z' }))).toBe('계약 체결');
+    expect(stageOf(survey({ ...surveyed, contractedAt: '2026-12-06T00:00:00.000Z' }))).toBe('계약 체결 완료');
     expect(stageOf(survey({ ...surveyed, contractedAt: '2026-12-06T00:00:00.000Z', projectId: 'HB-2026-400' }))).toBe('접수 완료');
   });
 

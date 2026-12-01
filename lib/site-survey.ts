@@ -5,17 +5,18 @@
  * 싶어. 진행 밑에 실사관리를 하나 페이지 두고 칸반」 · 「영업자가 실사요청, 시공팀이 일정잡고 결과 올리기. 실사 완료 뒤 계약완료단계로
  * 되고, 계약접수하기로 넘어갈 수 있게」).
  *
- *   실사 요청 → 실사 예정 → 실사 완료 → 계약 체결 → (계약 접수하기 → 계약관리의 현장)
+ *   실사 요청 → 실사 예정 → 실사 완료 → 계약 체결 완료 → (계약 접수하기 → 계약관리의 현장)
  *   영업사가 요청    시공팀이 일정    시공팀이 결과    영업사가 알림     영업사가 서류 접수 — 현장이 생기면 이 실사는 「접수 완료」
  *
  * ★단계는 저장하지 않는다★ — 사람이 한 일에서 셈한다(콘솔의 lib/stage 와 같은 방식). 단계를 손으로 옮기는 단추를 두면
  * 「단계는 실사 완료인데 결과가 없는」 실사가 생긴다.
  *
- * ★「계약 완료」가 아니라 「계약 체결」이다★ — 계약관리 보드에 이미 「계약완료」 칸이 있다(한백이 계약 서류를 확인한 현장).
- * 이 단계는 아파트와 계약을 맺었다는 영업사의 알림이고 서류는 아직 안 냈다 — 같은 이름이면 둘이 섞인다.
+ * ★이름은 「계약 체결 완료」다★(한백 2026-12-02 「계약 체결 완료 / 계약관리에 있는건 계약 확인 완료」 — 12-01 판은 「계약 체결」).
+ * 계약관리의 계약완료(한백이 「계약 확인 완료」를 눌러 서류를 확인한 현장)와 다른 일이다 — 이 단계는 아파트와 계약을 맺었다는
+ * 영업사의 알림이고 서류는 아직 안 냈다. 「체결」 · 「확인」이 둘을 가른다. 알리는 단추 이름은 「계약 체결 알리기」 그대로다.
  *
- * ★시공팀★ — 실사를 보는 협력사. 턴키(영업 · 시공)가 요청하면 제 소속이 시공팀이고, 영업만 하는 협력사가 요청하면 한백이 시공팀을
- * 고른다(운영 303 현장 중 285곳이 영업사 = 시공사였고, 영업만 하는 넷의 현장은 시공사가 현장마다 달랐다 — 2026-12-01 조회).
+ * ★시공팀★ — 실사를 보는 협력사. 영업 쪽(영업 · 턴키)이 요청할 때 고른다(한백 2026-12-01 「실사요청 할 때 영업자는 어떤 시공팀 할건지
+ * 선택하게 해줘」 — gcRequired · 턴키는 제 소속이 미리 골라져 있다). 한백 관리자가 요청하면 비워 둘 수 있고, 그때는 한백 차례 「시공팀 지정」이다.
  */
 import type { BizType, CpoName, PowerType } from '@/types/project';
 import { BIZ_TYPES, CPO_NAMES, POWER_TYPES } from '@/types/project';
@@ -99,7 +100,7 @@ export interface SurveyViewer {
 
 /* ── 단계 ────────────────────────────────────────────────────────────── */
 
-export const FLOW = ['실사 요청', '실사 예정', '실사 완료', '계약 체결'] as const;
+export const FLOW = ['실사 요청', '실사 예정', '실사 완료', '계약 체결 완료'] as const;
 export type FlowStage = (typeof FLOW)[number];
 /** 흐름 밖 — 보드 끝. 접수 완료는 계약관리로 넘어간 실사, 설치 불가 · 계약 실패는 멈춘 실사 */
 export const ENDS = ['접수 완료', '설치 불가', '계약 실패'] as const;
@@ -112,7 +113,7 @@ export function stageOf(s: StageFacts): Stage {
   if (s.projectId) return '접수 완료';
   if (s.surveyedAt && s.result === '설치 불가') return '설치 불가';
   if (s.failedAt) return '계약 실패';
-  if (s.contractedAt) return '계약 체결';
+  if (s.contractedAt) return '계약 체결 완료';
   if (s.surveyedAt) return '실사 완료';
   if (s.surveyDate) return '실사 예정';
   return '실사 요청';
@@ -129,7 +130,7 @@ export function turnOf(s: StageFacts & Pick<SiteSurvey, 'gcOrg'>): { who: TurnWh
       return { who: '시공팀', what: '실사 결과 올리기' };
     case '실사 완료':
       return isRefused(s.result) ? { who: '영업사', what: '재실사 협의' } : { who: '영업사', what: '계약 체결 알리기' };
-    case '계약 체결':
+    case '계약 체결 완료':
       return { who: '영업사', what: '계약 접수하기' };
     default:
       return null;
@@ -153,7 +154,7 @@ export function stageSince(s: SiteSurvey): string {
       case '실사 완료':
       case '설치 불가':
         return s.surveyedAt ?? s.requestedAt;
-      case '계약 체결':
+      case '계약 체결 완료':
         return s.contractedAt ?? s.requestedAt;
       case '계약 실패':
         return s.failedAt ?? s.requestedAt;
@@ -228,10 +229,10 @@ export const canContract = (v: SurveyViewer, s: SiteSurvey) =>
   stageOf(s) === '실사 완료' && !isRefused(s.result) && onSalesSide(v, s);
 
 /** 체결 취소 — 영업사, 접수 전까지 */
-export const canUncontract = (v: SurveyViewer, s: SiteSurvey) => stageOf(s) === '계약 체결' && onSalesSide(v, s);
+export const canUncontract = (v: SurveyViewer, s: SiteSurvey) => stageOf(s) === '계약 체결 완료' && onSalesSide(v, s);
 
 /** 계약 접수하기 — 영업사, 계약 체결 뒤. 접수 화면이 이 실사의 값으로 채워져 열린다 */
-export const canIntake = (v: SurveyViewer, s: SiteSurvey) => stageOf(s) === '계약 체결' && onSalesSide(v, s);
+export const canIntake = (v: SurveyViewer, s: SiteSurvey) => stageOf(s) === '계약 체결 완료' && onSalesSide(v, s);
 
 /** 계약 실패로 닫기 — 영업사, 흐름 안(요청 ~ 체결)에서 */
 export const canFail = (v: SurveyViewer, s: SiteSurvey) => (FLOW as readonly Stage[]).includes(stageOf(s)) && onSalesSide(v, s);

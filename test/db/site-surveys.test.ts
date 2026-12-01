@@ -190,7 +190,7 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
   it('계약 체결은 영업사 — 체결 뒤에는 시공팀이 결과를 못 고친다', async () => {
     expect((await patch(USERS.ecoelec, id, { op: 'contract' })).status).toBe(422);
     expect((await patch(USERS.navy, id, { op: 'contract' })).status).toBe(200);
-    expect(stageOf((await get(id))!)).toBe('계약 체결');
+    expect(stageOf((await get(id))!)).toBe('계약 체결 완료');
     expect((await patch(USERS.ecoelec, id, { op: 'result', result: '설치 불가', extraWork: '부지 없음' })).status).toBe(422);
   });
 
@@ -231,12 +231,12 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
     expect(r.json?.error).toBe('접수된 실사는 지울 수 없습니다.');
   });
 
-  it('현장을 지우면 실사는 계약 체결로 돌아간다(다시 접수할 수 있다)', async () => {
+  it('현장을 지우면 실사는 계약 체결 완료로 돌아간다(다시 접수할 수 있다)', async () => {
     const projectId = projects.pop()!;
     await dropFixture(projectId);
     const s = (await get(id))!;
     expect(s.projectId).toBeNull();
-    expect(stageOf(s)).toBe('계약 체결');
+    expect(stageOf(s)).toBe('계약 체결 완료');
   });
 });
 
