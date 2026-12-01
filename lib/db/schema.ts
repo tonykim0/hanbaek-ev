@@ -785,7 +785,10 @@ export const siteSurveys = pgTable('site_surveys', {
   byGc: index('site_surveys_gc_idx').on(t.gcOrg, t.requestedAt),
 }));
 
-/** 공사 단가 — 실사 결과 추가공사비 · 자재비의 기본값(한 줄 'default'). 값은 한백 관리자가 화면에서 넣는다(저장소가 공개라 코드에 없다) */
+/**
+ * 공사 단가 — 실사 결과 추가공사비 · 자재비의 기본값. 공통 'default' + 시공사마다 따로 정한 'gc:<소속>'(소속 이름이 열쇠 — 상호가 바뀌면 같이 바꾼다).
+ * 값은 한백 관리자가 화면에서 넣는다(저장소가 공개라 코드에 없다)
+ */
 export const surveyCostRules = pgTable('survey_cost_rules', {
   id: text('id').primaryKey(),
   rules: jsonb('rules').$type<CostRules>().notNull(),

@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { Btn, BtnLink, Choice, Confirm, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
 import {
-  extraWorkLabel, installableOf, isNoGo, isRefused, isResurvey, recognizedOf, reportNeeded, stageOf, SURVEY_LIMITS, turnOf, type SiteSurvey,
+  extraWorkLabel, isNoGo, isRefused, isResurvey, reportNeeded, stageOf, SURVEY_LIMITS, turnOf, type SiteSurvey,
 } from '@/lib/site-survey';
 import type { CostRules } from '@/lib/site-survey-costs';
 import { useAction } from '@/lib/use-action';
 import { bizLabel } from '@/types/project';
 import { ResultTag, StageBadge, dayLabel } from './bits';
 import CostTable from './CostTable';
+import InstallableTable from './Installable';
 import RequestForm from './RequestForm';
 import ResultForm from './ResultForm';
 import SurveyFiles from './SurveyFiles';
@@ -20,7 +21,10 @@ import SurveyFiles from './SurveyFiles';
 /** 이 사람이 이 실사에 할 수 있는 일 — 서버가 lib/site-survey 의 판정으로 셈해 넘긴다(저장소가 같은 판정을 한 번 더 본다) */
 export interface SurveyCan {
   editRequest: boolean;
+  /** 시공팀 고르기 · 바꾸기 — 한백 관리자(결과 전) · 요청한 영업사(일정 전) */
   assignGc: boolean;
+  /** 시공팀 비우기(지정 취소) — 한백 관리자만 */
+  clearGc: boolean;
   schedule: boolean;
   record: boolean;
   contract: boolean;
@@ -73,23 +77,13 @@ export default function SurveyDetail({
     if (await del.run({ url: `/api/site-surveys/${s.id}`, method: 'DELETE', fail: '지우지 못했습니다.' })) router.push('/site-surveys');
   }
 
-  const room = installableOf(s.parking, s.existing);
-  const have = recognizedOf(s.existing);
-  const requestFacts: [string, React.ReactNode][] = [
+  /* 요청 보기는 요청 칸과 같은 차례다 — 현장(주소 · 주차면 · 기설치) → 그 밑에 설치 가능 대수 표 → 요청(운영사 …) */
+  const siteFacts: [string, React.ReactNode][] = [
     ['주소', [s.address, s.addressDetail].filter(Boolean).join(' ')],
     ['주차면', s.parking ? `${s.parking.toLocaleString('ko-KR')}면` : <Empty kind="miss" />],
     ['기설치', `급속 ${s.existing.fast ?? '—'} · 완속 ${s.existing.slow ?? '—'} · 과금형 ${s.existing.billing ?? '—'}`],
-    [
-      '설치 가능',
-      room && have ? (
-        <span className="tabular-nums">
-          {room.rows.map((r) => `${r.pct}% ${r.count}기`).join(' · ')}
-          <span className={`ml-1.5 ${TEXT.meta}`}>기설치 인정 {have.total}기</span>
-        </span>
-      ) : (
-        <Empty kind="wait" />
-      ),
-    ],
+  ];
+  const requestFacts: [string, React.ReactNode][] = [
     ['운영사', s.cpo ?? <Empty kind="miss" />],
     ['사업구분', bizLabel(s.bizType) ?? <Empty kind="miss" />],
     ['설치 희망', s.qty ? `${s.qty}기` : <Empty kind="miss" />],
@@ -149,7 +143,13 @@ export default function SurveyDetail({
             {editing === 'request' ? (
               <RequestForm survey={s} onDone={() => setEditing(null)} />
             ) : (
-              <Facts rows={requestFacts} />
+              <>
+                <Facts rows={siteFacts} />
+                <InstallableTable parking={s.parking} existing={s.existing} className="mt-4" />
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <Facts rows={requestFacts} />
+                </div>
+              </>
             )}
           </div>
         </section>
@@ -214,7 +214,7 @@ export default function SurveyDetail({
                   {(gcOrgs ?? []).length === 0 && <Empty kind="miss" label="시공 계정이 있는 협력사 0곳" />}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {s.gcOrg && (
+                  {s.gcOrg && can.clearGc && (
                     <Btn
                       kind="undo"
                       size="sm"

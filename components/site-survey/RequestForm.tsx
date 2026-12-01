@@ -6,19 +6,21 @@ import { useAddressSearch, type PostcodeData } from '@/components/contracts/Addr
 import { Btn, Choice, Empty, Err, FIELD, FIELD_BASE, TEXT } from '@/components/ui';
 import { formatKoreanPhone } from '@/lib/contract-form';
 import {
-  EXISTING_KINDS, installableOf, recognizedOf, requestBlocker, SURVEY_LIMITS, type Existing, type ExistingKey, type RequestInput, type SiteSurvey,
+  EXISTING_KINDS, requestBlocker, SURVEY_LIMITS, type Existing, type ExistingKey, type RequestInput, type SiteSurvey,
 } from '@/lib/site-survey';
 import { BIZ_TYPES, bizLabel, CPO_NAMES, type BizType, type CpoName } from '@/types/project';
+import InstallableTable from './Installable';
 
 /**
  * 실사 요청 · 요청 고치기 폼 — 같은 칸, 같은 규칙(lib/site-survey requestBlocker · cleanRequest — 서버가 한 번 더 본다).
  *
  * 칸은 에코일렉 앱의 실사 요청과 같다: 현장 · 주소 · 주차면 · 기설치(급속 · 완속 · 과금형 — 0 도 적는다) · 운영사 · 사업구분 · 설치 희망 대수 ·
- * 현장 담당자 · 연락처 · 요청 메모. 주차면과 기설치를 넣으면 설치 가능 대수(의무 2% · 5% − 기설치 인정)가 칸 밑에 선다 — 영업이 대수를
- * 정하는 근거다.
+ * 현장 담당자 · 연락처 · 요청 메모. 주차면 · 기설치 밑에는 설치 가능 대수 표(의무 2% · 5% − 기설치 인정 — components/site-survey/Installable)가
+ * 칸을 채우는 대로 찬다 — 영업이 대수를 정하는 근거다.
  *
- * ★영업사 · 시공팀★ — 협력사의 폼에는 칸이 없다: 요청한 계정의 소속이 영업사고, 턴키면 제 소속이 시공팀이다(저장소가 정한다).
- * 한백 관리자의 새 요청에만 칩으로 선다 — 영업사는 반드시, 시공팀은 골라도 되고 비워도 된다(나중에 상세에서 지정).
+ * ★시공팀은 새 요청의 맨 위 칩이다★(한백 2026-12-01 「실사요청 할 때 영업자는 어떤 시공팀 할건지 선택하게 해줘」) — 영업 · 턴키는 반드시
+ * 고른다(턴키는 제 소속이 미리 골라져 있다 · lib/site-survey gcRequired). 영업사 칸은 협력사에게 없다 — 요청한 계정의 소속이다(저장소가 정한다).
+ * 한백 관리자는 영업사를 반드시 고르고 시공팀은 비워도 된다(상세에서 지정). 요청을 고칠 때는 칩이 없다 — 시공팀은 상세의 「실사」 칸에서 바꾼다.
  */
 interface Draft {
   name: string;
@@ -78,18 +80,22 @@ export default function RequestForm({
   survey,
   salesOrgs,
   gcOrgs,
+  defaultGc,
   onDone,
 }: {
   /** 있으면 요청 고치기, 없으면 새 요청 */
   survey?: SiteSurvey;
-  /** 한백 관리자의 새 요청에만 — 영업사 · 시공팀으로 고를 소속. 없으면 그 칸을 그리지 않는다 */
+  /** 한백 관리자의 새 요청에만 — 영업사로 고를 소속. 없으면 그 칸을 그리지 않는다 */
   salesOrgs?: readonly string[];
+  /** 새 요청에만 — 시공팀으로 고를 소속(시공 계정이 있는 곳). 없으면 그 칸을 그리지 않는다 */
   gcOrgs?: readonly string[];
+  /** 미리 골라 둘 시공팀 — 턴키의 제 소속 */
+  defaultGc?: string | null;
   onDone?: () => void;
 }) {
   const router = useRouter();
   const surveyId = survey?.id;
-  const [d, setD] = useState<Draft>(() => draftOfSurvey(survey));
+  const [d, setD] = useState<Draft>(() => (survey ? draftOfSurvey(survey) : { ...draftOfSurvey(), gcOrg: defaultGc ?? null }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -99,11 +105,14 @@ export default function RequestForm({
   }, []);
   const search = useAddressSearch(onPicked);
 
-  const picksOrg = salesOrgs !== undefined;
+  const picksSales = !surveyId && salesOrgs !== undefined;
+  const picksGc = !surveyId && gcOrgs !== undefined;
+  /** 영업 · 턴키의 새 요청은 시공팀을 골라야 한다 — 한백 관리자는 비워도 된다 */
+  const gcNeed = picksGc && !picksSales;
   const input = useMemo(() => inputOf(d), [d]);
-  const blocker = (picksOrg && !d.salesOrg ? '영업사 미선택 — 요청 불가' : null) ?? requestBlocker(input);
-  const room = installableOf(input.parking, input.existing);
-  const have = recognizedOf(input.existing);
+  // 화면 위에서부터 처음 걸리는 것 하나 — 영업사 · 시공팀 칩이 맨 위다
+  const blocker =
+    (picksSales && !d.salesOrg ? '영업사 미선택 — 요청 불가' : null) ?? (gcNeed && !d.gcOrg ? '시공팀 미선택 — 요청 불가' : null) ?? requestBlocker(input);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,8 +126,9 @@ export default function RequestForm({
         body: JSON.stringify({
           ...(surveyId ? { op: 'request' } : {}),
           ...input,
-          // 영업사 · 시공팀은 한백 관리자의 새 요청에서만 보낸다 — 협력사가 보내도 저장소는 안 본다
-          ...(picksOrg && !surveyId ? { salesOrg: d.salesOrg, gcOrg: d.gcOrg } : {}),
+          // 시공팀은 새 요청에서만 보낸다(고칠 때는 상세의 「실사」 칸). 영업사는 한백 관리자만 — 협력사가 보내도 저장소는 안 본다
+          ...(picksGc ? { gcOrg: d.gcOrg } : {}),
+          ...(picksSales ? { salesOrg: d.salesOrg } : {}),
         }),
       });
       const got = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
@@ -142,12 +152,8 @@ export default function RequestForm({
 
   return (
     <form onSubmit={submit} aria-label={surveyId ? '요청 고치기' : '실사 요청'} className="grid gap-4">
-      {picksOrg && !surveyId && (
-        <>
-          <OrgChips label="영업사" need orgs={salesOrgs} value={d.salesOrg} onPick={(v) => set('salesOrg', v)} />
-          <OrgChips label="시공팀" orgs={gcOrgs ?? []} value={d.gcOrg} onPick={(v) => set('gcOrg', v)} />
-        </>
-      )}
+      {picksSales && <OrgChips label="영업사" need orgs={salesOrgs ?? []} value={d.salesOrg} onPick={(v) => set('salesOrg', v)} />}
+      {picksGc && <OrgChips label="시공팀" need={gcNeed} orgs={gcOrgs ?? []} value={d.gcOrg} onPick={(v) => set('gcOrg', v)} />}
       <Field label="현장명" need>
         <input className={FIELD} value={d.name} maxLength={SURVEY_LIMITS.name} placeholder="아파트 · 건물 이름" onChange={(e) => set('name', e.target.value)} />
       </Field>
@@ -183,13 +189,8 @@ export default function RequestForm({
           </Field>
         ))}
       </div>
-      {/* 설치 가능 대수 — 의무 비율(기축 2% · 신축 5%)에서 기설치 인정 대수를 뺀 것. 셀 수 있을 때만 선다 */}
-      {room && have && (
-        <p className={`-mt-2 tabular-nums ${TEXT.meta}`}>
-          설치 가능 {room.rows.map((r) => `${r.pct}% ${r.count}기`).join(' · ')} — 기설치 인정 {have.total}기
-          {have.billing > 0 ? ` (과금형 ${have.billing}기 → ${have.billingEq}기)` : ''}
-        </p>
-      )}
+      {/* 설치 가능 대수 — 의무 대수(주차면의 2% · 5%) − 기설치 인정 대수. 칸을 채우는 대로 아는 줄부터 찬다(요청 보기와 같은 표) */}
+      <InstallableTable parking={input.parking} existing={input.existing} />
 
       <div role="group" aria-label="운영사" className="grid gap-1.5">
         <FieldName label="운영사" need />

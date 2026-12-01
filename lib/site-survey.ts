@@ -194,8 +194,21 @@ const closed = (s: Pick<SiteSurvey, 'failedAt' | 'projectId'>) => !!s.failedAt |
 export const canEditRequest = (v: SurveyViewer, s: SiteSurvey) =>
   !closed(s) && !s.contractedAt && (v.role === 'admin' || (onSalesSide(v, s) && !s.surveyedAt));
 
-/** 시공팀 지정 · 바꾸기 — 한백 관리자, 결과가 나오기 전까지 */
-export const canAssignGc = (v: SurveyViewer, s: SiteSurvey) => v.role === 'admin' && !closed(s) && !s.surveyedAt;
+/**
+ * 실사 요청의 시공팀 — ★영업 쪽(영업 · 턴키)은 골라야 요청한다★(한백 2026-12-01 「실사요청 할 때 영업자는 어떤 시공팀 할건지 선택하게 해줘」 —
+ * 그전에는 턴키는 제 소속, 영업만 하는 협력사는 비워 두고 한백이 골랐다). 턴키는 제 소속이 미리 골라져 있다. 한백 관리자는 비워 둬도 된다(뒤에 고른다).
+ */
+export const gcRequired = (role: Role) => role !== 'admin';
+
+/**
+ * 시공팀 고르기 · 바꾸기 — 한백 관리자는 결과가 나오기 전까지(일정이 잡혔으면 걷힌다), 요청한 영업사는 ★일정이 잡히기 전까지★
+ * (잘못 고른 시공팀을 되돌릴 길 — 화면 규칙 7. 시공팀이 날을 잡은 뒤에 바꾸는 것은 한백이 한다).
+ */
+export const canAssignGc = (v: SurveyViewer, s: SiteSurvey) =>
+  !closed(s) && !s.surveyedAt && (v.role === 'admin' || (onSalesSide(v, s) && !s.surveyDate));
+
+/** 시공팀 비우기(지정 취소) — 한백 관리자만. 영업사에게 시공팀은 요청에서 골라야 하는 칸이다 */
+export const canClearGc = (v: SurveyViewer, s: SiteSurvey) => v.role === 'admin' && canAssignGc(v, s);
 
 /** 실사 일정 잡기 · 바꾸기 — 시공팀, 결과를 올리기 전까지. 실사 거부를 받은 실사는 재실사 일정을 잡는다 */
 export const canSchedule = (v: SurveyViewer, s: SiteSurvey) =>
@@ -306,18 +319,25 @@ export function recognizedOf(e: Existing): { fast: number; slow: number; billing
   return { fast, slow, billing, billingEq, total: fast + slow + billingEq };
 }
 
+/** 의무 대수 — 주차면의 2% · 5%, 소수는 올림(raw 는 올리기 전 · 표가 「10.4 올림」으로 보인다). 주차면을 모르면 null */
+export function mandatoryOf(parking: number | null): Array<{ pct: 2 | 5; raw: number; count: number }> | null {
+  if (!parking) return null;
+  return ([2, 5] as const).map((pct) => ({ pct, raw: (parking * pct) / 100, count: Math.ceil((parking * pct) / 100) }));
+}
+
+/** 「급속 1 + 완속 2 + 과금형 5기 → 2」 — 기설치 인정 대수가 어디서 왔나. 0 인 칸은 빼고, 다 0 이면 「0」 */
+export function recognizedText(k: NonNullable<ReturnType<typeof recognizedOf>>): string {
+  const parts = [k.fast ? `급속 ${k.fast}` : null, k.slow ? `완속 ${k.slow}` : null, k.billing ? `과금형 ${k.billing}기 → ${k.billingEq}` : null].filter(Boolean);
+  return parts.length ? parts.join(' + ') : '0';
+}
+
 /** 의무 대수에서 인정 대수를 뺀 것 — 0 밑으로 내려가지 않는다. 셀 수 없으면 null */
 export function installableOf(parking: number | null, existing: Existing): { have: number; rows: Array<{ pct: 2 | 5; due: number; count: number }> } | null {
+  const due = mandatoryOf(parking);
   const recognized = recognizedOf(existing);
-  if (!parking || !recognized) return null;
+  if (!due || !recognized) return null;
   const have = recognized.total;
-  return {
-    have,
-    rows: ([2, 5] as const).map((pct) => {
-      const due = Math.ceil((parking * pct) / 100);
-      return { pct, due, count: Math.max(0, due - have) };
-    }),
-  };
+  return { have, rows: due.map(({ pct, count }) => ({ pct, due: count, count: Math.max(0, count - have) })) };
 }
 
 /* ── 결과 ────────────────────────────────────────────────────────────── */

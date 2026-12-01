@@ -2,7 +2,8 @@
  * 실사관리의 문 (2026-12-01 — 「영업자가 실사요청, 시공팀이 일정잡고 결과 올리기. 실사 완료 뒤 계약완료단계로 되고,
  * 계약접수하기로 넘어갈 수 있게」).
  *
- * 누가 요청하나(영업 · 턴키 · 한백 관리자) · 시공팀은 누구인가(턴키는 제 소속, 영업만 하는 협력사는 한백이 고른다) ·
+ * 누가 요청하나(영업 · 턴키 · 한백 관리자) · 시공팀은 누구인가(영업 쪽이 골라 보낸다 — 턴키가 안 보내면 제 소속, 한백은 비워도 된다 ·
+ * 요청한 영업사는 일정 전까지 바꾼다) · 공사 단가(공통 · 시공사마다 따로) ·
  * 누가 보나(영업사 · 시공팀 소속만) · 차례마다 누가 하나(일정 · 결과는 시공팀, 체결 · 접수는 영업사) ·
  * ★접수로 이으면 현장의 영업사 · 시공사가 실사의 것이다(보낸 값이 아니다) · 한 실사에서 현장은 하나다★.
  * 업체 이름은 개발 시드 계정의 것, 금액은 지어낸 것이다.
@@ -12,7 +13,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { POST } from '@/app/api/site-surveys/route';
 import { DELETE, PATCH } from '@/app/api/site-surveys/[id]/route';
 import { POST as FILES } from '@/app/api/site-surveys/[id]/files/route';
-import { PUT as COSTS } from '@/app/api/survey-costs/route';
+import { DELETE as COSTS_DROP, PUT as COSTS } from '@/app/api/survey-costs/route';
 import { POST as INTAKE } from '@/app/api/projects/route';
 import { getRepository } from '@/lib/data';
 import { siteSurveyStore, SURVEY_NOT_FOUND } from '@/lib/data/site-surveys';
@@ -34,6 +35,8 @@ const request = (over: Record<string, unknown> = {}) => ({
   bizType: '환경부',
   qty: 6,
   contactPhone: '010-0000-0000',
+  // 영업 쪽은 시공팀을 골라 보낸다 — 에코일렉(턴키 · 시드의 시공 계정 소속)
+  gcOrg: '에코일렉',
   ...over,
 });
 
@@ -55,31 +58,38 @@ const get = (id: string) => siteSurveyStore.get(id, viewerOf(USERS.admin));
 const intake = (over: Partial<IntakeDraft>) =>
   draft({ contractParty: '입주자대표회의', powerType: '한전불입', lines: [{ termYears: 7, qty: 6, powerType: '한전불입', replType: null, memo: null }], ...over });
 
-/** 시험의 공사 단가 줄을 지우지 않도록 — 시험 전 값을 두었다가 되돌린다 */
-let costRulesBefore: typeof surveyCostRules.$inferSelect | undefined;
+/** 시험이 건드리는 공사 단가 줄(공통 · 에코일렉) — 시험 전 줄을 두었다가 그대로 되돌린다 */
+const COST_IDS = ['default', 'gc:에코일렉'];
+let costRowsBefore: (typeof surveyCostRules.$inferSelect)[] | undefined;
 
 afterAll(async () => {
   for (const id of projects) await dropFixture(id).catch(() => undefined);
   if (made.length) await getDb().delete(siteSurveys).where(inArray(siteSurveys.id, made));
-  if (costRulesBefore) {
-    await getDb().update(surveyCostRules).set({ rules: costRulesBefore.rules, updatedAt: costRulesBefore.updatedAt, updatedBy: costRulesBefore.updatedBy })
-      .where(eq(surveyCostRules.id, costRulesBefore.id));
+  if (costRowsBefore) {
+    await getDb().delete(surveyCostRules).where(inArray(surveyCostRules.id, COST_IDS));
+    if (costRowsBefore.length) await getDb().insert(surveyCostRules).values(costRowsBefore);
   }
 });
 
 describe('실사 요청 — 누가 · 시공팀', () => {
-  it('영업만 하는 협력사가 요청하면 시공팀은 비고 한백의 차례다 — 보낸 영업사 · 시공팀은 안 본다', async () => {
-    const r = await create(USERS.navy, { salesOrg: '에코일렉', gcOrg: '대상전력' });
+  it('★영업만 하는 협력사는 시공팀을 골라야 요청한다★ — 시공 계정이 없는 소속은 거절 · 보낸 영업사는 안 본다', async () => {
+    const none = await create(USERS.navy, { gcOrg: undefined });
+    expect(none.status).toBe(422);
+    expect(none.json?.error).toBe('시공팀을 골라 주세요.');
+    expect((await create(USERS.navy, { gcOrg: '네이비인프라' })).status).toBe(422);
+    const r = await create(USERS.navy, { salesOrg: '에코일렉', gcOrg: '에코일렉' });
     expect(r.status).toBe(200);
     const id = String(r.json?.id);
     expect(id).toMatch(/^SV-\d{4}-\d{3,}$/);
     const s = await get(id);
-    expect(s).toMatchObject({ salesOrg: '네이비인프라', gcOrg: null, requestedBy: 'navy' });
+    expect(s).toMatchObject({ salesOrg: '네이비인프라', gcOrg: '에코일렉', requestedBy: 'navy' });
     expect(stageOf(s!)).toBe('실사 요청');
+    // 고른 시공팀은 곧바로 본다 — 한백을 거치지 않는다
+    expect((await siteSurveyStore.get(id, viewerOf(USERS.ecoelec)))?.id).toBe(id);
   });
 
-  it('턴키가 요청하면 제 소속이 시공팀이다', async () => {
-    const r = await create(USERS.ecoelec);
+  it('턴키는 제 소속이 미리 시공팀이다 — 안 보내도 제 소속', async () => {
+    const r = await create(USERS.ecoelec, { gcOrg: undefined });
     expect(r.status).toBe(200);
     expect(await get(String(r.json?.id))).toMatchObject({ salesOrg: '에코일렉', gcOrg: '에코일렉' });
   });
@@ -109,8 +119,9 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
    * 시공팀은 에코일렉(턴키 계정)이다 — 개발 DB 에는 시공만 하는 계정(대상전력)의 줄이 없어 시공팀으로 고를 수 없다.
    * 대상전력 쿠키는 「이 실사와 상관없는 협력사」로 쓴다.
    */
-  it('보는 것 — 시공팀이 정해지기 전에는 시공 협력사가 못 본다(있는지도 모른다)', async () => {
-    id = String((await create(USERS.navy)).json?.id);
+  it('보는 것 — 시공팀이 정해지기 전에는 시공 협력사가 못 본다(있는지도 모른다) · 한백은 시공팀을 비워 둘 수 있다', async () => {
+    id = String((await create(USERS.admin, { salesOrg: '네이비인프라', gcOrg: null })).json?.id);
+    expect((await get(id))?.gcOrg).toBeNull();
     const r = await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-10' });
     expect(r.status).toBe(422);
     expect(r.json?.error).toBe(SURVEY_NOT_FOUND);
@@ -118,12 +129,17 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
     expect(await siteSurveyStore.get(id, viewerOf(USERS.daesang))).toBeNull();
   });
 
-  it('시공팀 지정은 한백 관리자만 — 시공 계정이 없는 소속은 거절', async () => {
-    expect((await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' })).status).toBe(422);
-    expect((await patch(USERS.admin, id, { op: 'gc', org: '네이비인프라' })).status).toBe(422);
-    expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
+  it('시공팀 고르기 — 요청한 영업사(일정 전) · 한백 관리자. 시공 계정이 없는 소속은 거절 · 영업사는 비우지 못한다', async () => {
+    expect((await patch(USERS.navy, id, { op: 'gc', org: '네이비인프라' })).status).toBe(422);
+    expect((await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
     expect((await siteSurveyStore.get(id, viewerOf(USERS.ecoelec)))?.gcOrg).toBe('에코일렉');
     expect(await siteSurveyStore.get(id, viewerOf(USERS.daesang))).toBeNull();
+    const clear = await patch(USERS.navy, id, { op: 'gc', org: null });
+    expect(clear.status).toBe(422);
+    expect(clear.json?.error).toBe('시공팀은 비울 수 없습니다 — 다른 시공팀을 골라 주세요.');
+    // 한백은 비우고 다시 고른다
+    expect((await patch(USERS.admin, id, { op: 'gc', org: null })).status).toBe(200);
+    expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
   });
 
   it('일정은 시공팀 — 영업사는 못 잡는다 · 날짜가 아니면 거절', async () => {
@@ -131,6 +147,8 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '12월 10일' })).json?.error).toBe('실사일을 날짜로 골라 주세요.');
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-10' })).status).toBe(200);
     expect(stageOf((await get(id))!)).toBe('실사 예정');
+    // 날이 잡힌 뒤에는 영업사가 시공팀을 못 바꾼다(한백은 바꾸고, 그러면 날이 걷힌다)
+    expect((await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' })).status).toBe(422);
   });
 
   it('결과는 시공팀 — 단가 빈 줄 · 조건부 가능의 실사보고서 0장은 막는다', async () => {
@@ -262,27 +280,60 @@ describe('실사 거부 · 계약 실패 · 지우기', () => {
   });
 });
 
-describe('공사 단가 — 한백 관리자만 · 값은 DB 에만', () => {
+describe('공사 단가 — 한백 관리자만 · 값은 DB 에만 · 시공사마다 따로', () => {
   it('협력사 · 열람 전용은 못 바꾼다 · 관리자가 저장하면 그 값으로 읽힌다', async () => {
-    [costRulesBefore] = await getDb().select().from(surveyCostRules).where(eq(surveyCostRules.id, 'default')).limit(1);
+    costRowsBefore = await getDb().select().from(surveyCostRules).where(inArray(surveyCostRules.id, COST_IDS));
+    await getDb().delete(surveyCostRules).where(eq(surveyCostRules.id, 'gc:에코일렉'));
     await signIn(USERS.ecoelec);
-    expect((await call(COSTS, { method: 'PUT', body: { freeM: 10 } })).status).toBe(403);
+    expect((await call(COSTS, { method: 'PUT', body: { rules: { freeM: 10 } } })).status).toBe(403);
     await signIn(USERS.viewer);
-    expect((await call(COSTS, { method: 'PUT', body: { freeM: 10 } })).status).toBe(403);
+    expect((await call(COSTS, { method: 'PUT', body: { rules: { freeM: 10 } } })).status).toBe(403);
     await signIn(USERS.admin);
     const r = await call(COSTS, {
       method: 'PUT',
-      body: { freeM: 25, wire: { '25': 11000 }, pipe: {}, items: [{ id: 'panel', kind: 'extra', name: '분전반', per: '개', unit: 650000 }] },
+      body: { rules: { freeM: 25, wire: { '25': 11000 }, pipe: {}, items: [{ id: 'panel', kind: 'extra', name: '분전반', per: '개', unit: 650000 }] } },
     });
     expect(r.status).toBe(200);
-    const rules = await siteSurveyStore.costRules();
+    const rules = await siteSurveyStore.costRulesFor(null);
     expect(rules.freeM).toBe(25);
     expect(rules.wire).toEqual({ '25': 11000 });
     expect(rules.items.find((x) => x.id === 'panel')?.unit).toBe(650000);
     // 처음부터 있는 품목은 빠지지 않는다(보낸 목록에 없어도 단가 0 으로 선다)
     expect(rules.items.find((x) => x.id === 'stand')?.unit).toBe(0);
-    const dup = await call(COSTS, { method: 'PUT', body: { items: [{ id: 'ci-a', kind: 'extra', name: '분전반', per: '개', unit: 1 }] } });
+    const dup = await call(COSTS, { method: 'PUT', body: { rules: { items: [{ id: 'ci-a', kind: 'extra', name: '분전반', per: '개', unit: 1 }] } } });
     expect(dup.status).toBe(422);
-    if (!costRulesBefore) await getDb().delete(surveyCostRules).where(eq(surveyCostRules.id, 'default'));
+    // 배포 전에 열어 둔 탭은 단가표를 맨 몸으로 보낸다 — 공통으로 저장한다
+    expect((await call(COSTS, { method: 'PUT', body: { freeM: 30, wire: { '25': 11000 }, pipe: {}, items: [] } })).status).toBe(200);
+    expect((await siteSurveyStore.costRulesFor(null)).freeM).toBe(30);
+  });
+
+  it('시공사마다 따로 — 그 시공팀의 실사는 그 단가, 따로 없는 시공사 · 시공팀 미정은 공통', async () => {
+    await signIn(USERS.admin);
+    expect((await call(COSTS, { method: 'PUT', body: { gc: '네이비인프라', rules: { freeM: 5 } } })).status).toBe(422);
+    expect((await call(COSTS, { method: 'PUT', body: { gc: 3, rules: {} } })).status).toBe(400);
+    const r = await call(COSTS, { method: 'PUT', body: { gc: '에코일렉', rules: { freeM: 40, wire: { '25': 9000 }, pipe: {}, items: [] } } });
+    expect(r.status).toBe(200);
+    expect((await siteSurveyStore.costRulesFor('에코일렉')).freeM).toBe(40);
+    expect((await siteSurveyStore.costRulesFor('에코일렉')).wire).toEqual({ '25': 9000 });
+    expect((await siteSurveyStore.costRulesFor('네이비인프라')).freeM).toBe(30);
+    expect((await siteSurveyStore.costRulesFor(null)).freeM).toBe(30);
+    const board = await siteSurveyStore.costRulesBoard();
+    expect(board.common.rules.freeM).toBe(30);
+    expect(board.own['에코일렉']?.rules.freeM).toBe(40);
+    expect(board.own['네이비인프라']).toBeUndefined();
+    expect(board.gcOrgs).toContain('에코일렉');
+    expect(board.gcOrgs).not.toContain('네이비인프라');
+  });
+
+  it('공통으로 되돌리기 — 그 뒤로는 공통 · 없는 것을 또 걷으면 거절 · 협력사는 못 한다', async () => {
+    await signIn(USERS.ecoelec);
+    expect((await call(COSTS_DROP, { method: 'DELETE', body: { gc: '에코일렉' } })).status).toBe(403);
+    await signIn(USERS.admin);
+    expect((await call(COSTS_DROP, { method: 'DELETE' })).status).toBe(400);
+    expect((await call(COSTS_DROP, { method: 'DELETE', body: { gc: '에코일렉' } })).status).toBe(200);
+    expect((await siteSurveyStore.costRulesFor('에코일렉')).freeM).toBe(30);
+    const again = await call(COSTS_DROP, { method: 'DELETE', body: { gc: '에코일렉' } });
+    expect(again.status).toBe(422);
+    expect(again.json?.error).toBe('에코일렉 은(는) 따로 정한 단가가 없습니다 — 이미 공통을 따릅니다.');
   });
 });

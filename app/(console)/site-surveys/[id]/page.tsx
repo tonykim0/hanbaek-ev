@@ -9,7 +9,7 @@ import { userStore } from '@/lib/auth/users';
 import { siteSurveyStore } from '@/lib/data/site-surveys';
 import { canWrite } from '@/lib/roles';
 import {
-  canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canSchedule, canUncontract, isMyTurn,
+  canAssignGc, canClearGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canSchedule, canUncontract, isMyTurn,
 } from '@/lib/site-survey';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +31,7 @@ export default async function SiteSurveyPage({ params }: { params: { id: string 
   const can: SurveyCan = {
     editRequest: w && canEditRequest(v, s),
     assignGc: w && canAssignGc(v, s),
+    clearGc: w && canClearGc(v, s),
     schedule: w && canSchedule(v, s),
     record: w && canRecord(v, s),
     contract: w && canContract(v, s),
@@ -40,7 +41,8 @@ export default async function SiteSurveyPage({ params }: { params: { id: string 
     reopen: w && canReopen(v, s),
     remove: w && canRemove(v, s),
   };
-  const rules = can.record ? await siteSurveyStore.costRules() : null;
+  // 그 실사의 시공팀이 따로 정한 단가가 있으면 그것, 없으면 공통 — 결과를 적는 쪽(시공팀 · 한백)에만 싣는다(영업사에게 단가표를 통째로 보내지 않는다)
+  const rules = can.record ? await siteSurveyStore.costRulesFor(s.gcOrg) : null;
   const gcOrgs = can.assignGc ? await siteSurveyStore.gcOrgs() : undefined;
   const requester = await userStore.find(s.requestedBy);
   const surveyor = s.surveyedBy ? await userStore.find(s.surveyedBy) : null;

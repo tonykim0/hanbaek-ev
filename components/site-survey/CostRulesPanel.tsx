@@ -4,6 +4,11 @@
  * 공사 단가(/admin/survey-costs) — 실사 결과 추가공사비 · 자재비의 기본 단가. 에코일렉 앱의 「공사 단가」를 옮겼다(한백 지시 2026-12-01).
  * 평소엔 글자, 「수정」을 눌러야 칸이 열린다(화면 규칙 4).
  *
+ * ★시공사마다 따로 둘 수 있다★(같은 날 「공사단가는 시공사별로 따로 기준을 갖고 갈 수 있나」) — 위의 칩으로 「공통」과 시공사를 고른다.
+ * 따로 정하지 않은 시공사는 공통을 따르고(칩에 꼬리가 없다), 「이 시공사 단가 따로 정하기」가 공통을 바탕으로 그 시공사의 단가를 연다.
+ * 따로 정한 시공사는 칩 끝에 「따로」 — 「공통으로 되돌리기」로 걷는다. 실사 결과는 그 실사 시공팀의 단가로 줄을 채운다(store costRulesFor).
+ * 고른 칩은 주소(?gc=)에 남는다 — 값은 다 받아 두었으니 칩을 바꿔도 서버를 다시 부르지 않는다.
+ *
  *   기본 전기공사  배선 · 배관이 무료인 길이(m) — 넘은 만큼이 추가공사비(「＋ 품목 더하기」의 배선 · 배관 묶음 이름에 적힌다)
  *   배선 · 배관   굵기마다 m당 단가(F-CV 4C 6 ~ 50㎟ · 1C 70 ~ 150㎟ 네 가닥 · 아연도 16 ~ 104mm)
  *   공사 · 자재   터파기 · 분전반(추가공사비) · 스탠드 · 캐노피 · 볼라드(자재비)와 더한 품목 — 단위 · 기본 단가
@@ -12,7 +17,7 @@
  * 바꾸면 그 뒤에 더하는 줄부터 쓴다 — 이미 올린 실사 결과의 단가는 그대로다.
  */
 import { useState, type ReactNode } from 'react';
-import { Btn, Empty, Err, FIELD_BASE, FIELD_CELL_BASE, GroupHead, PANEL, Saved, SectionHead, Td, Th, TEXT } from '@/components/ui';
+import { Btn, Choice, Confirm, Empty, Err, FIELD_BASE, FIELD_CELL_BASE, GroupHead, PANEL, Saved, SectionHead, Td, Th, TEXT } from '@/components/ui';
 import { useAction } from '@/lib/use-action';
 import {
   COST_KIND_LABEL, costRulesBlocker, PIPE_SIZES, pipeName, WIRE_SIZES, wireName, type CostItem, type CostKind, type CostRules,
@@ -22,15 +27,71 @@ const digits = (raw: string) => Number(raw.replace(/\D/g, '').slice(0, 10) || '0
 const won = (n: number) => `${n.toLocaleString('ko-KR')}원`;
 const newItemId = () => `ci-${Math.random().toString(36).slice(2, 10)}`;
 
-export default function CostRulesPanel({ rules, updated }: { rules: CostRules; updated: string | null }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<CostRules>(rules);
-  const [saved, setSaved] = useState(false);
-  const act = useAction();
-  const r = editing ? draft : rules;
+/** 단가 한 벌 — 값과 마지막 저장(「12-01 · 이름」) */
+export interface CostSheet {
+  rules: CostRules;
+  updated: string | null;
+}
 
+export default function CostRulesBoard({ common, own, gcOrgs, initial }: {
+  common: CostSheet;
+  /** 시공사마다 따로 정한 단가 — 없는 시공사는 공통을 따른다 */
+  own: Record<string, CostSheet>;
+  /** 시공 계정이 있는 소속 + 따로 정한 줄이 남은 소속 */
+  gcOrgs: string[];
+  /** 주소의 ?gc= — 없거나 모르는 소속이면 공통 */
+  initial: string | null;
+}) {
+  const [gc, setGc] = useState<string | null>(initial);
+  const pick = (v: string | null) => {
+    setGc(v);
+    window.history.replaceState(null, '', v ? `?gc=${encodeURIComponent(v)}` : window.location.pathname);
+  };
+  return (
+    <div className="flex w-full max-w-[40rem] flex-col gap-3">
+      <div role="group" aria-label="단가 고르기" className="flex flex-wrap items-center gap-1.5">
+        <Choice on={gc === null} onClick={() => pick(null)}>
+          공통
+        </Choice>
+        <span aria-hidden className="mx-1 h-5 w-px bg-slate-200" />
+        {gcOrgs.length ? (
+          gcOrgs.map((o) => (
+            <Choice key={o} on={gc === o} onClick={() => pick(o)}>
+              {o}
+              {own[o] ? ' · 따로' : ''}
+            </Choice>
+          ))
+        ) : (
+          <Empty kind="miss" label="시공사 0곳" />
+        )}
+      </div>
+      <CostRulesPanel key={gc ?? ''} gc={gc} own={gc ? (own[gc] ?? null) : common} common={common} followers={gcOrgs.filter((o) => !own[o]).length} />
+    </div>
+  );
+}
+
+function CostRulesPanel({ gc, own, common, followers }: {
+  /** null 이면 공통 */
+  gc: string | null;
+  /** 보는 단가 — 공통이면 공통, 시공사면 그 시공사가 따로 정한 것(없으면 null — 공통을 따른다) */
+  own: CostSheet | null;
+  common: CostSheet;
+  /** 공통을 따르는 시공사 수 — 공통의 곁글 */
+  followers: number;
+}) {
+  const follows = gc !== null && own === null;
+  const sheet = own ?? common;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<CostRules>(sheet.rules);
+  const [saved, setSaved] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const act = useAction();
+  const drop = useAction();
+  const r = editing ? draft : sheet.rules;
+
+  /** 따로 정하기는 공통에서 시작한다 — 다른 것만 고친다 */
   const start = () => {
-    setDraft(rules);
+    setDraft(sheet.rules);
     act.setError(null);
     setSaved(false);
     setEditing(true);
@@ -38,9 +99,15 @@ export default function CostRulesPanel({ rules, updated }: { rules: CostRules; u
   const block = editing ? costRulesBlocker(draft) : null;
   async function save() {
     if (block) return;
-    if (await act.run({ url: '/api/survey-costs', method: 'PUT', body: draft, fail: '저장하지 못했습니다.' })) {
+    if (await act.run({ url: '/api/survey-costs', method: 'PUT', body: { gc, rules: draft }, fail: '저장하지 못했습니다.' })) {
       setEditing(false);
       setSaved(true);
+    }
+  }
+  async function unset() {
+    if (await drop.run({ url: '/api/survey-costs', method: 'DELETE', body: { gc }, fail: '되돌리지 못했습니다.' })) {
+      setDropping(false);
+      setSaved(false);
     }
   }
   const price = (v: number) => (v > 0 ? <span className="font-semibold text-slate-900">{won(v)}</span> : <Empty kind="miss" />);
@@ -57,16 +124,26 @@ export default function CostRulesPanel({ rules, updated }: { rules: CostRules; u
   const setItem = (id: string, p: Partial<CostItem>) => setDraft((d) => ({ ...d, items: d.items.map((x) => (x.id === id ? { ...x, ...p } : x)) }));
 
   return (
-    <section className={`${PANEL} flex w-full max-w-[40rem] flex-col gap-5 p-5`}>
+    <section className={`${PANEL} flex w-full flex-col gap-5 p-5`}>
       <SectionHead
-        title="추가공사비 · 자재비 기본 단가"
-        meta={`부가세 별도${updated ? ` · ${updated} 저장` : ''}`}
+        title={gc ? `${gc} 단가` : '공통 단가'}
+        meta={[
+          follows ? (editing ? '공통에서 시작' : '공통을 따름') : gc ? '따로 정함' : `따르는 시공사 ${followers}곳`,
+          '부가세 별도',
+          !follows && sheet.updated ? `${sheet.updated} 저장` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         action={
-          !editing ? (
+          editing ? undefined : follows ? (
+            <Btn kind="side" size="sm" onClick={start}>
+              이 시공사 단가 따로 정하기
+            </Btn>
+          ) : (
             <Btn kind="quiet" size="sm" onClick={start}>
               수정
             </Btn>
-          ) : undefined
+          )
         }
       >
         {saved && !editing && <Saved />}
@@ -177,7 +254,7 @@ export default function CostRulesPanel({ rules, updated }: { rules: CostRules; u
       {editing && (
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
           <Btn disabled={!!block} busy={act.busy} busyLabel="저장 중…" onClick={() => void save()}>
-            {block ?? '공사 단가 저장'}
+            {block ?? (gc ? `${gc} 단가 저장` : '공통 단가 저장')}
           </Btn>
           <Btn kind="quiet" disabled={act.busy} onClick={() => setEditing(false)}>
             취소
@@ -185,6 +262,26 @@ export default function CostRulesPanel({ rules, updated }: { rules: CostRules; u
           <Err>{act.error}</Err>
         </div>
       )}
+      {/* 따로 정한 단가를 걷는 자리 — 고치기(수정)와 떨어진 맨 아래 오른쪽(화면 규칙 8) */}
+      {gc && !follows && !editing && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          <Err>{drop.error}</Err>
+          <Btn kind="undo" size="sm" className="ml-auto" onClick={() => setDropping(true)}>
+            공통으로 되돌리기
+          </Btn>
+        </div>
+      )}
+      <Confirm
+        open={dropping}
+        title={`${gc} 단가를 걷을까요?`}
+        detail="그 뒤로 이 시공사의 실사는 공통 단가로 줄을 채웁니다. 이미 올린 실사 결과의 단가는 그대로입니다."
+        confirmLabel="공통으로 되돌리기"
+        busy={drop.busy}
+        busyLabel="되돌리는 중…"
+        error={drop.error}
+        onConfirm={() => void unset()}
+        onCancel={() => setDropping(false)}
+      />
     </section>
   );
 }

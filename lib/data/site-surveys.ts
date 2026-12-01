@@ -18,8 +18,8 @@ import { today } from '@/lib/date';
 import type { Actor, Viewer } from '@/lib/auth/types';
 import type { BizType, CpoName, PowerType } from '@/types/project';
 import {
-  canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canReopen, canRemove, canRequest, canSchedule, canSee,
-  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, isResurvey, onSalesSide, resultBlocker, stageOf, surveyFilePrefix, surveyIdOf,
+  canAssignGc, canClearGc, canContract, canEditRequest, canFail, canIntake, canRecord, canReopen, canRemove, canRequest, canSchedule, canSee,
+  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, gcRequired, isResurvey, onSalesSide, resultBlocker, stageOf, surveyFilePrefix, surveyIdOf,
   SURVEY_LIMITS, type Existing, type RequestInput, type SiteSurvey, type SurveyFile, type SurveyResult,
 } from '@/lib/site-survey';
 import { cleanCostRules, costRulesOf, linesTotal, type CostRules } from '@/lib/site-survey-costs';
@@ -27,7 +27,21 @@ import { cleanCostRules, costRulesOf, linesTotal, type CostRules } from '@/lib/s
 /** 남의 실사 · 없는 실사 — 같은 말로 답한다(있는지도 안 알린다) */
 export const SURVEY_NOT_FOUND = '그 실사를 찾지 못했습니다.';
 const NO_DB = '실사 저장소(DB)가 연결되지 않았습니다.';
+/** 공사 단가 — 공통 한 줄 */
 const COST_RULES_ID = 'default';
+/**
+ * 시공사마다 따로 정한 공사 단가의 줄 — id 가 「gc:<소속>」(한백 2026-12-01 「공사단가는 시공사별로 따로 기준을 갖고 갈 수 있나」).
+ * ★소속 이름이 열쇠다★ — 협력사 상호가 바뀌면 계정 소속 · 현장 영업사 · 시공사 · 실사 영업사 · 시공팀과 같이 이 id 도 바꾼다.
+ */
+const GC_RULES_PREFIX = 'gc:';
+const gcRulesId = (org: string) => `${GC_RULES_PREFIX}${org}`;
+
+/** 저장한 공사 단가 한 벌 — 단가와 마지막 저장(때 · 계정) */
+export interface SavedCostRules {
+  rules: CostRules;
+  at: string | null;
+  by: string | null;
+}
 
 type Row = typeof siteSurveys.$inferSelect;
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
@@ -157,8 +171,8 @@ export const siteSurveyStore = {
   salesOrgs: () => (hasDatabase() ? orgsOf(['sales', 'salesCons']) : Promise.resolve([])),
 
   /**
-   * 실사 요청 — 영업사 · 턴키는 제 소속이 영업사(보낸 salesOrg 는 안 본다). 턴키는 제 소속이 곧 시공팀이다(영업만 하는
-   * 협력사는 비워 두고 한백이 고른다). 한백 관리자는 영업사를 고르고 시공팀도 고를 수 있다.
+   * 실사 요청 — 영업사 · 턴키는 제 소속이 영업사(보낸 salesOrg 는 안 본다)이고 ★시공팀은 골라 보낸다★(한백 2026-12-01 —
+   * 시공 계정이 있는 소속만 · 턴키가 안 보냈으면 제 소속). 한백 관리자는 영업사를 고르고 시공팀은 골라도 비워도 된다.
    */
   async create(raw: unknown, actor: Actor): Promise<SiteSurvey> {
     if (!hasDatabase()) throw new Error(NO_DB);
@@ -176,7 +190,10 @@ export const siteSurveyStore = {
     } else {
       salesOrg = actor.org;
       if (!salesOrg) throw new Error('소속이 없는 계정은 실사를 요청할 수 없습니다.');
-      gcOrg = actor.role === 'salesCons' ? salesOrg : null;
+      // 영업 쪽은 시공팀을 골라 보낸다(gcRequired) — 턴키가 안 보냈으면 제 소속(화면이 미리 골라 둔 값과 같다)
+      gcOrg = normalizeOrg(typeof sent.gcOrg === 'string' ? sent.gcOrg : null) ?? (actor.role === 'salesCons' ? salesOrg : null);
+      if (!gcOrg && gcRequired(actor.role)) throw new Error('시공팀을 골라 주세요.');
+      if (gcOrg && !(await orgsOf(['cons', 'salesCons'])).includes(gcOrg)) throw new Error(`${gcOrg} 은(는) 시공 계정이 있는 협력사가 아닙니다.`);
     }
     const db = getDb();
     return db.transaction(async (tx) => {
@@ -206,7 +223,10 @@ export const siteSurveyStore = {
     });
   },
 
-  /** 시공팀 지정 · 바꾸기 · 비우기 — 한백 관리자, 결과 전. 일정이 잡힌 뒤에 시공팀을 바꾸면 일정도 걷는다(새 시공팀이 잡는다) */
+  /**
+   * 시공팀 지정 · 바꾸기 · 비우기 — 한백 관리자는 결과 전, 요청한 영업사는 일정 전(lib/site-survey canAssignGc · 비우기는 한백만).
+   * 일정이 잡힌 뒤에 시공팀을 바꾸면 일정도 걷는다(새 시공팀이 잡는다).
+   */
   async assignGc(id: string, raw: unknown, actor: Actor): Promise<void> {
     if (!hasDatabase()) throw new Error(NO_DB);
     const org = normalizeOrg(typeof raw === 'string' ? raw : null);
@@ -214,6 +234,7 @@ export const siteSurveyStore = {
     await getDb().transaction(async (tx) => {
       const s = await lockSurvey(tx, id, actor);
       if (!canAssignGc(actor, s)) throw NOT_YET('시공팀을 바꿀');
+      if (!org && !canClearGc(actor, s)) throw new Error('시공팀은 비울 수 없습니다 — 다른 시공팀을 골라 주세요.');
       if (org === s.gcOrg) return;
       const dropDate = !!s.surveyDate;
       await tx
@@ -410,29 +431,69 @@ export const siteSurveyStore = {
 
   /* ── 공사 단가 ── */
 
-  async costRules(): Promise<CostRules> {
-    return (await siteSurveyStore.costRulesSaved()).rules;
+  /**
+   * 그 시공팀이 쓰는 공사 단가 — 그 시공사가 따로 정한 것이 있으면 그것, 없으면 공통(시공팀을 아직 안 정했어도 공통).
+   * 실사 결과의 「＋ 품목 더하기」가 이 값으로 줄을 채운다.
+   */
+  async costRulesFor(gcOrg: string | null): Promise<CostRules> {
+    if (!hasDatabase()) return costRulesOf(null);
+    const ids = gcOrg ? [gcRulesId(gcOrg), COST_RULES_ID] : [COST_RULES_ID];
+    const rows = await getDb().select().from(surveyCostRules).where(inArray(surveyCostRules.id, ids));
+    const own = gcOrg ? rows.find((r) => r.id === gcRulesId(gcOrg)) : undefined;
+    return costRulesOf((own ?? rows.find((r) => r.id === COST_RULES_ID))?.rules ?? null);
   },
 
-  /** 공사 단가와 마지막 저장(때 · 계정) — 공사 단가 화면의 곁글 */
-  async costRulesSaved(): Promise<{ rules: CostRules; at: string | null; by: string | null }> {
-    if (!hasDatabase()) return { rules: costRulesOf(null), at: null, by: null };
-    const [row] = await getDb().select().from(surveyCostRules).where(eq(surveyCostRules.id, COST_RULES_ID)).limit(1);
-    return { rules: costRulesOf(row?.rules ?? null), at: row ? iso(row.updatedAt) : null, by: row?.updatedBy ?? null };
+  /**
+   * 공사 단가 화면 — 공통 · 시공사마다 따로 정한 것 · 시공사 목록.
+   * 목록은 시공 계정이 있는 소속에 따로 정한 줄이 남은 소속(계정이 다 멈춘 곳 — 지울 수 있게)을 더한 것이다.
+   */
+  async costRulesBoard(): Promise<{ common: SavedCostRules; own: Record<string, SavedCostRules>; gcOrgs: string[] }> {
+    const none: SavedCostRules = { rules: costRulesOf(null), at: null, by: null };
+    if (!hasDatabase()) return { common: none, own: {}, gcOrgs: [] };
+    const rows = await getDb().select().from(surveyCostRules);
+    const saved = (r: (typeof rows)[number]): SavedCostRules => ({ rules: costRulesOf(r.rules), at: iso(r.updatedAt), by: r.updatedBy ?? null });
+    const common = rows.find((r) => r.id === COST_RULES_ID);
+    const own: Record<string, SavedCostRules> = {};
+    for (const r of rows) if (r.id.startsWith(GC_RULES_PREFIX)) own[r.id.slice(GC_RULES_PREFIX.length)] = saved(r);
+    const gcOrgs = [...new Set([...(await orgsOf(['cons', 'salesCons'])), ...Object.keys(own)])].sort((a, b) => a.localeCompare(b, 'ko'));
+    return { common: common ? saved(common) : none, own, gcOrgs };
   },
 
-  /** 공사 단가 저장 — 한백 관리자(라우트가 adminWrite 로 먼저 막는다). 이미 적힌 실사 결과의 단가는 그대로다 */
-  async saveCostRules(raw: unknown, actor: Actor): Promise<void> {
+  /**
+   * 공사 단가 저장 — 한백 관리자(라우트가 adminWrite 로 먼저 막는다). gc 가 없으면 공통, 있으면 그 시공사의 단가.
+   * 시공사의 단가는 시공 계정이 있는 소속에만 새로 세운다(이미 있는 줄은 계정이 다 멈춘 소속이어도 고친다).
+   * 이미 적힌 실사 결과의 단가는 그대로다 — 줄마다 그때의 단가를 적어 둔다.
+   */
+  async saveCostRules(raw: unknown, actor: Actor, gc: string | null = null): Promise<void> {
     if (!hasDatabase()) throw new Error(NO_DB);
     if (actor.role !== 'admin') throw new Error('공사 단가는 한백 관리자가 고칩니다.');
     const rules = cleanCostRules(raw);
+    const org = normalizeOrg(gc);
+    const id = org ? gcRulesId(org) : COST_RULES_ID;
+    if (org) {
+      const [had] = await getDb().select({ id: surveyCostRules.id }).from(surveyCostRules).where(eq(surveyCostRules.id, id)).limit(1);
+      if (!had && !(await orgsOf(['cons', 'salesCons'])).includes(org)) throw new Error(`${org} 은(는) 시공 계정이 있는 협력사가 아닙니다.`);
+    }
     await getDb().transaction(async (tx) => {
       await tx
         .insert(surveyCostRules)
-        .values({ id: COST_RULES_ID, rules, updatedAt: new Date(), updatedBy: actor.id })
+        .values({ id, rules, updatedAt: new Date(), updatedBy: actor.id })
         .onConflictDoUpdate({ target: surveyCostRules.id, set: { rules, updatedAt: new Date(), updatedBy: actor.id } });
-      // 값은 감사기록에 적지 않는다 — 고친 것만(단가표는 화면에서 본다)
-      await writeAudit(tx, { projectId: null, actor, action: '공사 단가', field: '저장', newValue: `품목 ${rules.items.length}` });
+      // 값은 감사기록에 적지 않는다 — 어느 단가를 고쳤는지만(단가표는 화면에서 본다)
+      await writeAudit(tx, { projectId: null, actor, action: '공사 단가', field: '저장', newValue: `${org ?? '공통'} · 품목 ${rules.items.length}` });
+    });
+  },
+
+  /** 그 시공사가 따로 정한 단가를 걷는다 — 그 뒤로는 공통을 따른다(이미 적힌 실사 결과의 단가는 그대로) */
+  async dropCostRules(gc: string | null, actor: Actor): Promise<void> {
+    if (!hasDatabase()) throw new Error(NO_DB);
+    if (actor.role !== 'admin') throw new Error('공사 단가는 한백 관리자가 고칩니다.');
+    const org = normalizeOrg(gc);
+    if (!org) throw new Error('공통 단가는 걷을 수 없습니다 — 고쳐 주세요.');
+    await getDb().transaction(async (tx) => {
+      const gone = await tx.delete(surveyCostRules).where(eq(surveyCostRules.id, gcRulesId(org))).returning({ id: surveyCostRules.id });
+      if (!gone.length) throw new Error(`${org} 은(는) 따로 정한 단가가 없습니다 — 이미 공통을 따릅니다.`);
+      await writeAudit(tx, { projectId: null, actor, action: '공사 단가', field: '공통으로 되돌림', oldValue: org, newValue: null });
     });
   },
 };

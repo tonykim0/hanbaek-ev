@@ -4,9 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canRequest, canSchedule, canSee,
-  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, installableOf, intakePrefillOf, isMyTurn, isResurvey, recognizedOf,
-  requestBlocker, resultBlocker, stageOf, stageSince, surveyFilePathname, surveyIdOf, SURVEY_ID_RE, turnOf,
+  canAssignGc, canClearGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canRequest, canSchedule, canSee,
+  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, gcRequired, installableOf, intakePrefillOf, isMyTurn, isResurvey, mandatoryOf, recognizedOf,
+  recognizedText, requestBlocker, resultBlocker, stageOf, stageSince, surveyFilePathname, surveyIdOf, SURVEY_ID_RE, turnOf,
   type RequestInput, type ResultInput, type SiteSurvey, type SurveyViewer,
 } from '@/lib/site-survey';
 import {
@@ -140,11 +140,28 @@ describe('권한', () => {
     expect(canEditRequest(gc, survey())).toBe(false);
   });
 
-  it('시공팀 지정 — 한백 관리자만, 결과 전까지', () => {
+  it('시공팀 — 영업 쪽은 요청에서 골라야 하고 한백은 비워도 된다', () => {
+    expect(gcRequired('sales')).toBe(true);
+    expect(gcRequired('salesCons')).toBe(true);
+    expect(gcRequired('admin')).toBe(false);
+  });
+
+  it('시공팀 바꾸기 — 한백 관리자는 결과 전까지 · 요청한 영업사는 일정 전까지 · 비우기는 한백만', () => {
     expect(canAssignGc(admin, survey({ gcOrg: null }))).toBe(true);
+    expect(canAssignGc(admin, survey(scheduled))).toBe(true);
     expect(canAssignGc(admin, survey(surveyed))).toBe(false);
     expect(canAssignGc(viewer, survey({ gcOrg: null }))).toBe(false);
-    expect(canAssignGc(sales, survey({ gcOrg: null }))).toBe(false);
+    // 요청한 영업사 — 시공팀이 날을 잡기 전까지 되돌릴 수 있다
+    expect(canAssignGc(sales, survey())).toBe(true);
+    expect(canAssignGc(turnkeySales, survey())).toBe(true);
+    expect(canAssignGc(sales, survey(scheduled))).toBe(false);
+    // 남의 영업사 · 시공팀 · 닫힌 실사는 못 한다
+    expect(canAssignGc(stranger, survey())).toBe(false);
+    expect(canAssignGc(gc, survey())).toBe(false);
+    expect(canAssignGc(sales, survey({ failedAt: '2026-12-07T00:00:00.000Z', failReason: '입대의 부결' }))).toBe(false);
+    expect(canClearGc(admin, survey())).toBe(true);
+    expect(canClearGc(sales, survey())).toBe(false);
+    expect(canClearGc(admin, survey(surveyed))).toBe(false);
   });
 
   it('일정 — 지정된 시공팀(시공 계정)만. 영업만 하는 계정은 같은 소속이어도 못 잡는다', () => {
@@ -199,7 +216,7 @@ describe('권한', () => {
 
   it('열람 전용은 손이 없다', () => {
     const contracted = survey({ ...surveyed, contractedAt: '2026-12-06T00:00:00.000Z' });
-    for (const can of [canEditRequest, canAssignGc, canSchedule, canRecord, canContract, canUncontract, canIntake, canFail, canReopen, canRemove]) {
+    for (const can of [canEditRequest, canAssignGc, canClearGc, canSchedule, canRecord, canContract, canUncontract, canIntake, canFail, canReopen, canRemove]) {
       expect(can(viewer, survey())).toBe(false);
       expect(can(viewer, contracted)).toBe(false);
     }
@@ -247,6 +264,25 @@ describe('설치 가능 대수 — 주차면의 2% · 5%에서 기설치 인정 
     ]);
     expect(installableOf(100, { fast: 3, slow: 0, billing: 0 })?.rows[0].count).toBe(0);
     expect(installableOf(null, { fast: 0, slow: 0, billing: 0 })).toBeNull();
+  });
+
+  it('표는 아는 것부터 찬다 — 주차면만 있으면 의무 대수만(올리기 전 수도 같이)', () => {
+    expect(mandatoryOf(520)).toEqual([
+      { pct: 2, raw: 10.4, count: 11 },
+      { pct: 5, raw: 26, count: 26 },
+    ]);
+    expect(mandatoryOf(null)).toBeNull();
+    expect(mandatoryOf(0)).toBeNull();
+    // 기설치가 비었으면 맨 밑 줄은 아직 — 의무 대수 줄만 선다
+    expect(installableOf(520, { fast: 1, slow: null, billing: 0 })).toBeNull();
+  });
+
+  it('기설치 인정이 어디서 왔나 — 0 인 칸은 빼고 과금형은 몇 기로 쳤는지', () => {
+    const k = (e: { fast: number; slow: number; billing: number }) => recognizedText(recognizedOf(e)!);
+    expect(k({ fast: 1, slow: 2, billing: 5 })).toBe('급속 1 + 완속 2 + 과금형 5기 → 2');
+    expect(k({ fast: 0, slow: 3, billing: 0 })).toBe('완속 3');
+    expect(k({ fast: 0, slow: 0, billing: 4 })).toBe('과금형 4기 → 1');
+    expect(k({ fast: 0, slow: 0, billing: 0 })).toBe('0');
   });
 });
 
