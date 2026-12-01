@@ -37,7 +37,7 @@ import {
 import { contractStateOf, deriveStage, docsOutsideConsole, stalledDaysSince } from '@/lib/stage';
 import { canEnter, entryOkOf, gateContextOf, nextStatusOf, type GateContext } from '@/lib/process';
 import { PROCESS_STATUSES } from '@/types/project';
-import { effectiveVisibility, type Visibility } from '@/lib/roles';
+import { effectiveVisibility, payeeOf, type Visibility } from '@/lib/roles';
 import type { Viewer } from '@/lib/auth/types';
 import { payoutsOfDetail } from '@/lib/payout-board';
 
@@ -600,8 +600,8 @@ export function payoutRowsOf(r: ProjectRecord, viewer: Viewer, rules: RuleMap, s
     site,
   };
   const sides: Array<{ kind: PayoutRow['kind']; org: string | null; show: boolean }> = [
-    { kind: '영업비', org: d.project.salesOrg, show: vis.sales },
-    { kind: '시공비', org: d.project.gcOrg, show: vis.cons },
+    { kind: '영업비', org: payeeOf(d.project.salesOrg), show: vis.sales },
+    { kind: '시공비', org: payeeOf(d.project.gcOrg), show: vis.cons },
   ];
 
   return sides

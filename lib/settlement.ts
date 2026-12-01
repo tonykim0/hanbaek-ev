@@ -15,7 +15,7 @@ import type {
   SettlementRule, SettlementStep, SettlementStepRule, StepBasis, StepState, Trigger,
 } from '@/types/project';
 import { PAYOUT_CATEGORIES, PAYOUT_KINDS } from '@/types/project';
-import { normalizeOrg } from '@/lib/roles';
+import { normalizeOrg, payeeOf } from '@/lib/roles';
 import { monthShift, today as todayOf } from '@/lib/date';
 
 /** 턴키 = 영업비 + 시공비 + 한백마진. 매트릭스 28행 전부 검산됨. */
@@ -592,8 +592,8 @@ export function isPassThroughOrg(org: string | null | undefined): boolean {
 
 /** 이 현장이 패스스루인가 — 한 패스스루 회사가 영업·시공을 다 맡았을 때만 */
 export function isPassThroughSite(p: { salesOrg: string | null; gcOrg: string | null }): boolean {
-  const sales = normalizeOrg(p.salesOrg);
-  return sales !== null && sales === normalizeOrg(p.gcOrg) && isPassThroughOrg(sales);
+  const sales = normalizeOrg(payeeOf(p.salesOrg));
+  return sales !== null && sales === normalizeOrg(payeeOf(p.gcOrg)) && isPassThroughOrg(sales);
 }
 
 /**
@@ -984,10 +984,13 @@ export type PayoutSide = ReturnType<typeof payoutSideOf> & {
   offset: number;
 };
 
-/** 영업사와 시공사가 같은 회사인 현장 — 턴키 상계는 여기서만 선다(이름의 사소한 차이는 normalizeOrg 가 흡수한다) */
+/**
+ * 영업사와 시공사가 같은 회사인 현장 — 턴키 상계는 여기서만 선다(이름의 사소한 차이는 normalizeOrg 가 흡수한다).
+ * 두 쪽 다 돈을 받는 이름(payeeOf)으로 견준다 — 이브이솔루션 (시공) 현장은 (영업)이 시공비를 받아 턴키다.
+ */
 export function isTurnkeySite(p: { salesOrg: string | null; gcOrg: string | null }): boolean {
-  const sales = normalizeOrg(p.salesOrg);
-  return sales !== null && sales === normalizeOrg(p.gcOrg);
+  const sales = normalizeOrg(payeeOf(p.salesOrg));
+  return sales !== null && sales === normalizeOrg(payeeOf(p.gcOrg));
 }
 
 /**

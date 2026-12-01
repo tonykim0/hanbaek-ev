@@ -16,7 +16,7 @@ import {
 } from '@/lib/db/schema';
 import { allSlots } from '../db-slot';
 import { stampOf, today } from '@/lib/date';
-import { isHanbaek } from '@/lib/roles';
+import { isHanbaek, payeeOrgOf } from '@/lib/roles';
 import { asProcessStatus, stepsOf } from '@/lib/process';
 import {
   checkPayoutEntry, checkSafetyFee, entryTypeOf, isPassThroughSite, isTurnkeySite, payoutUnitOf,
@@ -930,7 +930,7 @@ export const payoutStore: Pick<
        */
       for (const { input } of rows) {
         if (entryTypeOf(input.category) !== '지급') continue;
-        const org = input.kind === '영업비' ? project.salesOrg : project.gcOrg;
+        const org = payeeOrgOf(input.kind, project);
         if (!org) continue;
         const [fin] = await tx
           .select({ id: batchFinals.id })
@@ -994,7 +994,7 @@ export const payoutStore: Pick<
           .from(projects)
           .where(eq(projects.id, projectId))
           .limit(1);
-        const org = row.kind === '영업비' ? proj?.salesOrg : proj?.gcOrg;
+        const org = proj ? payeeOrgOf(row.kind as PayoutKind, proj) : null;
         if (org) {
           const [fin] = await tx
             .select({ id: batchFinals.id })
@@ -1026,7 +1026,7 @@ export const payoutStore: Pick<
             const left = others.filter((o) =>
               o.id !== entryId
               && entryTypeOf(o.category as PayoutCategory) === '지급'
-              && (row.kind === '영업비' ? o.salesOrg : o.gcOrg) === org);
+              && payeeOrgOf(row.kind as PayoutKind, o) === org);
             if (left.length === 0) {
               throw new Error('이 배치의 마지막 지급이고 세금계산서가 붙어 있습니다 — 먼저 계산서를 지우세요.');
             }
@@ -1069,7 +1069,7 @@ function openStepFor(
     throw new Error(`${name} — ${r.project.holdState} 상태라 지급할 수 없습니다.`);
   }
 
-  const org = kind === '영업비' ? r.project.salesOrg : r.project.gcOrg;
+  const org = payeeOrgOf(kind, r.project);
   const prerequisites = payoutPrerequisiteBlockersOf({
     kind,
     org,
@@ -1128,7 +1128,7 @@ async function assertBatchOpen(
   at: string
 ): Promise<void> {
   const name = r.project.name;
-  const org = kind === '영업비' ? r.project.salesOrg : r.project.gcOrg;
+  const org = payeeOrgOf(kind, r.project);
   if (org) {
     const [fin] = await tx
       .select({ id: batchFinals.id })

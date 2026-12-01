@@ -36,6 +36,12 @@ describe('isTurnkeySite — 영업사와 시공사가 같은 회사', () => {
     expect(isTurnkeySite({ salesOrg: '보승이앤씨', gcOrg: '에코일렉' })).toBe(false);
     expect(isTurnkeySite({ salesOrg: null, gcOrg: null })).toBe(false);
   });
+
+  it('두 쪽 다 돈을 받는 이름으로 견준다 — 이브이솔루션 (시공) 현장은 (영업)이 시공비를 받아 턴키다', () => {
+    expect(isTurnkeySite({ salesOrg: '이브이솔루션 (영업)', gcOrg: '이브이솔루션 (시공)' })).toBe(true);
+    expect(isTurnkeySite({ salesOrg: '이브이솔루션 (시공)', gcOrg: '이브이솔루션 (시공)' })).toBe(true);
+    expect(isTurnkeySite({ salesOrg: '푸름', gcOrg: '이브이솔루션 (시공)' })).toBe(false);
+  });
 });
 
 describe('payoutSidesOf — 턴키 영업비 초과를 시공비 잔금에서 뺀다', () => {

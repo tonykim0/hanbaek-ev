@@ -22,7 +22,7 @@ import {
   payoutStepsOf, STEP_LABEL, STEP_TONE, triggerLabel, triggerSource, turnkeyUnit,
   claimMonthLabel, safetyFeeApplies, safetyFeeDue, safetyFeeReceiptState, safetyFeeStateOf,
 } from '@/lib/settlement';
-import type { Visibility } from '@/lib/roles';
+import { payeeOf, type Visibility } from '@/lib/roles';
 import type { RuleOptions } from '@/lib/pricing-match';
 import { useAction } from '@/lib/use-action';
 import { formatSize } from '@/lib/materials-meta';
@@ -988,7 +988,7 @@ function PaymentSection({
   });
   const sides = ([
     { kind: '영업비' as PayoutKind, org: salesOrg, show: vis.sales, plan: planOf('영업비') },
-    { kind: '시공비' as PayoutKind, org: gcOrg, show: vis.cons, plan: planOf('시공비') },
+    { kind: '시공비' as PayoutKind, org: payeeOf(gcOrg), show: vis.cons, plan: planOf('시공비') },
   ]).filter((side) => side.show);
 
   return (

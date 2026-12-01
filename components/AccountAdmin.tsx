@@ -29,7 +29,7 @@ import { useMemo, useState } from 'react';
 import { useAction } from '@/lib/use-action';
 import { useBackClose } from '@/lib/use-back-close';
 import { PASSWORD_MIN_LEN, type AccountView } from '@/lib/auth/types';
-import { isHanbaek, type Role } from '@/lib/roles';
+import { isHanbaek, payeeOf, type Role } from '@/lib/roles';
 import { Badge, Btn, Choice, Empty, Err, FIELD, FIELD_CELL, Note, PANEL, Saved, Td, Th } from '@/components/ui';
 
 /** 이 화면에서 만들 수 있는 구분. 정본은 서버다(app/api/admin/accounts CREATABLE). */
@@ -238,7 +238,9 @@ function NewAccountForm({
    * 막지는 않는다(지급을 맡을 계정을 뒤에 만들 수도 있다). 에코일렉 앱의 「이 영업사에 정산 담당이 아직 없습니다」와 같은 말.
    */
   const orgKey = org.trim();
-  const orgHasPay = accounts.some((a) => a.active && !isHanbaek(a.role) && a.org === orgKey && !a.hidePay);
+  // 지급을 다른 회사가 대신 받는 소속이면 그 회사에 정산을 보는 계정이 있어야 한다(lib/roles payeeOf)
+  const payOrg = payeeOf(orgKey) ?? orgKey;
+  const orgHasPay = accounts.some((a) => a.active && !isHanbaek(a.role) && a.org === payOrg && !a.hidePay);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -350,7 +352,7 @@ function NewAccountForm({
           </div>
           {hidePay === true && orgKey && !orgHasPay && (
             <p className="mt-1.5 text-tiny font-bold text-amber-700">
-              {orgKey}에 정산을 보는 계정이 없습니다 — 지급 · 세금계산서를 볼 계정이 없어집니다
+              {payOrg}에 정산을 보는 계정이 없습니다 — 지급 · 세금계산서를 볼 계정이 없어집니다
             </p>
           )}
         </div>

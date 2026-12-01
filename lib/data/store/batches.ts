@@ -13,7 +13,7 @@ import { writeAudit } from '@/lib/db/audit';
 import { batchFinals, payoutEntries, projects, taxInvoices } from '@/lib/db/schema';
 import { today } from '@/lib/date';
 import { entryTypeOf } from '@/lib/settlement';
-import { canWrite, isHanbaek, normalizeOrg } from '@/lib/roles';
+import { canWrite, isHanbaek, normalizeOrg, payeeOrgOf } from '@/lib/roles';
 import { canAttachInvoice, INVOICE_LOCKED_WHY } from '@/lib/payout-board';
 import type { BatchFinal, PayoutCategory, PayoutKind, TaxInvoice } from '@/types/project';
 import type { Actor, ProjectRepository } from '../repository';
@@ -50,7 +50,7 @@ export const batchStore: Pick<
         (r) =>
           entryTypeOf(r.category as PayoutCategory) === '지급' &&
           r.kind === kind &&
-          (r.kind === '영업비' ? r.salesOrg : r.gcOrg) === org
+          payeeOrgOf(r.kind as PayoutKind, r) === org
       );
       if (mine.length === 0) throw new Error('그 지급일에 이 지급처로 나간 지급이 없습니다.');
       /*
@@ -171,7 +171,7 @@ export const batchStore: Pick<
         (r) =>
           entryTypeOf(r.category as PayoutCategory) === '지급' &&
           r.kind === kind &&
-          (r.kind === '영업비' ? r.salesOrg : r.gcOrg) === org
+          payeeOrgOf(r.kind as PayoutKind, r) === org
       );
       if (mine.length === 0) throw new Error('그 지급일에 이 배치로 나간 지급이 없습니다.');
 
@@ -219,7 +219,7 @@ export const batchStore: Pick<
           (r) =>
             entryTypeOf(r.category as PayoutCategory) === '지급' &&
             r.kind === kind &&
-            (r.kind === '영업비' ? r.salesOrg : r.gcOrg) === org
+            payeeOrgOf(r.kind as PayoutKind, r) === org
         );
         if (!exists) throw new Error('그 지급일에 이 배치로 나간 지급이 없습니다.');
         await tx.insert(batchFinals).values({
@@ -394,7 +394,7 @@ async function assertBatchExists(org: string, kind: PayoutKind, payDate: string)
     (r) =>
       entryTypeOf(r.category as PayoutCategory) === '지급' &&
       r.kind === kind &&
-      normalizeOrg(r.kind === '영업비' ? r.salesOrg : r.gcOrg) === org
+      normalizeOrg(payeeOrgOf(r.kind as PayoutKind, r)) === org
   );
   if (!exists) throw new Error('그 지급일에 이 배치로 나간 지급이 없습니다.');
 }

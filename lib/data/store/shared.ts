@@ -6,7 +6,7 @@
  * (ProjectRepository)는 그대로 두고 구현만 도메인별로 나눈다 — 부르는 쪽은 한 줄도
  * 바뀌지 않는다. 여기는 그 조각들이 같이 쓰는 바닥이다.
  */
-import { isHanbaek } from '@/lib/roles';
+import { isHanbaek, orgsPaidTo } from '@/lib/roles';
 import { writeAudit } from '@/lib/db/audit';
 import { settlementRuleIdOf, settlementRuleNameOf, settlementStepsKeyOf } from '@/lib/settlement';
 import { settlementRules as settlementRulesTable } from '@/lib/db/schema';
@@ -420,13 +420,15 @@ export async function recordsOf(rows: ProjectRow[]): Promise<ProjectRecord[]> {
 
 /**
  * 권한을 SQL 로 내린다 — 전부 읽어와 화면에서 가리는 방식은 쓰지 않는다.
- * 한백(관리자·열람 전용)은 조건 없음, 협력사는 영업사·시공사 중 하나가 자기 소속인 현장만.
+ * 한백(관리자·열람 전용)은 조건 없음, 협력사는 영업사·시공사(또는 그 지급처) 중 하나가 자기 소속인 현장만.
  */
 export function accessWhere(viewer: Viewer) {
   if (isHanbaek(viewer.role)) return undefined;
   // 소속 없는 협력사 계정은 볼 현장이 없다. 조건을 비우면 전부 보이므로 명시적으로 막는다.
   if (!viewer.org) return sql`false`;
-  return or(eq(projects.salesOrg, viewer.org), eq(projects.gcOrg, viewer.org));
+  // 지급을 대신 받는 회사는 그 협력사의 현장도 본다(lib/roles payeeOf — canAccessProject 와 같은 판정)
+  const orgs = [viewer.org, ...orgsPaidTo(viewer.org)];
+  return or(inArray(projects.salesOrg, orgs), inArray(projects.gcOrg, orgs));
 }
 
 /**

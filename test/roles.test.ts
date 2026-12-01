@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  canAccessProject, canWrite, effectiveVisibility, isHanbaek, normalizeOrg, seesPay, visibilityOf,
+  canAccessProject, canWrite, effectiveVisibility, isHanbaek, normalizeOrg, orgsPaidTo, payeeOf, payeeOrgOf,
+  seesPay, visibilityOf,
 } from '@/lib/roles';
 
 const 현장 = { salesOrg: '에코일렉', gcOrg: '대광이브이' };
@@ -124,5 +125,51 @@ describe('정산 안 보기 — 현장은 보고 돈은 안 본다', () => {
     expect(seesPay({ role: 'admin', hidePay: true })).toBe(true);
     expect(seesPay({ role: 'cons', hidePay: true })).toBe(false);
     expect(seesPay({ role: 'cons' })).toBe(true);
+  });
+});
+
+/*
+ * 시공비 지급처(2026-12-01) — 현장의 시공사는 「이브이솔루션 (시공)」 그대로, 시공비는 「이브이솔루션 (영업)」이 받는다
+ * (11-18 「(시공)에 지급할 건은 다 (영업)으로」 · 12-01 「(시공)은 정산관리랑 지급관리만 안보이면 되는건데」).
+ * 11-18 에는 시공사 칸을 (영업)으로 바꿔 돈을 옮겼다가 (시공)이 맡은 현장이 하나도 없는 것처럼 보였다.
+ */
+describe('지급처 — 현장의 소속과 돈 받는 곳이 갈리는 회사', () => {
+  const 시공 = '이브이솔루션 (시공)';
+  const 영업 = '이브이솔루션 (영업)';
+  const site = { salesOrg: 영업, gcOrg: 시공 };
+
+  it('(시공)에 줄 돈은 (영업)이 받는다 · 다른 회사는 그 이름 그대로', () => {
+    expect(payeeOf(시공)).toBe(영업);
+    expect(payeeOf('이브이솔루션  (시공)')).toBe(영업); // 이름의 사소한 차이
+    expect(payeeOf('대광이브이')).toBe('대광이브이');
+    expect(payeeOf(null)).toBeNull();
+    expect(payeeOrgOf('시공비', site)).toBe(영업);
+    expect(payeeOrgOf('영업비', site)).toBe(영업);
+    expect(payeeOrgOf('시공비', 현장)).toBe('대광이브이');
+    expect(orgsPaidTo(영업)).toEqual([시공]);
+    expect(orgsPaidTo('대광이브이')).toEqual([]);
+  });
+
+  it('(영업) 턴키 계정이 그 현장의 영업비 · 시공비를 다 본다', () => {
+    expect(effectiveVisibility('salesCons', 영업, site)).toEqual({ sales: true, cons: true, cost: false });
+    expect(canAccessProject('salesCons', 영업, site)).toBe(true);
+    // 영업사가 다른 회사여도 시공비를 받으니 그 현장을 본다
+    expect(canAccessProject('salesCons', 영업, { salesOrg: '푸름', gcOrg: 시공 })).toBe(true);
+    expect(effectiveVisibility('salesCons', 영업, { salesOrg: '푸름', gcOrg: 시공 })).toMatchObject({ sales: false, cons: true });
+  });
+
+  it('(시공)이 접수한 현장(영업사도 (시공))도 영업비 · 시공비 모두 (영업)이 받는다', () => {
+    const own = { salesOrg: 시공, gcOrg: 시공 };
+    expect(payeeOrgOf('영업비', own)).toBe(영업);
+    expect(payeeOrgOf('시공비', own)).toBe(영업);
+    expect(effectiveVisibility('salesCons', 영업, own)).toEqual({ sales: true, cons: true, cost: false });
+    expect(canAccessProject('salesCons', 영업, own)).toBe(true);
+  });
+
+  it('(시공) 계정은 제 현장을 보고 돈은 안 본다 — 시공사는 (시공)', () => {
+    expect(canAccessProject('cons', 시공, site)).toBe(true);
+    expect(effectiveVisibility('cons', 시공, site, true)).toEqual({ sales: false, cons: false, cost: false });
+    // 정산 안 봄을 꺼도 시공비는 받는 쪽((영업))의 것이라 안 보인다
+    expect(effectiveVisibility('cons', 시공, site)).toEqual({ sales: false, cons: false, cost: false });
   });
 });

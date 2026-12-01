@@ -94,10 +94,44 @@ export function effectiveVisibility(
   if (isHanbaek(role)) return base;
   if (hidePay) return { sales: false, cons: false, cost: false };
   return {
-    sales: base.sales && org !== null && org === project.salesOrg,
-    cons: base.cons && org !== null && org === project.gcOrg,
+    // 돈은 받는 쪽이 본다 — 영업사 · 시공사가 아니라 지급처(payeeOf)
+    sales: base.sales && org !== null && org === payeeOf(project.salesOrg),
+    cons: base.cons && org !== null && org === payeeOf(project.gcOrg),
     cost: false,
   };
+}
+
+/**
+ * 지급을 대신 받는 회사 — 협력사 이름 → 그 회사에 줄 돈(영업비 · 시공비)을 받는 회사.
+ *
+ * ★현장의 영업사 · 시공사는 그대로 두고 돈만 다른 이름으로 받는다★ (한백 2026-11-18 「이브이솔루션(영업)이 턴키업체역할을 해서
+ * 지급관리의 모든걸 담당해. 수금부터 세금계산서 발행까지. 그래서 이브이솔루션(시공)에 지급할 건은 다 이브이솔루션은 (영업) 으로
+ * 넘어가게돼」 · 2026-12-01 「이브이솔루션 (시공)은 정산관리랑 지급관리만 안보이면 되는건데」). 11-18 에는 현장의 시공사 칸을
+ * (영업)으로 바꿔(migrations/0136) 돈을 옮겼는데, 그러자 (시공)이 맡은 현장이 하나도 없는 것처럼 보였다 — 12-01 0144 가 되돌렸다.
+ * 영업사 · 시공사는 현장을 보는 열쇠 · 시공을 적는 손 · 차례(할 일)이고, 지급처는 배치 · 거래명세서 · 세금계산서 · 그 금액을 보는 눈 ·
+ * 턴키 상계(두 쪽 지급처가 같은가)다. 이름은 normalizeOrg 를 거친 것.
+ */
+const PAID_TO: ReadonlyMap<string, string> = new Map([
+  ['이브이솔루션 (시공)', '이브이솔루션 (영업)'],
+]);
+
+/** 이 협력사에 줄 돈을 받는 회사 — 대신 받는 회사가 없으면 그 이름 그대로(적힌 글자 그대로 돌려준다) */
+export function payeeOf(org: string | null | undefined): string | null {
+  const n = normalizeOrg(org);
+  return (n !== null ? PAID_TO.get(n) : undefined) ?? org ?? null;
+}
+
+/** 이 회사가 대신 받는 협력사들 — 지급처가 그 현장을 보는 열쇠(accessWhere) */
+export function orgsPaidTo(org: string): string[] {
+  return [...PAID_TO].filter(([, payee]) => payee === org).map(([from]) => from);
+}
+
+/** 그 구분의 지급처 — 영업비는 영업사의, 시공비는 시공사의 payeeOf. 배치 · 거래명세서 · 세금계산서가 이 이름으로 선다 */
+export function payeeOrgOf(
+  kind: '영업비' | '시공비',
+  project: { salesOrg: string | null; gcOrg: string | null }
+): string | null {
+  return payeeOf(kind === '영업비' ? project.salesOrg : project.gcOrg);
 }
 
 /**
@@ -105,7 +139,8 @@ export function effectiveVisibility(
  *
  * ★「정산 안 보기」(users.hide_pay, 2026-11-18)를 켠 협력사 계정만 false 다★. 한 회사가 영업 · 시공 계정을 따로 쓰는데 지급은
  * 턴키 계정이 다 맡을 때 시공 계정이 그 상태다(이브이솔루션 — 「이브이솔루션(시공)은 협력사 정산관리랑 지급관리만 안보이면돼.
- * 그대신 모든 현장은 보여야해」). 그 계정은 턴키 계정과 같은 소속이라 현장을 다 보고 시공을 적는다 — 돈만 이것이 가린다.
+ * 그대신 모든 현장은 보여야해」). 그 계정은 제 소속(시공사)의 현장을 보고 시공을 적는다 — 돈만 이것이 가린다(그 계정에 줄
+ * 돈은 payeeOf 가 턴키 계정 쪽으로 보낸다).
  * 금액은 저장소가 지우고(effectiveVisibility 의 hidePay), 화면 · 메뉴 · 할 일은 이것으로 닫는다. 한백은 늘 본다.
  */
 export function seesPay(s: { role: Role; hidePay?: boolean }): boolean {
@@ -120,7 +155,9 @@ export function canAccessProject(
 ): boolean {
   if (isHanbaek(role)) return true;
   if (!org) return false;
-  return org === project.salesOrg || org === project.gcOrg;
+  // 지급을 대신 받는 회사도 그 현장을 본다 — 제 지급 · 거래명세서의 현장이다
+  return org === project.salesOrg || org === project.gcOrg
+    || org === payeeOf(project.salesOrg) || org === payeeOf(project.gcOrg);
 }
 
 /**

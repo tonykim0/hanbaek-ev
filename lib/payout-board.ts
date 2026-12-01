@@ -17,7 +17,7 @@ import {
   payoutSidesOf, payoutStepsOf, payoutUnitOf,
 } from '@/lib/settlement';
 import { today } from '@/lib/date';
-import { canWrite, isHanbaek, normalizeOrg, type Role, type Visibility } from '@/lib/roles';
+import { canWrite, isHanbaek, normalizeOrg, payeeOrgOf, type Role, type Visibility } from '@/lib/roles';
 
 /**
  * 화면이 받는 지급 줄 — 도메인 타입(PayoutPlanRow)과 같다.
@@ -60,7 +60,7 @@ export function payoutsOfDetail(d: ProjectDetail, vis: Visibility): PayoutRowInp
       projectName: d.project.name,
       cpo: d.project.cpo,
       kind,
-      org: kind === '영업비' ? d.project.salesOrg : d.project.gcOrg,
+      org: payeeOrgOf(kind, d.project),
       plan: planOf(kind),
       adjust: side.adjust,
       adjustBy: side.adjustBy,
