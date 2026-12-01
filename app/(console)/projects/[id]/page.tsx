@@ -11,6 +11,7 @@ import { knownOrgs } from '@/lib/orgs';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import type { Role } from '@/lib/roles';
+import { siteSurveyStore } from '@/lib/data/site-surveys';
 
 /**
  * 이 요청에서 상세를 한 번만 조립한다.
@@ -117,6 +118,13 @@ export default async function ProjectPage({
    */
   const processEdit: ProcessEdit = processEditOf(session, detail.project.gcOrg);
 
+  /*
+   * 이 현장을 낳은 실사(실사관리에서 이어 낸 접수, 2026-12-01) — 그 실사를 볼 수 있을 때만 고리를 단다.
+   * 한백이 현장의 영업사 · 시공사를 바꾸면 실사 쪽 소속과 갈릴 수 있어 실사의 문(canSee)을 따로 지난다.
+   */
+  const linkedSurvey = await siteSurveyStore.ofProject(detail.project.id);
+  const surveyId = linkedSurvey && (await siteSurveyStore.get(linkedSurvey.id, viewerOf(session))) ? linkedSurvey.id : null;
+
   return (
     <ProjectDetailView
       detail={detail}
@@ -145,6 +153,7 @@ export default async function ProjectPage({
        */
       canSubmit={canWrite(session.role)}
       niceMail={niceMail}
+      surveyId={surveyId}
       /*
        * 계약 서류를 바꿀 수 있는가 — ★운영사에 낸 뒤로 협력사는 못 바꾼다★
        * (한백 지시 2026-08-29). 판정은 lib/process 한 곳이고, 저장소도 같은 것을 본다 —

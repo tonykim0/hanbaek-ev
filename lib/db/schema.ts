@@ -19,6 +19,8 @@ import type { ConsultDup } from '@/lib/consult-dup';
 import type { AgitFeeInput } from '@/lib/agit/fee';
 import type { AgitPassthruInput } from '@/lib/agit/passthru';
 import type { AgitFeePayee } from '@/lib/agit/post';
+import type { Existing, SurveyFile } from '@/lib/site-survey';
+import type { CostLine, CostRules } from '@/lib/site-survey-costs';
 
 // ── 계정 ────────────────────────────────────────────────────────
 export const users = pgTable('users', {
@@ -735,6 +737,61 @@ export const batchFinals = pgTable('batch_finals', {
 }, (t) => ({
   byBatch: uniqueIndex('batch_finals_batch_idx').on(t.org, t.kind, t.payDate),
 }));
+
+// ── 실사관리 ────────────────────────────────────────────────────
+/**
+ * 실사 — 영업사가 요청하고 시공팀이 일정을 잡아 결과를 올린다 (migrations/0145, 한백 지시 2026-12-01).
+ * 단계는 저장하지 않는다 — 사람이 한 일에서 셈한다(lib/site-survey stageOf). id 는 SV-연도-순번(시퀀스 site_surveys_seq).
+ * 계약 접수로 현장이 생기면 projectId 가 그 현장이다(한 실사에 현장 하나 — 유일 색인).
+ */
+export const siteSurveys = pgTable('site_surveys', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  address: text('address').notNull(),
+  addressDetail: text('address_detail'),
+  parking: integer('parking'),
+  existing: jsonb('existing').$type<Partial<Existing>>().notNull().default({}),
+  cpo: text('cpo'),
+  bizType: text('biz_type'),
+  qty: integer('qty'),
+  contactName: text('contact_name'),
+  contactPhone: text('contact_phone'),
+  request: text('request'),
+  salesOrg: text('sales_org').notNull(),
+  gcOrg: text('gc_org'),
+  requestedBy: text('requested_by').notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+  surveyDate: text('survey_date'),
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  scheduledBy: text('scheduled_by'),
+  surveyedAt: timestamp('surveyed_at', { withTimezone: true }),
+  surveyedBy: text('surveyed_by'),
+  result: text('result'),
+  powerType: text('power_type'),
+  extraWork: text('extra_work'),
+  extraLines: jsonb('extra_lines').$type<CostLine[]>().notNull().default([]),
+  materialLines: jsonb('material_lines').$type<CostLine[]>().notNull().default([]),
+  files: jsonb('files').$type<SurveyFile[]>().notNull().default([]),
+  contractedAt: timestamp('contracted_at', { withTimezone: true }),
+  contractedBy: text('contracted_by'),
+  failedAt: timestamp('failed_at', { withTimezone: true }),
+  failedBy: text('failed_by'),
+  failReason: text('fail_reason'),
+  reopenedAt: timestamp('reopened_at', { withTimezone: true }),
+  projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }),
+}, (t) => ({
+  bySales: index('site_surveys_sales_idx').on(t.salesOrg, t.requestedAt),
+  byGc: index('site_surveys_gc_idx').on(t.gcOrg, t.requestedAt),
+}));
+
+/** 공사 단가 — 실사 결과 추가공사비 · 자재비의 기본값(한 줄 'default'). 값은 한백 관리자가 화면에서 넣는다(저장소가 공개라 코드에 없다) */
+export const surveyCostRules = pgTable('survey_cost_rules', {
+  id: text('id').primaryKey(),
+  rules: jsonb('rules').$type<CostRules>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text('updated_by'),
+});
 
 // ── 감사 로그 ───────────────────────────────────────────────────
 /** 협력사가 직접 입력하므로 누가 무엇을 바꿨는지 남긴다 */

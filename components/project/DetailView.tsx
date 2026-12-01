@@ -67,6 +67,7 @@ export default function ProjectDetailView({
   canEditDocs,
   canFillEmpty = false,
   niceMail = null,
+  surveyId = null,
 }: {
   detail: ProjectDetail;
   /** 세션에서 계산된 가시성. 화면에서 고를 수 있는 값이 아니다. */
@@ -116,6 +117,8 @@ export default function ProjectDetailView({
   canFillEmpty?: boolean;
   /** 나이스인프라 현장 · 한백 관리자에게만 — 계약서 초안 메일(components/project/NiceSubmit) */
   niceMail?: NiceMailState | null;
+  /** 실사관리에서 이어 낸 현장이면 그 실사(볼 수 있을 때만) — 머리말에 「실사 SV-… →」 (2026-12-01) */
+  surveyId?: string | null;
 }) {
   /*
    * 주소에 탭이 없으면 국면이 정한다 — stage 를 그대로 쓰지 않는다.
@@ -329,6 +332,7 @@ export default function ProjectDetailView({
         column={column}
         band={band}
         titleRef={titleRef}
+        surveyId={surveyId}
       />
 
       <div className="overflow-hidden rounded-panel border border-slate-200 bg-white">
@@ -508,7 +512,7 @@ const FACT_GRID =
   + ' xl:grid-cols-[repeat(6,minmax(0,9rem))]';
 
 function SiteHeader({
-  detail, contract, canReview, knownOrgs, processEdit, column, band, titleRef,
+  detail, contract, canReview, knownOrgs, processEdit, column, band, titleRef, surveyId,
 }: {
   detail: ProjectDetail;
   contract: ContractState;
@@ -525,6 +529,8 @@ function SiteHeader({
   band: BoardBand;
   /** 큰 이름이 화면 밖으로 나갔는지 부모가 지켜본다(고정 띠) — 여기서는 자리만 내준다 */
   titleRef: RefObject<HTMLDivElement>;
+  /** 이 현장을 낳은 실사 — 실사관리에서 이어 낸 접수(볼 수 있을 때만) */
+  surveyId: string | null;
 }) {
   const { project, lines, process } = detail;
   const qty = lines.reduce((s, l) => s + l.qty, 0);
@@ -602,6 +608,15 @@ function SiteHeader({
         <span title="보드에서 이 현장이 서는 칸">
           <Badge tone={BAND_TONE[band]} size="lg">{column}</Badge>
         </span>
+        {/* 실사관리에서 이어 낸 현장 — 실사 결과(추가공사비 · 자재비 · 실사보고서)로 가는 길 */}
+        {surveyId && (
+          <Link
+            href={`/site-surveys/${surveyId}`}
+            className="text-small font-semibold text-brand-800 underline decoration-brand-300 underline-offset-2"
+          >
+            실사 {surveyId} →
+          </Link>
+        )}
         {/* 멈춤·재개는 한백만 — 여는 자리는 글자만이고 사유를 적어야 확정된다 */}
         {canReview && <StopControl projectId={project.id} held={project.holdState} />}
         {/* 삭제는 반대쪽 끝 — 자주 누르는 것과 붙여 두지 않는다(화면 규칙 8) */}

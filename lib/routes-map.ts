@@ -17,6 +17,7 @@ export const CONSOLE_PATHS = [
   '/notices',
   '/notifications', // 알림 — 진행현황 글이 상대방에게 간 것 (2026-10-05)
   '/dashboard',
+  '/site-surveys', // 실사관리 — 실사 요청 → 일정 → 결과 → 계약 체결 → 계약 접수(2026-12-01, 에코일렉 앱의 실사 흐름을 들였다)
   '/projects',
   '/construction',
   '/contracts',   // 계약서 작성 — 운영사 양식이 그 아래(/contracts/hec 등). 2026-10-01 포털에서 들였다
@@ -51,4 +52,4 @@ export const ADMIN_READABLE = ['/admin/partners'] as const;
 // /solar/proposals — 태양광 제안서 생성(2026-11-07): 사업자 자료(틀)로 짓는다. 태양광 참여 협력사는 태양광 구역에 들어오지만 여기는 못 온다
 export const HANBAEK_ONLY = ['/receivables', '/pricing', '/design', '/solar/proposals'] as const;
 /** 쓰는 사람만 — 열람 전용은 못 들어간다 */
-export const WRITER_ONLY = ['/projects/new', '/contracts', '/settings'] as const;
+export const WRITER_ONLY = ['/projects/new', '/site-surveys/new', '/contracts', '/settings'] as const;

@@ -2038,4 +2038,9 @@ export interface IntakeDraft {
   }>;
   /** 칸별로 붙인 파일 이름. 파일 자체는 별도 업로드 경로로 간다. */
   documents: Array<{ kind: string; filename: string }>;
+  /**
+   * 실사관리에서 이어 낸 접수 — 그 실사 번호(SV-…, 2026-12-01). 있으면 현장의 영업사 · 시공사는 실사의 것이고(보낸 값이 아니다),
+   * 접수로 생긴 현장이 그 실사에 적힌다(lib/data/site-surveys claimForIntake · linkProject).
+   */
+  surveyId?: string | null;
 }

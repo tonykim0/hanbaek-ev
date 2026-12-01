@@ -79,6 +79,15 @@ describe('그 밖의 자리', () => {
     expect(can({ ...eco, solar: false }, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉' })).toBe(false);
     expect(can(navy, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉' })).toBe(false);
   });
+  it('실사 — 한백과 그 실사의 영업사 · 시공팀', () => {
+    const facts = { siteSurvey: { salesOrg: '에코일렉', gcOrg: '네이비인프라' } };
+    expect(can(viewer, 'site-surveys/SV-2026-001/a.pdf')).toBe(true);
+    expect(can(eco, 'site-surveys/SV-2026-001/a.pdf', facts)).toBe(true);
+    expect(can(navy, 'site-surveys/SV-2026-001/a.pdf', facts)).toBe(true);
+    expect(can(navy, 'site-surveys/SV-2026-001/a.pdf', { siteSurvey: { salesOrg: '에코일렉', gcOrg: null } })).toBe(false);
+    expect(can(navy, 'site-surveys/SV-2026-001/a.pdf', { siteSurvey: null })).toBe(false);
+    expect(can(eco, 'site-surveys/a.pdf')).toBe(false);
+  });
   it('제안서 틀은 한백만 · 보관본 · 모르는 자리는 관리자만', () => {
     expect(can(viewer, 'solar-proposals/t/1.pptx')).toBe(true);
     expect(can(eco, 'solar-proposals/t/1.pptx')).toBe(false);

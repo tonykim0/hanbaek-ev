@@ -67,6 +67,7 @@ import { fanOutNote, notificationStore, notifyMilestone } from './store/notifica
 import { loadPreInstallCheck, preinstallCheckStore } from './store/preinstall-check';
 import { loadParkingCheck, parkingCheckStore } from './store/parking-check';
 import { noticeMessageStore } from './store/notice-messages';
+import { siteSurveyStore } from './site-surveys';
 import {
   accessWhere, assertAdmin, assertHanbaek, mergeDocs, PROCESS_DOC_KEYS, recordsOf,
   resolveSettlementRule, ruleMap, rowToRule, rowToSettle, settleMap, toCollected, toLine,
@@ -331,8 +332,15 @@ export const pgRepository: ProjectRepository = {
 
       const id = `HB-2026-${String((await maxSeqIn(tx)) + 1).padStart(3, '0')}`;
 
-      const row = projectRowOf(id, draft, actor, day);
+      /*
+       * ★실사관리에서 이어 낸 접수★ (2026-12-01) — 그 실사를 잠그고(이미 접수했거나 계약 체결 전이면 거절)
+       * 영업사 · 시공사를 실사에서 가져온다. 보낸 값을 믿지 않는다 — 실사를 요청한 소속과 실사한 시공팀이 그 현장의 둘이다.
+       */
+      const surveyId = typeof draft.surveyId === 'string' && draft.surveyId.trim() ? draft.surveyId.trim() : null;
+      const fromSurvey = surveyId ? await siteSurveyStore.claimForIntake(tx, surveyId, actor) : null;
+      const row = projectRowOf(id, draft, actor, day, fromSurvey);
       await tx.insert(projects).values(row);
+      if (surveyId) await siteSurveyStore.linkProject(tx, surveyId, id, actor);
       if (draft.lines.length > 0) await tx.insert(contractLines).values(lineRowsOf(id, draft));
       /*
        * ★접수 메모는 계약 갈래의 첫 진행현황 글이다★ (한백 지시 2026-12-01 「비고 란 … 메모란으로 바꿔주고 올리면
@@ -871,13 +879,21 @@ function noteAuthorOf(actor: Actor): string {
  * ★협력사가 보낸 업체명은 쓰지 않는다★ — 접수자의 소속이 영업사·시공사다. 남의 회사
  * 이름을 넣어 남의 현장을 만들 수 있으면 안 된다. 한백이 대신 접수할 때만 적어 넣는다.
  */
-function projectRowOf(id: string, draft: IntakeDraft, actor: Actor, day: string) {
+function projectRowOf(
+  id: string,
+  draft: IntakeDraft,
+  actor: Actor,
+  day: string,
+  fromSurvey: { salesOrg: string; gcOrg: string | null } | null = null,
+) {
+  const sentGc = actor.role === 'admin' ? normalizeOrg(draft.gcOrg) : actor.org;
   return {
     id,
     mgmtNo: id,
     cpo: draft.cpo,
-    salesOrg: actor.role === 'admin' ? normalizeOrg(draft.salesOrg) : actor.org,
-    gcOrg: actor.role === 'admin' ? normalizeOrg(draft.gcOrg) : actor.org,
+    // 실사에서 이어 냈으면 실사의 영업사 · 시공팀이다(createProject) — 시공팀이 비었으면(실사 전에 걷힌 경우뿐) 보통 접수와 같게
+    salesOrg: fromSurvey ? fromSurvey.salesOrg : actor.role === 'admin' ? normalizeOrg(draft.salesOrg) : actor.org,
+    gcOrg: fromSurvey ? (fromSurvey.gcOrg ?? sentGc) : sentGc,
     /*
      * ★지역은 여기서 붙는다★ (한백 지시 2026-09-10 「왜 현장명에 도 + 시 안 붙어?」).
      *

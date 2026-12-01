@@ -27,6 +27,7 @@ import type {
 } from '@/types/project';
 import { bizLabel, CONTRACT_PARTIES, MAX_DOC_BYTES, MAX_INTAKE_ZIP_BYTES, NOTE_MAX, replLabel } from '@/types/project';
 import { carryQty, cellKey, cellsOf, linesOf, powerColsOf, replRowsOf } from '@/lib/intake-qty';
+import type { IntakePrefill } from '@/lib/site-survey';
 import { canShrink, shrink } from '@/lib/shrink';
 import { uploadIntakeFile, uploadIntakeZip } from '@/lib/intake-upload';
 import { buildDocContext, evaluateDocs } from '@/lib/doc-rules';
@@ -67,7 +68,7 @@ export interface StagedFile {
   stamp?: string | null;
 }
 
-export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
+export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefill }: {
   /** 세션의 소속. 협력사는 화면에 적지 않는다 — 서버가 접수자의 소속으로 현장을 만든다. */
   org: string | null;
   /**
@@ -84,24 +85,30 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
    * 안 보인다 — 접근 판정이 이 문자열의 일치다. 그래서 눌러 넣는 길을 둔다.
    */
   knownOrgs?: string[];
+  /**
+   * 실사관리의 「계약 접수하기」에서 왔으면 그 실사가 아는 값(2026-12-01) — 운영사 · 현장명 · 주소 · 주차면 · 전력인입 · 사업구분 ·
+   * 연락처 · 대수(칸이 하나로 정해질 때만). 처음 채울 뿐이고 고칠 수 있다(서류 판독도 그대로 덮어 쓴다).
+   * ★영업사 · 시공사는 실사의 것이다★ — 서버가 실사에서 정한다(store createProject). 그래서 한백의 「접수 업체」 칸도 서지 않는다.
+   */
+  prefill?: IntakePrefill;
 }) {
   const router = useRouter();
 
-  const [cpo, setCpo] = useState<CpoName>('플러그링크');
-  const [name, setName] = useState('');
-  const [addr, setAddr] = useState('');
+  const [cpo, setCpo] = useState<CpoName>(prefill?.cpo ?? '플러그링크');
+  const [name, setName] = useState(prefill?.name ?? '');
+  const [addr, setAddr] = useState(prefill?.addr ?? '');
   const [bldgType, setBldgType] = useState<BuildingType | null>('공동주택');
   const [contractParty, setContractParty] = useState<ContractParty | null>(null);
-  const [powerType, setPowerType] = useState<PowerType | null>(null);
+  const [powerType, setPowerType] = useState<PowerType | null>(prefill?.powerType ?? null);
   /**
    * 사업구분이 위에 있고 교체유형이 그 아래로 갈린다.
    *   환경부   → 신규 하나뿐이다
    *   자체투자 → 제자리교체와 신규위치가 섞인다. 몇 기씩인지 따로 받는다.
    */
-  const [bizType, setBizType] = useState<BizType | null>('환경부');
+  const [bizType, setBizType] = useState<BizType | null>(prefill ? prefill.bizType : '환경부');
   const [preInstall, setPreInstall] = useState<PreInstall>('없음');
   const [preNote, setPreNote] = useState('');
-  const [parkTotal, setParkTotal] = useState('');
+  const [parkTotal, setParkTotal] = useState(prefill?.parkTotal ? String(prefill.parkTotal) : '');
   /*
    * 현장 담당자는 화면에 칸이 없다. 계약서에서 판독으로 나오는 값이라 사람이 적을 일이
    * 없고, 접수 화면을 길게 만들 이유도 없다 — 읽힌 값은 그대로 실어 보내고, 틀렸으면
@@ -114,7 +121,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
   const [contractDate, setContractDate] = useState<string | null>(null);
   /* 설치위치도 칸이 없다 — 결과서의 실내/실외 체크를 판독이 읽어 그대로 싣는다(현장 상세에서 고친다) */
   const [installLoc, setInstallLoc] = useState<InstallLoc | null>(null);
-  const [tel, setTel] = useState('');
+  const [tel, setTel] = useState(prefill?.tel ?? '');
   const [mail, setMail] = useState('');
   const [note, setNote] = useState('');
   /** 한백이 대신 접수할 때 적는 업체 이름. 협력사 접수에서는 쓰지 않는다. */
@@ -137,7 +144,12 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
    *
    * 키: `${replType}|${powerType}`
    */
-  const [qty, setQty] = useState<Record<string, number>>({});
+  const [qty, setQty] = useState<Record<string, number>>(() => {
+    // 실사의 설치 희망 대수 — 대수 칸이 하나로 정해질 때만 넣는다(칸이 여럿이면 어느 칸에 몇 기인지 모른다 · lib/intake-qty carryQty 와 같은 규칙)
+    if (!prefill?.qty) return {};
+    const cells = cellsOf(prefill.bizType, prefill.cpo ?? '플러그링크', prefill.powerType);
+    return cells.length === 1 ? { [cells[0]]: prefill.qty } : {};
+  });
   /*
    * 고른 파일은 들고 있지 않는다 — 고르는 순간 임시 자리에 올려 staged 에 넣는다.
    * 여기 남는 것은 「지금 올라가는 중인 칸」의 진행률뿐이다.
@@ -422,12 +434,13 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
       preInstall, preNote: preNote || null,
       powerType, replType: projectRepl, bizType, note: note || null,
       lines,
+      surveyId: prefill?.surveyId ?? null,
       // ZIP 에서 나온 것이든 사람이 고른 것이든 이미 임시 자리에 올라가 있다 — 한 곳만 본다
       documents: Object.entries(staged).flatMap(([kind, list]) =>
         list.map((d) => ({ kind, filename: d.filename }))),
     }),
     [cpo, name, addr, bldgType, installLoc, contractParty, parkTotal, mgr, repName, contractDate, tel, mail, preInstall, preNote,
-      powerType, projectRepl, bizType, note, lines, staged, isAdmin, salesOrg, gcOrg]
+      powerType, projectRepl, bizType, note, lines, staged, isAdmin, salesOrg, gcOrg, prefill]
   );
 
   // 화면과 서버가 같은 함수를 본다 — 「왜 안 되는지」가 어긋나지 않는다
@@ -816,7 +829,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
         *
         * 비워도 접수된다. 그러면 「어느 업체도 아닌 현장」이 된다.
         */}
-      {isAdmin && (
+      {isAdmin && !prefill && (
         <Card
           title="접수 업체"
         >

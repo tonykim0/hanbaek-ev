@@ -7,7 +7,7 @@
  */
 import { eq } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
-import { notices, partnerDetails, projects, solarSites, taxInvoices } from '@/lib/db/schema';
+import { notices, partnerDetails, projects, siteSurveys, solarSites, taxInvoices } from '@/lib/db/schema';
 import { blobPathOf } from '@/lib/blob/path';
 import type { FileFacts, FileScope } from '@/lib/blob/access';
 import { isHanbaek, type Role } from '@/lib/roles';
@@ -42,6 +42,11 @@ export async function fileFactsOf(scope: FileScope, path: string, role: Role): P
       if (isHanbaek(role)) return {};
       const [s] = await db.select({ org: solarSites.org }).from(solarSites).where(eq(solarSites.id, scope.siteId)).limit(1);
       return { solarSiteOrg: s?.org ?? null };
+    }
+    case 'siteSurvey': {
+      if (isHanbaek(role)) return {};
+      const [s] = await db.select({ salesOrg: siteSurveys.salesOrg, gcOrg: siteSurveys.gcOrg }).from(siteSurveys).where(eq(siteSurveys.id, scope.surveyId)).limit(1);
+      return { siteSurvey: s ?? null };
     }
     default:
       return {};
