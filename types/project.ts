@@ -361,7 +361,7 @@ export interface Project {
    * 쪼개지 않고 받은 그대로 둔다. 쪼개는 규칙을 정하면 형식이 다른 값이 들어올 때 깨진다.
    */
   envQueueNo: string | null;
-  /** 접수할 때 협력사가 적은 말 (영업비 차감·프로모션 적용 조건 등) */
+  /** 옛 접수 「비고」 — 더 쓰지 않는다(2026-12-01). 접수 메모는 계약 갈래의 진행현황 글이다(notes) */
   note: string | null;
   /**
    * 한백이 계약을 확인한 날. null 이면 아직 확인 전이다.
@@ -1640,6 +1640,9 @@ export interface SettlementSummary {
 export const NOTE_SCOPES = ['계약', '시공', '기성'] as const;
 export type NoteScope = (typeof NOTE_SCOPES)[number];
 
+/** 진행현황 글 한 줄의 한도 — 남기기 · 고치기 · 접수 메모(lib/intake-validate)가 같은 수를 본다 */
+export const NOTE_MAX = 2000;
+
 /** 들어온 값이 갈래인가 — 라우트와 저장소가 같은 판정을 본다 */
 export function isNoteScope(v: unknown): v is NoteScope {
   return typeof v === 'string' && (NOTE_SCOPES as readonly string[]).includes(v);
@@ -2024,6 +2027,7 @@ export interface IntakeDraft {
   powerType: PowerType | null;
   replType: ReplType | null;
   bizType: BizType | null;
+  /** 접수 메모(화면 이름 「메모」 · 옛 「비고」) — 접수하면 계약 갈래의 진행현황 글이 된다(store createProject) */
   note: string | null;
   lines: Array<{
     termYears: number;

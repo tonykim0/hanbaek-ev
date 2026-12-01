@@ -25,7 +25,7 @@ import { useRouter } from 'next/navigation';
 import type {
   BizType, BuildingType, ContractParty, CpoName, InstallLoc, IntakeDraft, PowerType, PreInstall, ReplType,
 } from '@/types/project';
-import { bizLabel, CONTRACT_PARTIES, MAX_DOC_BYTES, MAX_INTAKE_ZIP_BYTES, replLabel } from '@/types/project';
+import { bizLabel, CONTRACT_PARTIES, MAX_DOC_BYTES, MAX_INTAKE_ZIP_BYTES, NOTE_MAX, replLabel } from '@/types/project';
 import { carryQty, cellKey, cellsOf, linesOf, powerColsOf, replRowsOf } from '@/lib/intake-qty';
 import { canShrink, shrink } from '@/lib/shrink';
 import { uploadIntakeFile, uploadIntakeZip } from '@/lib/intake-upload';
@@ -234,7 +234,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
       setInstallLoc(f.installLoc ?? null);
       fill('tel', f.tel, setTel);
       fill('mail', f.mail, setMail);
-      // 비고는 채우지 않는다 — 사람이 쓰는 칸이다(영업비 차감·프로모션 조건)
+      // 메모는 채우지 않는다 — 사람이 쓰는 칸이다(영업비 차감·프로모션 조건)
       /*
        * 기설치는 화면에 칸이 없다 — 서류가 있으면 「있음」이라 사람이 고를 값이 아니다.
        * ★「있음」인데 현황이 비면 접수가 영구히 막힌다★(checkDraft 가 사유를 요구한다).
@@ -449,7 +449,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
   /** 단추 이름에 적는 칸 이름 — 막는 이유를 단추가 말한다(화면 규칙 3) */
   const ISSUE_LABEL: Record<IntakeIssueField, string> = {
     name: '현장명', cpo: '운영사', contractParty: '계약주체', powerType: '수전방식',
-    bizType: '사업구분', qty: '대수', termYears: '계약연수', preNote: '기설치 현황',
+    bizType: '사업구분', qty: '대수', termYears: '계약연수', preNote: '기설치 현황', note: '메모',
   };
   const blockedBy = [...new Set(check.issues.map((i) => ISSUE_LABEL[i.field]))];
 
@@ -843,14 +843,22 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [] }: {
         </Card>
       )}
 
-      <Card title="비고" note="영업비 차감하여 프로모션 적용 시 기재 필수">
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          rows={3}
-          placeholder="영업비 차감하여 프로모션을 적용했다면 그 내용을 적어주세요"
-          className={FIELD}
-        />
+      {/*
+        * ★메모 — 접수하면 계약 탭 「진행현황 및 메모」의 첫 글이 된다★ (한백 지시 2026-12-01 「비고 란 … 메모란으로 바꿔주고
+        * 올리면 진행현황 및 메모으로 들어가게」). 그전 「비고」는 현장 정보 밑 한 줄로만 남아 아무도 답하거나 고칠 수 없었다 —
+        * 진행현황의 글이면 한백에게 알림이 가고, 쓴 쪽이 고치고 지운다(store createProject · migrations/0143 이 옛 비고를 옮겼다).
+        */}
+      <Card title="메모" note="영업비 차감하여 프로모션 적용 시 기재 필수 · 접수하면 계약 탭 「진행현황 및 메모」에 남습니다">
+        <div id={anchorOf('note')} className="scroll-mt-24">
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            maxLength={NOTE_MAX}
+            placeholder="영업비 차감하여 프로모션을 적용했다면 그 내용을 적어주세요"
+            className={FIELD}
+          />
+        </div>
       </Card>
 
       {/*

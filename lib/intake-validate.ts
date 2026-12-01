@@ -4,12 +4,12 @@
  * 클라이언트 검증만 두면 우회된다. 제출 버튼을 잠그는 근거와
  * API 가 거절하는 근거가 같아야 「왜 안 되는지」가 어긋나지 않는다.
  */
-import type { IntakeDraft } from '@/types/project';
+import { NOTE_MAX, type IntakeDraft } from '@/types/project';
 import { buildDocContext, evaluateDocs } from './doc-rules';
 
 /** 막는 문제가 어느 칸의 것인가 — 접수 화면이 그 칸을 붉게 짚고 눌러서 찾아가게 한다 */
 export type IntakeIssueField =
-  | 'name' | 'cpo' | 'contractParty' | 'powerType' | 'bizType' | 'qty' | 'termYears' | 'preNote';
+  | 'name' | 'cpo' | 'contractParty' | 'powerType' | 'bizType' | 'qty' | 'termYears' | 'preNote' | 'note';
 
 export interface IntakeCheck {
   /** 제출을 막는 문제 */
@@ -97,6 +97,10 @@ export function checkDraft(draft: IntakeDraft): IntakeCheck {
 
   if (draft?.preInstall === '있음' && !draft.preNote?.trim()) {
     fail('preNote', '기설치 충전기가 있으므로 기설치 현황을 적어주세요.');
+  }
+  /* 메모는 접수하면 진행현황의 글이 된다 — 글 한 줄의 한도를 넘으면 저장소가 받지 않는다(화면 칸은 maxLength 로 막는다) */
+  if (typeof draft?.note === 'string' && draft.note.trim().length > NOTE_MAX) {
+    fail('note', `메모는 ${NOTE_MAX}자까지 남길 수 있습니다.`);
   }
 
   // 서류 — 조건부 규칙을 그대로 적용

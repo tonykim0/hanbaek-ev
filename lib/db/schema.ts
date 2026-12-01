@@ -310,7 +310,10 @@ export const projects = pgTable('projects', {
   envQueueNo: text('env_queue_no'),
   /** 환경부 사업연도 — 단가 케이스·대기번호의 연도와 같은 축. 접수 연도가 기본값 */
   bizYear: integer('biz_year'),
-  /** 접수할 때 협력사가 적은 말. 영업비 차감·프로모션 적용 같은 조건이 여기 온다. */
+  /**
+   * 옛 접수 「비고」 — ★더 쓰지 않는다★(2026-12-01). 접수 메모는 계약 갈래의 진행현황 글(project_notes)로 가고,
+   * 있던 값은 migrations/0143 이 글로 옮기고 비웠다. 칸은 나중에 지운다.
+   */
   note: text('note'),
   /**
    * 한백이 계약을 확인한 날 (YYYY-MM-DD). null 이면 확인 전.

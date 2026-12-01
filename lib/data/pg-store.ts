@@ -30,7 +30,7 @@ import type {
   BatchFinal, SettlementStepRule, SettlementSummary, TaxInvoice,
 } from '@/types/project';
 import {
-  BUILDING_TYPES, CONTRACT_PARTIES, INSTALL_LOCS, isNoteScope, normalizeRepl, PROCESS_STATUSES, subsidized,
+  BUILDING_TYPES, CONTRACT_PARTIES, INSTALL_LOCS, isNoteScope, normalizeRepl, NOTE_MAX, PROCESS_STATUSES, subsidized,
   TERM_YEARS,
 } from '@/types/project';
 import type { Viewer } from '@/lib/auth/types';
@@ -331,8 +331,25 @@ export const pgRepository: ProjectRepository = {
 
       const id = `HB-2026-${String((await maxSeqIn(tx)) + 1).padStart(3, '0')}`;
 
-      await tx.insert(projects).values(projectRowOf(id, draft, actor, day));
+      const row = projectRowOf(id, draft, actor, day);
+      await tx.insert(projects).values(row);
       if (draft.lines.length > 0) await tx.insert(contractLines).values(lineRowsOf(id, draft));
+      /*
+       * ★접수 메모는 계약 갈래의 첫 진행현황 글이다★ (한백 지시 2026-12-01 「비고 란 … 메모란으로 바꿔주고 올리면
+       * 진행현황 및 메모으로 들어가게」). 그전에는 projects.note 에 넣고 현장 정보 밑 한 줄로만 보였다 — 답할 수도,
+       * 쓴 쪽이 고칠 수도 없고 한백에게 알림도 안 갔다. 이제 addNote 와 같은 글(쓴 쪽 이름 · 알림)이다.
+       * projects.note 는 더 쓰지 않는다(옛 비고는 migrations/0143 이 글로 옮겼다).
+       */
+      const memo = typeof draft.note === 'string' ? draft.note.trim() : '';
+      if (memo) {
+        const noteId = crypto.randomUUID();
+        await tx.insert(projectNotes).values({
+          id: noteId, projectId: id, author: noteAuthorOf(actor), body: memo, scope: '계약',
+        });
+        await fanOutNote(tx, {
+          noteId, projectId: id, scope: '계약', actorId: actor.id, salesOrg: row.salesOrg, gcOrg: row.gcOrg,
+        });
+      }
       /*
        * 올라온 서류만 행으로 남긴다. 안 올라온 칸은 조회할 때 mergeDocs 가 채운다.
        *
@@ -376,7 +393,7 @@ export const pgRepository: ProjectRepository = {
   async addNote(input, actor): Promise<void> {
     const body = input.body.trim();
     if (!body) throw new Error('내용을 입력해주세요.');
-    if (body.length > 2000) throw new Error('한 번에 2000자까지 남길 수 있습니다.');
+    if (body.length > NOTE_MAX) throw new Error(`한 번에 ${NOTE_MAX}자까지 남길 수 있습니다.`);
 
     const db = getDb();
     await db.transaction(async (tx) => {
@@ -400,8 +417,7 @@ export const pgRepository: ProjectRepository = {
       await tx.insert(projectNotes).values({
         id: noteId,
         projectId: input.projectId,
-        // 사람 이름이 아니라 소속을 남긴다 — 회사마다 계정이 하나라 이름이 늘 같다
-        author: actor.role === 'admin' ? '한백' : actor.org ?? '협력사',
+        author: noteAuthorOf(actor),
         body,
         /* 어느 탭에서 남겼나 — 라우트가 이미 본 값이지만 저장 직전에 한 번 더 본다 */
         scope,
@@ -429,7 +445,7 @@ export const pgRepository: ProjectRepository = {
   async editNote(input, actor): Promise<void> {
     const body = input.body.trim();
     if (!body) throw new Error('내용을 입력해주세요.');
-    if (body.length > 2000) throw new Error('한 번에 2000자까지 남길 수 있습니다.');
+    if (body.length > NOTE_MAX) throw new Error(`한 번에 ${NOTE_MAX}자까지 남길 수 있습니다.`);
 
     const db = getDb();
     await db.transaction(async (tx) => {
@@ -844,6 +860,11 @@ export const pgRepository: ProjectRepository = {
   },
 };
 
+/** 진행현황 글의 쓴 쪽 — 사람 이름이 아니라 소속을 남긴다(회사마다 계정이 하나라 이름이 늘 같다) */
+function noteAuthorOf(actor: Actor): string {
+  return actor.role === 'admin' ? '한백' : actor.org ?? '협력사';
+}
+
 /**
  * 접수 한 건의 현장 행.
  *
@@ -895,7 +916,8 @@ function projectRowOf(id: string, draft: IntakeDraft, actor: Actor, day: string)
     bizYear: Number(day.slice(0, 4)),
     // 환경부 대기번호는 접수 뒤에 나온다 — 한백이 콘솔에서 채운다
     envQueueNo: null,
-    note: draft.note,
+    // 메모는 진행현황의 글로 간다(createProject) — 이 칸은 옛 비고의 자리라 더 쓰지 않는다
+    note: null,
     // 정산 규칙은 한백이 검수 단계에서 현장별로 적용한다
     settlementRuleId: null,
     settlementAppliedAt: null,

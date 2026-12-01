@@ -47,7 +47,7 @@ const DOC_GROUPS: Array<{ req: DocReq; label: string; note?: string }> = [
  * 현장 정보 — 접수 때 받은 값을 그대로 보여준다.
  *
  * 예전에는 이 화면 어디에도 없었다. 협력사가 접수 때 적은 건축물유형·주차면수·수전방식·
- * 담당자 연락처·비고가 저장은 되는데 볼 자리가 없어서, 확인하려면 계약서 PDF 를 다시 열어야 했다.
+ * 담당자 연락처가 저장은 되는데 볼 자리가 없어서, 확인하려면 계약서 PDF 를 다시 열어야 했다.
  *
  * 고치는 자리는 아니다 — 값이 틀렸으면 서류가 정본이고, 고치는 일은 따로 만든다.
  */
@@ -153,12 +153,7 @@ function SiteFacts(
         <ContractLineFacts projectId={projectId} project={project} lines={lines} termsLocked={termsLocked} />
       )}
 
-      {project.note && (
-        <p className="mt-3 rounded-box border border-slate-200 px-4 py-3 text-base leading-relaxed text-slate-700">
-          <b className="mr-2 text-tiny font-bold text-slate-400">비고</b>
-          {project.note}
-        </p>
-      )}
+      {/* 접수 때 적은 메모(옛 「비고」)는 여기 없다 — 계약 탭 「진행현황 및 메모」의 글이다(2026-12-01 · migrations/0143) */}
     </section>
   );
 }
