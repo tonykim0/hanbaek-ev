@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  canAssignGc, canClearGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canRequest, canSchedule, canSee,
-  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, gcRequired, installableOf, intakePrefillOf, isMyTurn, isResurvey, mandatoryOf, recognizedOf,
+  canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canRequest, canSchedule, canSee,
+  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, installableOf, intakePrefillOf, isMyTurn, isResurvey, mandatoryOf, recognizedOf,
   recognizedText, requestBlocker, resultBlocker, stageOf, stageSince, surveyFilePathname, surveyIdOf, SURVEY_ID_RE, turnOf,
   type RequestInput, type ResultInput, type SiteSurvey, type SurveyViewer,
 } from '@/lib/site-survey';
@@ -140,28 +140,19 @@ describe('권한', () => {
     expect(canEditRequest(gc, survey())).toBe(false);
   });
 
-  it('시공팀 — 영업 쪽은 요청에서 골라야 하고 한백은 비워도 된다', () => {
-    expect(gcRequired('sales')).toBe(true);
-    expect(gcRequired('salesCons')).toBe(true);
-    expect(gcRequired('admin')).toBe(false);
-  });
-
-  it('시공팀 바꾸기 — 한백 관리자는 결과 전까지 · 요청한 영업사는 일정 전까지 · 비우기는 한백만', () => {
+  it('★시공팀은 한백이 배정한다★ — 한백 관리자만, 결과 전까지(일정이 잡혀도 바꾼다) · 영업 쪽은 요청한 영업사도 못 한다', () => {
     expect(canAssignGc(admin, survey({ gcOrg: null }))).toBe(true);
+    expect(canAssignGc(admin, survey())).toBe(true);
     expect(canAssignGc(admin, survey(scheduled))).toBe(true);
     expect(canAssignGc(admin, survey(surveyed))).toBe(false);
+    expect(canAssignGc(admin, survey({ failedAt: '2026-12-07T00:00:00.000Z', failReason: '입대의 부결' }))).toBe(false);
     expect(canAssignGc(viewer, survey({ gcOrg: null }))).toBe(false);
-    // 요청한 영업사 — 시공팀이 날을 잡기 전까지 되돌릴 수 있다
-    expect(canAssignGc(sales, survey())).toBe(true);
-    expect(canAssignGc(turnkeySales, survey())).toBe(true);
-    expect(canAssignGc(sales, survey(scheduled))).toBe(false);
-    // 남의 영업사 · 시공팀 · 닫힌 실사는 못 한다
+    // 요청한 영업사 · 턴키도 시공팀을 고르지 않는다(12-01 하루는 일정 전까지 골랐다)
+    expect(canAssignGc(sales, survey({ gcOrg: null }))).toBe(false);
+    expect(canAssignGc(sales, survey())).toBe(false);
+    expect(canAssignGc(turnkeySales, survey({ gcOrg: null }))).toBe(false);
     expect(canAssignGc(stranger, survey())).toBe(false);
     expect(canAssignGc(gc, survey())).toBe(false);
-    expect(canAssignGc(sales, survey({ failedAt: '2026-12-07T00:00:00.000Z', failReason: '입대의 부결' }))).toBe(false);
-    expect(canClearGc(admin, survey())).toBe(true);
-    expect(canClearGc(sales, survey())).toBe(false);
-    expect(canClearGc(admin, survey(surveyed))).toBe(false);
   });
 
   it('일정 — 지정된 시공팀(시공 계정)만. 영업만 하는 계정은 같은 소속이어도 못 잡는다', () => {
@@ -216,7 +207,7 @@ describe('권한', () => {
 
   it('열람 전용은 손이 없다', () => {
     const contracted = survey({ ...surveyed, contractedAt: '2026-12-06T00:00:00.000Z' });
-    for (const can of [canEditRequest, canAssignGc, canClearGc, canSchedule, canRecord, canContract, canUncontract, canIntake, canFail, canReopen, canRemove]) {
+    for (const can of [canEditRequest, canAssignGc, canSchedule, canRecord, canContract, canUncontract, canIntake, canFail, canReopen, canRemove]) {
       expect(can(viewer, survey())).toBe(false);
       expect(can(viewer, contracted)).toBe(false);
     }

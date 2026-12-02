@@ -21,10 +21,8 @@ import SurveyFiles from './SurveyFiles';
 /** 이 사람이 이 실사에 할 수 있는 일 — 서버가 lib/site-survey 의 판정으로 셈해 넘긴다(저장소가 같은 판정을 한 번 더 본다) */
 export interface SurveyCan {
   editRequest: boolean;
-  /** 시공팀 고르기 · 바꾸기 — 한백 관리자(결과 전) · 요청한 영업사(일정 전) */
+  /** 시공팀 배정 · 바꾸기 · 비우기 — 한백 관리자, 결과 전 */
   assignGc: boolean;
-  /** 시공팀 비우기(지정 취소) — 한백 관리자만 */
-  clearGc: boolean;
   schedule: boolean;
   record: boolean;
   contract: boolean;
@@ -163,7 +161,7 @@ export default function SurveyDetail({
                 [
                   '시공팀',
                   <span key="gc" className="flex flex-wrap items-center gap-2">
-                    {s.gcOrg ?? <Empty kind="miss" />}
+                    {s.gcOrg ?? <Empty kind="miss" label={can.assignGc ? undefined : '한백 배정 전'} />}
                     {can.assignGc && editing !== 'gc' && (
                       <Btn kind="quiet" size="sm" onClick={() => setEditing('gc')}>
                         {s.gcOrg ? '바꾸기' : '지정'}
@@ -214,7 +212,7 @@ export default function SurveyDetail({
                   {(gcOrgs ?? []).length === 0 && <Empty kind="miss" label="시공 계정이 있는 협력사 0곳" />}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {s.gcOrg && can.clearGc && (
+                  {s.gcOrg && (
                     <Btn
                       kind="undo"
                       size="sm"

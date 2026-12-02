@@ -18,8 +18,8 @@ import { today } from '@/lib/date';
 import type { Actor, Viewer } from '@/lib/auth/types';
 import type { BizType, CpoName, PowerType } from '@/types/project';
 import {
-  canAssignGc, canClearGc, canContract, canEditRequest, canFail, canIntake, canRecord, canReopen, canRemove, canRequest, canSchedule, canSee,
-  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, gcRequired, isResurvey, onSalesSide, resultBlocker, stageOf, surveyFilePrefix, surveyIdOf,
+  canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canReopen, canRemove, canRequest, canSchedule, canSee,
+  canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, isResurvey, onSalesSide, resultBlocker, stageOf, surveyFilePrefix, surveyIdOf,
   SURVEY_LIMITS, type Existing, type RequestInput, type SiteSurvey, type SurveyFile, type SurveyResult,
 } from '@/lib/site-survey';
 import { cleanCostRules, costRulesOf, linesTotal, type CostRules } from '@/lib/site-survey-costs';
@@ -134,7 +134,8 @@ const shown = (v: unknown): string | null => {
   return String(v);
 };
 
-const NOT_YET = (what: string) => new Error(`지금은 ${what}할 수 없습니다 — 화면을 새로 고쳐 지금 단계를 확인해 주세요.`);
+/** 「지금은 요청을 고칠 수 없습니다」 — what 은 「…ㄹ」까지 적는다(「고칠」 · 「취소할」) */
+const NOT_YET = (what: string) => new Error(`지금은 ${what} 수 없습니다 — 화면을 새로 고쳐 지금 단계를 확인해 주세요.`);
 
 export const siteSurveyStore = {
   async list(viewer: Viewer): Promise<SiteSurvey[]> {
@@ -171,8 +172,8 @@ export const siteSurveyStore = {
   salesOrgs: () => (hasDatabase() ? orgsOf(['sales', 'salesCons']) : Promise.resolve([])),
 
   /**
-   * 실사 요청 — 영업사 · 턴키는 제 소속이 영업사(보낸 salesOrg 는 안 본다)이고 ★시공팀은 골라 보낸다★(한백 2026-12-01 —
-   * 시공 계정이 있는 소속만 · 턴키가 안 보냈으면 제 소속). 한백 관리자는 영업사를 고르고 시공팀은 골라도 비워도 된다.
+   * 실사 요청 — 영업사 · 턴키는 제 소속이 영업사(보낸 salesOrg 는 안 본다)이고 ★시공팀 없이 들어온다★ — 한백이 배정한다
+   * (2026-12-02 · 보낸 gcOrg 는 안 본다). 한백 관리자는 영업사를 고르고 시공팀은 골라도 비워도 된다.
    */
   async create(raw: unknown, actor: Actor): Promise<SiteSurvey> {
     if (!hasDatabase()) throw new Error(NO_DB);
@@ -190,10 +191,8 @@ export const siteSurveyStore = {
     } else {
       salesOrg = actor.org;
       if (!salesOrg) throw new Error('소속이 없는 계정은 실사를 요청할 수 없습니다.');
-      // 영업 쪽은 시공팀을 골라 보낸다(gcRequired) — 턴키가 안 보냈으면 제 소속(화면이 미리 골라 둔 값과 같다)
-      gcOrg = normalizeOrg(typeof sent.gcOrg === 'string' ? sent.gcOrg : null) ?? (actor.role === 'salesCons' ? salesOrg : null);
-      if (!gcOrg && gcRequired(actor.role)) throw new Error('시공팀을 골라 주세요.');
-      if (gcOrg && !(await orgsOf(['cons', 'salesCons'])).includes(gcOrg)) throw new Error(`${gcOrg} 은(는) 시공 계정이 있는 협력사가 아닙니다.`);
+      // 시공팀은 한백이 배정한다(lib/site-survey canAssignGc) — 영업 쪽이 보내도 안 본다 · 턴키도 제 소속이 저절로 들지 않는다
+      gcOrg = null;
     }
     const db = getDb();
     return db.transaction(async (tx) => {
@@ -224,7 +223,7 @@ export const siteSurveyStore = {
   },
 
   /**
-   * 시공팀 지정 · 바꾸기 · 비우기 — 한백 관리자는 결과 전, 요청한 영업사는 일정 전(lib/site-survey canAssignGc · 비우기는 한백만).
+   * 시공팀 배정 · 바꾸기 · 비우기 — 한백 관리자만, 결과 전(lib/site-survey canAssignGc).
    * 일정이 잡힌 뒤에 시공팀을 바꾸면 일정도 걷는다(새 시공팀이 잡는다).
    */
   async assignGc(id: string, raw: unknown, actor: Actor): Promise<void> {
@@ -234,7 +233,6 @@ export const siteSurveyStore = {
     await getDb().transaction(async (tx) => {
       const s = await lockSurvey(tx, id, actor);
       if (!canAssignGc(actor, s)) throw NOT_YET('시공팀을 바꿀');
-      if (!org && !canClearGc(actor, s)) throw new Error('시공팀은 비울 수 없습니다 — 다른 시공팀을 골라 주세요.');
       if (org === s.gcOrg) return;
       const dropDate = !!s.surveyDate;
       await tx
@@ -312,7 +310,7 @@ export const siteSurveyStore = {
     if (!hasDatabase()) throw new Error(NO_DB);
     await getDb().transaction(async (tx) => {
       const s = await lockSurvey(tx, id, actor);
-      if (!canUncontract(actor, s)) throw NOT_YET('체결을 취소');
+      if (!canUncontract(actor, s)) throw NOT_YET('체결을 취소할');
       await tx.update(siteSurveys).set({ contractedAt: null, contractedBy: null, updatedAt: new Date() }).where(eq(siteSurveys.id, id));
       await audit(tx, id, actor, '계약 체결 취소', s.contractedAt, null);
     });
@@ -336,7 +334,7 @@ export const siteSurveyStore = {
     if (!hasDatabase()) throw new Error(NO_DB);
     await getDb().transaction(async (tx) => {
       const s = await lockSurvey(tx, id, actor);
-      if (!canReopen(actor, s)) throw NOT_YET('다시 진행');
+      if (!canReopen(actor, s)) throw NOT_YET('다시 진행할');
       await tx.update(siteSurveys).set({ failedAt: null, failedBy: null, failReason: null, reopenedAt: new Date(), updatedAt: new Date() }).where(eq(siteSurveys.id, id));
       await audit(tx, id, actor, '다시 진행', s.failReason, null);
     });

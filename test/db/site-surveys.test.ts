@@ -2,8 +2,8 @@
  * 실사관리의 문 (2026-12-01 — 「영업자가 실사요청, 시공팀이 일정잡고 결과 올리기. 실사 완료 뒤 계약완료단계로 되고,
  * 계약접수하기로 넘어갈 수 있게」).
  *
- * 누가 요청하나(영업 · 턴키 · 한백 관리자) · 시공팀은 누구인가(영업 쪽이 골라 보낸다 — 턴키가 안 보내면 제 소속, 한백은 비워도 된다 ·
- * 요청한 영업사는 일정 전까지 바꾼다) · 공사 단가(공통 · 시공사마다 따로) ·
+ * 누가 요청하나(영업 · 턴키 · 한백 관리자) · 시공팀은 누구인가(★한백이 배정한다★ — 영업 쪽이 보내도 안 본다 · 턴키도 비어 들어온다 ·
+ * 한백이 대신 요청하면 골라도 비워도 된다) · 공사 단가(공통 · 시공사마다 따로) ·
  * 누가 보나(영업사 · 시공팀 소속만) · 차례마다 누가 하나(일정 · 결과는 시공팀, 체결 · 접수는 영업사) ·
  * ★접수로 이으면 현장의 영업사 · 시공사가 실사의 것이다(보낸 값이 아니다) · 한 실사에서 현장은 하나다★.
  * 업체 이름은 개발 시드 계정의 것, 금액은 지어낸 것이다.
@@ -35,8 +35,6 @@ const request = (over: Record<string, unknown> = {}) => ({
   bizType: '환경부',
   qty: 6,
   contactPhone: '010-0000-0000',
-  // 영업 쪽은 시공팀을 골라 보낸다 — 에코일렉(턴키 · 시드의 시공 계정 소속)
-  gcOrg: '에코일렉',
   ...over,
 });
 
@@ -53,6 +51,13 @@ async function patch(user: (typeof USERS)[keyof typeof USERS], id: string, body:
 }
 
 const get = (id: string) => siteSurveyStore.get(id, viewerOf(USERS.admin));
+
+/** 영업 쪽이 요청하고 한백이 시공팀으로 에코일렉(턴키 · 시드의 시공 계정 소속)을 배정한 실사 */
+async function assigned(user: (typeof USERS)[keyof typeof USERS]) {
+  const id = String((await create(user)).json?.id);
+  expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
+  return id;
+}
 
 /** 접수 검증(checkDraft)을 지나는 본문 — 계약 주체 · 수전방식이 있어야 한다 */
 const intake = (over: Partial<IntakeDraft>) =>
@@ -72,26 +77,29 @@ afterAll(async () => {
 });
 
 describe('실사 요청 — 누가 · 시공팀', () => {
-  it('★영업만 하는 협력사는 시공팀을 골라야 요청한다★ — 시공 계정이 없는 소속은 거절 · 보낸 영업사는 안 본다', async () => {
-    const none = await create(USERS.navy, { gcOrg: undefined });
-    expect(none.status).toBe(422);
-    expect(none.json?.error).toBe('시공팀을 골라 주세요.');
-    expect((await create(USERS.navy, { gcOrg: '네이비인프라' })).status).toBe(422);
+  it('★시공팀은 한백이 배정한다★ — 영업사가 보낸 시공팀 · 영업사는 안 본다 · 배정 전에는 시공 협력사가 못 본다', async () => {
     const r = await create(USERS.navy, { salesOrg: '에코일렉', gcOrg: '에코일렉' });
     expect(r.status).toBe(200);
     const id = String(r.json?.id);
     expect(id).toMatch(/^SV-\d{4}-\d{3,}$/);
     const s = await get(id);
-    expect(s).toMatchObject({ salesOrg: '네이비인프라', gcOrg: '에코일렉', requestedBy: 'navy' });
+    expect(s).toMatchObject({ salesOrg: '네이비인프라', gcOrg: null, requestedBy: 'navy' });
     expect(stageOf(s!)).toBe('실사 요청');
-    // 고른 시공팀은 곧바로 본다 — 한백을 거치지 않는다
+    expect(await siteSurveyStore.get(id, viewerOf(USERS.ecoelec))).toBeNull();
+    // 요청한 영업사도 시공팀을 고르지 못한다
+    const pick = await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' });
+    expect(pick.status).toBe(422);
+    expect(pick.json?.error).toBe('지금은 시공팀을 바꿀 수 없습니다 — 화면을 새로 고쳐 지금 단계를 확인해 주세요.');
+    // 한백이 배정하면 그 시공팀이 곧바로 본다 · 시공 계정이 없는 소속은 거절
+    expect((await patch(USERS.admin, id, { op: 'gc', org: '네이비인프라' })).status).toBe(422);
+    expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
     expect((await siteSurveyStore.get(id, viewerOf(USERS.ecoelec)))?.id).toBe(id);
   });
 
-  it('턴키는 제 소속이 미리 시공팀이다 — 안 보내도 제 소속', async () => {
-    const r = await create(USERS.ecoelec, { gcOrg: undefined });
+  it('턴키도 제 소속이 저절로 들지 않는다 — 한백 배정 전', async () => {
+    const r = await create(USERS.ecoelec, { gcOrg: '에코일렉' });
     expect(r.status).toBe(200);
-    expect(await get(String(r.json?.id))).toMatchObject({ salesOrg: '에코일렉', gcOrg: '에코일렉' });
+    expect(await get(String(r.json?.id))).toMatchObject({ salesOrg: '에코일렉', gcOrg: null });
   });
 
   it('시공만 하는 협력사는 요청 못 한다(422) · 열람 전용은 쓰기가 없다(403) · 빈 칸은 그 말로(422)', async () => {
@@ -129,15 +137,12 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
     expect(await siteSurveyStore.get(id, viewerOf(USERS.daesang))).toBeNull();
   });
 
-  it('시공팀 고르기 — 요청한 영업사(일정 전) · 한백 관리자. 시공 계정이 없는 소속은 거절 · 영업사는 비우지 못한다', async () => {
-    expect((await patch(USERS.navy, id, { op: 'gc', org: '네이비인프라' })).status).toBe(422);
-    expect((await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
+  it('시공팀 배정 — 한백 관리자만 · 비우고 다시 고른다 · 영업사는 못 한다', async () => {
+    expect((await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' })).status).toBe(422);
+    expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
     expect((await siteSurveyStore.get(id, viewerOf(USERS.ecoelec)))?.gcOrg).toBe('에코일렉');
     expect(await siteSurveyStore.get(id, viewerOf(USERS.daesang))).toBeNull();
-    const clear = await patch(USERS.navy, id, { op: 'gc', org: null });
-    expect(clear.status).toBe(422);
-    expect(clear.json?.error).toBe('시공팀은 비울 수 없습니다 — 다른 시공팀을 골라 주세요.');
-    // 한백은 비우고 다시 고른다
+    expect((await patch(USERS.navy, id, { op: 'gc', org: null })).status).toBe(422);
     expect((await patch(USERS.admin, id, { op: 'gc', org: null })).status).toBe(200);
     expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
   });
@@ -147,7 +152,7 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '12월 10일' })).json?.error).toBe('실사일을 날짜로 골라 주세요.');
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-10' })).status).toBe(200);
     expect(stageOf((await get(id))!)).toBe('실사 예정');
-    // 날이 잡힌 뒤에는 영업사가 시공팀을 못 바꾼다(한백은 바꾸고, 그러면 날이 걷힌다)
+    // 날이 잡힌 뒤에도 영업사는 시공팀을 못 바꾼다(한백은 바꾸고, 그러면 날이 걷힌다)
     expect((await patch(USERS.navy, id, { op: 'gc', org: '에코일렉' })).status).toBe(422);
   });
 
@@ -242,7 +247,7 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
 
 describe('실사 거부 · 계약 실패 · 지우기', () => {
   it('실사 거부 → 재실사 일정이면 결과가 걷히고 실사 예정으로', async () => {
-    const id = String((await create(USERS.ecoelec)).json?.id);
+    const id = await assigned(USERS.ecoelec);
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-11' })).status).toBe(200);
     expect((await patch(USERS.ecoelec, id, { op: 'result', result: '실사 거부', extraWork: '관리사무소 거부', extraLines: [{ id: 'x', name: '', qty: 0, unit: 0 }] })).status).toBe(200);
     let s = (await get(id))!;
@@ -265,7 +270,7 @@ describe('실사 거부 · 계약 실패 · 지우기', () => {
   });
 
   it('요청한 영업사는 일정 전까지만 지운다 · 한백은 접수 전까지', async () => {
-    const id = String((await create(USERS.ecoelec)).json?.id);
+    const id = await assigned(USERS.ecoelec);
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-12' })).status).toBe(200);
     await signIn(USERS.ecoelec);
     expect((await call(DELETE, { method: 'DELETE', params: { id } })).json?.error).toBe('실사 일정이 잡힌 뒤에는 한백만 지웁니다.');

@@ -15,8 +15,10 @@
  * 계약관리의 계약완료(한백이 「계약 확인 완료」를 눌러 서류를 확인한 현장)와 다른 일이다 — 이 단계는 아파트와 계약을 맺었다는
  * 영업사의 알림이고 서류는 아직 안 냈다. 「체결」 · 「확인」이 둘을 가른다. 알리는 단추 이름은 「계약 체결 알리기」 그대로다.
  *
- * ★시공팀★ — 실사를 보는 협력사. 영업 쪽(영업 · 턴키)이 요청할 때 고른다(한백 2026-12-01 「실사요청 할 때 영업자는 어떤 시공팀 할건지
- * 선택하게 해줘」 — gcRequired · 턴키는 제 소속이 미리 골라져 있다). 한백 관리자가 요청하면 비워 둘 수 있고, 그때는 한백 차례 「시공팀 지정」이다.
+ * ★시공팀은 한백이 배정한다★(한백 2026-12-02 「영업자가 실사요청 할 때 시공팀은 한백이 배정하는걸로 정해줘」) — 영업 쪽(영업 · 턴키)의
+ * 요청은 시공팀 없이 들어와 한백 차례 「시공팀 지정」에 선다(턴키도 — 제 소속이 저절로 들지 않는다). 하루 전(12-01)에는 영업 쪽이 요청에서
+ * 골랐다(「영업자는 어떤 시공팀 할건지 선택하게 해줘」) — 그 칩 · 영업사의 「바꾸기」는 걷었다. 공사 단가가 시공사마다 갈리니 누가 실사하는지를
+ * 한백이 쥔다. 한백 관리자가 대신 요청하면 그 자리에서 골라도 비워도 된다.
  */
 import type { BizType, CpoName, PowerType } from '@/types/project';
 import { BIZ_TYPES, CPO_NAMES, POWER_TYPES } from '@/types/project';
@@ -196,20 +198,10 @@ export const canEditRequest = (v: SurveyViewer, s: SiteSurvey) =>
   !closed(s) && !s.contractedAt && (v.role === 'admin' || (onSalesSide(v, s) && !s.surveyedAt));
 
 /**
- * 실사 요청의 시공팀 — ★영업 쪽(영업 · 턴키)은 골라야 요청한다★(한백 2026-12-01 「실사요청 할 때 영업자는 어떤 시공팀 할건지 선택하게 해줘」 —
- * 그전에는 턴키는 제 소속, 영업만 하는 협력사는 비워 두고 한백이 골랐다). 턴키는 제 소속이 미리 골라져 있다. 한백 관리자는 비워 둬도 된다(뒤에 고른다).
+ * 시공팀 배정 · 바꾸기 · 비우기 — ★한백 관리자만★, 결과가 나오기 전까지(일정이 잡혔으면 걷힌다 — 새 시공팀이 잡는다).
+ * 영업 쪽은 요청에서도 상세에서도 시공팀을 고르지 않는다(한백 2026-12-02 「시공팀은 한백이 배정」).
  */
-export const gcRequired = (role: Role) => role !== 'admin';
-
-/**
- * 시공팀 고르기 · 바꾸기 — 한백 관리자는 결과가 나오기 전까지(일정이 잡혔으면 걷힌다), 요청한 영업사는 ★일정이 잡히기 전까지★
- * (잘못 고른 시공팀을 되돌릴 길 — 화면 규칙 7. 시공팀이 날을 잡은 뒤에 바꾸는 것은 한백이 한다).
- */
-export const canAssignGc = (v: SurveyViewer, s: SiteSurvey) =>
-  !closed(s) && !s.surveyedAt && (v.role === 'admin' || (onSalesSide(v, s) && !s.surveyDate));
-
-/** 시공팀 비우기(지정 취소) — 한백 관리자만. 영업사에게 시공팀은 요청에서 골라야 하는 칸이다 */
-export const canClearGc = (v: SurveyViewer, s: SiteSurvey) => v.role === 'admin' && canAssignGc(v, s);
+export const canAssignGc = (v: SurveyViewer, s: SiteSurvey) => v.role === 'admin' && !closed(s) && !s.surveyedAt;
 
 /** 실사 일정 잡기 · 바꾸기 — 시공팀, 결과를 올리기 전까지. 실사 거부를 받은 실사는 재실사 일정을 잡는다 */
 export const canSchedule = (v: SurveyViewer, s: SiteSurvey) =>

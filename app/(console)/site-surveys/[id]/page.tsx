@@ -9,7 +9,7 @@ import { userStore } from '@/lib/auth/users';
 import { siteSurveyStore } from '@/lib/data/site-surveys';
 import { canWrite } from '@/lib/roles';
 import {
-  canAssignGc, canClearGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canSchedule, canUncontract, isMyTurn,
+  canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canSchedule, canUncontract, isMyTurn,
 } from '@/lib/site-survey';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,6 @@ export default async function SiteSurveyPage({ params }: { params: { id: string 
   const can: SurveyCan = {
     editRequest: w && canEditRequest(v, s),
     assignGc: w && canAssignGc(v, s),
-    clearGc: w && canClearGc(v, s),
     schedule: w && canSchedule(v, s),
     record: w && canRecord(v, s),
     contract: w && canContract(v, s),
