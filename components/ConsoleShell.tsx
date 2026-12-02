@@ -29,6 +29,8 @@ import TopBar from '@/components/TopBar';
 import { Count } from '@/components/ui';
 
 const COLLAPSE_KEY = 'hb-console-sidebar-collapsed';
+/** 접어 둔 묶음 — 「사업:묶음 이름」의 목록(JSON). 사이드바 접기(COLLAPSE_KEY)와 따로다 */
+const FOLD_KEY = 'hb-console-sidebar-folded';
 
 interface Item {
   href: string;
@@ -137,7 +139,11 @@ const GROUPS: Group[] = [
        * 낼 서류를 만드는 일이라 바로 밑이다.
        */
       { href: '/survey', label: '실사보고서 작성', short: '실사' },
-      { href: '/projects/new', label: '서류 접수', short: '접수', note: '접수하면 계약접수 칸으로' },
+      /*
+       * 「서류 접수」였다(2026-12-02 한백 「접수 > 서류접수는 계약서류 접수로 수정해줘」) — 같은 묶음에 서류 재발행 · 사진 → 스캔본이
+       * 같이 서 있어 어느 서류를 내는 자리인지 이름이 말하지 않았다. 여기서 내는 것은 계약 서류다(영업비 1차의 트리거 이름도 「계약서류 접수」).
+       */
+      { href: '/projects/new', label: '계약서류 접수', short: '접수', note: '접수하면 계약접수 칸으로' },
       /*
        * 서류 재발행 — 옛 양식으로 받은 스캔본을 최신 운영사 양식으로 다시 뽑는다.
        * 한백만 쓰던 자리였는데(옛 /admin/reissue) 협력사도 쓰게 열었다(한백 2026-08-28).
@@ -406,6 +412,35 @@ export default function ConsoleShell({
   }, [open, ready]);
 
   /*
+   * ★묶음 머리를 누르면 그 묶음이 접힌다★ (2026-12-02 한백 「왼쪽 사이드바 내용이 너무 많아지고 있어서 UI나 폰트 개선이 필요해」).
+   * 메뉴는 화면이 생길 때마다 는다(12-01 실사관리) — 1280×800 에서 관리자 13줄 · 협력사 14줄이 메뉴 칸을 넘었다. 줄을 낮춘 것(아래)은
+   * 지금의 수를 넣는 일이고, 접기는 앞으로 늘 수를 받는 자리다: 어쩌다 쓰는 묶음(기준 · 계정 · 서류 손질)을 사람이 접어 둔다.
+   * 처음에는 다 펼쳐 있다 — 저절로 접어 두면 메뉴가 사라진 것으로 읽힌다. 접은 묶음은 이 브라우저가 기억한다(사업마다 따로).
+   * 접은 묶음의 할 일은 머리 옆에 합쳐 단다 — 접었다고 일이 안 보이면 안 된다. 지금 화면이 든 묶음을 접으면 머리가 사업 색이다.
+   * 접힌 사이드바(56px)는 묶음 머리가 없으니 늘 다 보인다.
+   */
+  const [folded, setFolded] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]');
+      if (Array.isArray(v)) setFolded(v.filter((x): x is string => typeof x === 'string'));
+    } catch {
+      /* 못 읽으면 다 펼친 채로 — 사이드바가 화면을 막으면 안 된다 */
+    }
+  }, []);
+  const toggleFold = (key: string) =>
+    setFolded((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify(next));
+      } catch {
+        /* 기억만 못 할 뿐 */
+      }
+      return next;
+    });
+  const isActive = (it: Item) => !it.external && pathname.startsWith(it.href) && it.href !== '/';
+
+  /*
    * 묶음과 항목이 같은 판정을 쓴다 — 묶음만 열고 항목을 안 걸러 두면 빈 제목이 남는다.
    * 항목을 다 거른 묶음은 제목째 사라진다(아래 filter).
    */
@@ -439,7 +474,8 @@ export default function ConsoleShell({
           drawer ? 'translate-x-0' : '-translate-x-full'
         } md:translate-x-0 ${open ? 'md:w-[184px]' : 'md:w-[56px]'}`}
       >
-        <div className={`flex h-14 shrink-0 items-center ${expanded ? 'gap-2 px-3' : 'justify-center'}`}>
+        {/* 높이는 상단 바(h-12)와 같다 — 로고 줄과 사업 색 바가 한 줄에 선다(56px 였다) */}
+        <div className={`flex h-12 shrink-0 items-center ${expanded ? 'gap-2 px-3' : 'justify-center'}`}>
           <Link href={BIZ_HOME[biz]} className="flex min-w-0 items-center gap-2">
             <Image src="/logo.png" alt="한백" width={24} height={24} className="flex-none" priority />
             {expanded && (
@@ -457,38 +493,78 @@ export default function ConsoleShell({
           맨 위)에 있었고, 지금 그 자리는 바로 위의 사업 전환이다.
         */}
         <nav aria-label="콘솔 메뉴" className="flex-1 overflow-y-auto px-2 py-2">
-          {groups.map((g) => (
-            <div key={g.label} className="mb-3">
+          {groups.map((g, gi) => {
+            const key = `${biz}:${g.label}`;
+            const shut = expanded && folded.includes(key);
+            const holdsActive = g.items.some(isActive);
+            const groupTodo = todoCounts
+              ? g.items.reduce((n, it) => n + (it.todoGroup ? todoCounts[it.todoGroup] : 0), 0)
+              : 0;
+            const listId = `side-group-${gi}`;
+            return (
+            <div key={g.label} className={gi > 0 ? 'mt-2' : ''}>
               {expanded ? (
                 /*
                  * 묶음 이름 — 12px · 굵게 · slate-500(2026-11-23 「묶음 이름 고른 메뉴만 수정해봐」 · 에코일렉 앱의 묶음 머리와 같은 짜임).
                  * 그전에는 10px · slate-400 · 넓은 자간이라 잘 안 읽혔다 — slate-400 은 흰 바탕 2.6:1 이라 글자에 쓰지 않는다(ui.tsx TEXT).
-                 * 메뉴(13px · slate-600)보다 작고 옅게 둔다 — 묶음 이름이 메뉴보다 먼저 눈에 걸리면 누를 것처럼 읽힌다.
+                 * 메뉴(13px · slate-700)보다 작고 옅게 둔다 — 묶음 이름이 메뉴보다 먼저 눈에 걸리면 누를 것처럼 읽힌다.
+                 * 누르면 접힌다(위 folded) — 끝의 꺾쇠가 접힌 쪽(›)과 펼친 쪽(⌄)을 말한다. 펼친 묶음의 꺾쇠는 손을 얹거나 키로 왔을 때만
+                 * 선다 — 여섯 머리에 늘 서 있으면 그것이 또 메뉴만큼 눈에 걸린다. 접힌 묶음은 늘 선다(다시 펼 자리를 말한다).
                  */
-                <p className="px-2 pb-1 text-small font-bold text-slate-500">
-                  {g.label}
-                </p>
+                <button
+                  type="button"
+                  onClick={() => toggleFold(key)}
+                  aria-expanded={!shut}
+                  aria-controls={listId}
+                  title={shut ? `${g.label} 펼치기` : `${g.label} 접기`}
+                  className={`group/head flex w-full items-center gap-1.5 rounded-ctl px-2 py-1 text-left text-small font-bold transition hover:bg-slate-50 hover:text-slate-800 ${
+                    shut && holdsActive ? 'text-brand-800' : 'text-slate-500'
+                  }`}
+                >
+                  <span className="truncate">{g.label}</span>
+                  {shut && groupTodo > 0 && <Count n={groupTodo} tone="warn" what="할 일" max={999} />}
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 16 16"
+                    className={`ml-auto h-3.5 w-3.5 flex-none transition ${
+                      shut ? '-rotate-90' : 'opacity-0 group-hover/head:opacity-100 group-focus-visible/head:opacity-100'
+                    }`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 6l4 4 4-4" />
+                  </svg>
+                </button>
               ) : (
                 <div className="mx-2 mb-1.5 border-t border-slate-100" />
               )}
-              <ul className="flex flex-col gap-0.5">
+              {!shut && (
+              <ul id={listId} className="flex flex-col gap-px">
                 {g.items.map((it) => {
-                  const active = !it.external && pathname.startsWith(it.href) && it.href !== '/';
+                  const active = isActive(it);
                   const todoCount = it.todoGroup && todoCounts ? todoCounts[it.todoGroup] : null;
                   return (
                     <li key={it.href}>
+                      {/*
+                        * ★줄은 29px · 글자는 보통 굵기(500)다★(2026-12-02 — 위 folded 와 같은 지시). 그전에는 모든 줄이 33px · 600 이라
+                        * 열네 줄이 다 굵게 서서 빽빽해 보였고, 굵기로 고른 메뉴를 가를 수도 없었다. 이제 고른 메뉴만 600 이다(+ 사업 색 면 · 막대).
+                        * 서랍(좁은 화면 — 손가락)은 줄을 그대로 높게 둔다(py-2).
+                        */}
                       <Link
                         href={it.href}
                         target={it.external ? '_blank' : undefined}
                         rel={it.external ? 'noopener' : undefined}
                         title={expanded ? it.note : `${it.label}${it.note ? ` — ${it.note}` : ''}`}
                         aria-current={active ? 'page' : undefined}
-                        className={`relative flex items-center rounded-ctl font-semibold transition ${
-                          expanded ? 'gap-2 px-2 py-1.5' : 'justify-center py-2'
+                        className={`relative flex items-center rounded-ctl transition ${
+                          expanded ? 'gap-2 px-2 py-2 md:py-1' : 'justify-center py-1.5'
                         } ${
                           active
-                            ? frame.on
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                            ? `${frame.on} font-semibold`
+                            : 'font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900'
                         }`}
                       >
                         {/*
@@ -532,8 +608,10 @@ export default function ConsoleShell({
                   );
                 })}
               </ul>
+              )}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className={`flex shrink-0 gap-1 border-t border-slate-100 p-2 ${expanded ? 'items-center' : 'flex-col items-center'}`}>

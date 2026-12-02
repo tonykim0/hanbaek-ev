@@ -10,10 +10,10 @@ import { siteSurveyStore } from '@/lib/data/site-surveys';
 import { canIntake, intakePrefillOf, type IntakePrefill } from '@/lib/site-survey';
 import { TEXT } from '@/components/ui';
 
-export const metadata = { title: '서류 접수' };
+export const metadata = { title: '계약서류 접수' };
 
 /**
- * 서류 접수 — 협력사가 시스템 안에서 낸다.
+ * 계약서류 접수 — 협력사가 시스템 안에서 낸다(2026-12-02 까지 이름은 「서류 접수」).
  *
  * 예전에는 사이드바에서 포털(hanbaek-form)로 나가는 바깥 링크였다. 로그인한 협력사를
  * 남의 사이트로 보내면 소속을 다시 적어야 하고, 낸 것이 어디로 갔는지도 알 수 없다.
@@ -46,7 +46,7 @@ export default async function ConsoleIntakePage({ searchParams }: { searchParams
   return (
     <>
       <div className="mb-6 flex flex-wrap items-baseline gap-3">
-        <h1 className="text-h1 font-black text-slate-900">서류 접수</h1>
+        <h1 className="text-h1 font-black text-slate-900">계약서류 접수</h1>
         {prefill && survey && (
           <span className={TEXT.meta}>
             <Link

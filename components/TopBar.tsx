@@ -48,7 +48,7 @@ const TOOLS: { href: string; label: string; adminOnly?: boolean; blank?: boolean
  * ★현장과 계약을 만드는 자리라 관리자만★ — 여기까지 열면 「열람 전용」이 아니게 된다.
  */
 const ADMIN_INTAKE = [
-  { href: '/projects/new', label: '서류 접수' },
+  { href: '/projects/new', label: '계약서류 접수' },
   { href: '/contracts', label: '계약서 작성' },
 ];
 
