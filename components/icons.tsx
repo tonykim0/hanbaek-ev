@@ -1,0 +1,147 @@
+/**
+ * 아이콘 — 보드 카드의 칸 · 꼬리표 앞에 붙는 작은 그림 (2026-12-02 사용자 「카드 안에 다 줄글이고 텍스트여서 보기 어렵다」 ·
+ * 「아이콘 좀 넣는건어때」).
+ *
+ * ★아이콘은 글자 앞에 붙는 표지다 — 아이콘만 두지 않는다★(되돌리기 「←」 칩 하나만 예외 — 이름은 title · aria-label).
+ * 색만으로 상태를 말하지 않는 것과 같은 까닭이다: 그림의 뜻은 사람마다 다르게 읽히고, 글자가 정본이다.
+ * 같은 뜻에는 같은 그림을 쓴다 — 새 화면에서 아이콘이 필요하면 여기서 고르고, 없으면 여기에 더한다(/design 「아이콘」).
+ *
+ * 모양은 Lucide(ISC 사용권 · lucide.dev)의 것을 옮겼다 — 꾸러미를 더하지 않는다: 워크트리들이 node_modules 를 같이 쓰고,
+ * 열두 개면 꾸러미보다 이 파일이 가볍다. 선은 currentColor 라 글자 색을 따른다.
+ */
+import type { ReactNode } from 'react';
+
+function Svg({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** 글자 줄 안에 서는 크기 — 11px 글자 높이에 맞춘다 */
+const INLINE = 'inline-block h-3 w-3 shrink-0';
+
+type IconProps = { className?: string };
+
+/** 운영사 — 건물 */
+export const IcBuilding = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+    <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+    <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+    <path d="M10 6h4M10 10h4M10 14h4M10 18h4" />
+  </Svg>
+);
+
+/** 전력인입 — 번개 */
+export const IcZap = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+  </Svg>
+);
+
+/** 대수 — 플러그 */
+export const IcPlug = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M12 22v-5M9 8V2M15 8V2" />
+    <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+  </Svg>
+);
+
+/** 영업사 · 소속 — 사람 둘 */
+export const IcUsers = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+  </Svg>
+);
+
+/** 날 — 시계 (멈춘 날 · 기다린 날) */
+export const IcClock = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 6v6l4 2" />
+  </Svg>
+);
+
+/** 반려 — 엑스 표 문서 */
+export const IcFileX = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <path d="M14 2v4a2 2 0 0 0 2 2h4M14.5 12.5l-5 5M9.5 12.5l5 5" />
+  </Svg>
+);
+
+/** 단가 — 지폐 */
+export const IcBanknote = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <circle cx="12" cy="12" r="2" />
+    <path d="M6 12h.01M18 12h.01" />
+  </Svg>
+);
+
+/** 기다림 — 모래시계 (검토 요청 · 남의 차례) */
+export const IcHourglass = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M5 22h14M5 2h14" />
+    <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+    <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+  </Svg>
+);
+
+/** 멈춤 — 계약중단 */
+export const IcPause = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M10 15V9M14 15V9" />
+  </Svg>
+);
+
+/** 남은 조건 — 체크 목록 */
+export const IcListChecks = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8" />
+  </Svg>
+);
+
+/** 넘기기 */
+export const IcArrowRight = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M5 12h14M12 5l7 7-7 7" />
+  </Svg>
+);
+
+/** 되돌리기 */
+export const IcArrowLeft = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M19 12H5M12 19l-7-7 7-7" />
+  </Svg>
+);
+
+/** /design 「아이콘」이 그린다 — 뜻과 함께 */
+export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
+  ['운영사', IcBuilding],
+  ['전력인입', IcZap],
+  ['대수 · 연수', IcPlug],
+  ['영업사', IcUsers],
+  ['날(멈춘 · 기다린)', IcClock],
+  ['반려', IcFileX],
+  ['단가', IcBanknote],
+  ['기다림', IcHourglass],
+  ['계약중단', IcPause],
+  ['남은 조건', IcListChecks],
+  ['넘기기', IcArrowRight],
+  ['되돌리기', IcArrowLeft],
+];

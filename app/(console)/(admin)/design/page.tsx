@@ -18,6 +18,7 @@ import {
   type Tone,
 } from '@/components/ui';
 import { BIZES, BIZ_FRAME, BIZ_LABEL } from '@/lib/biz';
+import { ICONS } from '@/components/icons';
 
 export const metadata = { title: '디자인 기준' };
 
@@ -144,7 +145,7 @@ export default function DesignPage() {
         </div>
       </Section>
 
-      <Section title="활자" note="Pretendard 하나만 쓴다. 여덟 단계 밖으로 나가지 않는다">
+      <Section title="활자" note="Pretendard 하나만 쓴다. 일곱 단계 밖으로 나가지 않는다">
         <div className="flex flex-col divide-y divide-slate-100">
           {TYPE.map(([cls, px, use]) => (
             <div key={cls} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
@@ -383,6 +384,17 @@ export default function DesignPage() {
           예외는 금액(오른쪽)과 현장(왼쪽) 둘로 끝이다 — 셋째 예외를 만들면 다시 「제각각」이다.
           머리는 접히지 않는다 — 좁으면 표가 가로로 밀린다.
         </p>
+      </Section>
+
+      <Section title="아이콘" note="글자 앞의 표지다 — 아이콘만 두지 않는다. 같은 뜻에는 같은 그림(components/icons)">
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {ICONS.map(([what, Icon]) => (
+            <span key={what} className="inline-flex items-center gap-1.5 text-small text-slate-700">
+              <Icon className="h-4 w-4 text-slate-500" />
+              {what}
+            </span>
+          ))}
+        </div>
       </Section>
 
       <Section title="빈 값" note="네 가지고 서로 다른 말이다. 하나로 뭉치면 빠뜨린 것과 원래 없는 것이 같아 보인다">

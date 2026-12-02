@@ -21,6 +21,9 @@ import { canWrite, isHanbaek, type Role } from '@/lib/roles';
 import { APPROVED_STATUS, partnerMayMove, prevStatusOf, statusIndex } from '@/lib/process';
 import { Btn, Tag } from '@/components/ui';
 import { StopControl } from '@/components/project/StopControl';
+import {
+  IcArrowLeft, IcArrowRight, IcBanknote, IcBuilding, IcClock, IcFileX, IcHourglass, IcListChecks, IcPause, IcPlug, IcUsers, IcZap,
+} from '@/components/icons';
 
 export default function ProjectBoard({
   projects, band, canMove, onMove, busyId, role,
@@ -207,6 +210,27 @@ export default function ProjectBoard({
   );
 }
 
+/** 꼬리표 안의 아이콘 — 글자 줄에 맞춰 조금 내린다 */
+const TAG_IC = 'mr-0.5 inline-block h-3 w-3 align-[-0.2em]';
+/** 「다음:」 줄의 아이콘 — 줄이 접혀도 첫 줄에 선다 */
+const HINT_IC = 'mt-px inline-block h-3 w-3 shrink-0';
+
+/** 카드의 칸 하나 — 줄머리 아이콘 + 값. 무엇의 칸인지는 화면 읽기에 이름으로 준다(아이콘은 aria-hidden) */
+function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-start gap-1">
+      <span className="mt-px text-slate-500">{icon}</span>
+      <span className="sr-only">{label}</span>
+      <span className="min-w-0 break-keep">{children}</span>
+    </span>
+  );
+}
+
+/** 넣어야 하는데 안 넣은 값 — 노랑(화면 규칙 10 「미지정」) */
+function Unset({ children }: { children: ReactNode }) {
+  return <span className="font-bold text-amber-700">{children}</span>;
+}
+
 /**
  * 카드 한 장.
  *
@@ -235,13 +259,7 @@ function Card({
   const org = hanbaek ? p.salesOrg ?? p.gcOrg : null;
   // 계약연수는 라인마다 다를 수 있다 — 「7·10년」처럼 둘 다 적는다
   const terms = [...new Set(p.lines.map((l) => l.termYears))].sort((a, b) => a - b);
-  const facts: ReactNode[] = [
-    p.cpo,
-    <b key="biz" className="font-bold text-slate-700">{bizLabel(p.bizType) ?? '사업구분 미지정'}</b>,
-    p.powerType ?? '전력인입 미지정',
-    `${qty}대${terms.length ? `·${terms.join('·')}년` : ''}`,
-    ...(org ? [org] : []),
-  ];
+  const biz = bizLabel(p.bizType);
   /*
    * 다음 걸음을 카드가 민다 — 준비되면 여기서 바로 넘기고, 안 됐으면 무엇이 막는지
    * 카드에 적힌다(막는 문구는 게이트의 need 그대로). 계약 유도 단계(접수·검토·보완)와
@@ -331,9 +349,11 @@ function Card({
       className={`cursor-pointer rounded-box border border-slate-200 bg-white p-2.5 text-left transition hover:border-brand-300 hover:bg-brand-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${busy ? 'opacity-50' : ''}`}
     >
       {/*
-        * ★카드는 네 줄이다★ (2026-12-02 사용자 「칸반에서 안에 너무 많은 정보들이 텍스트로 되어있는데 이걸 조금 더 효율적으로
-        * 디자인 할 수 없을까」) — 이름(+ 멈춘 날) · 사실 · 꼬리표 · 할 일. 그전에는 사실이 178px 칸에서 낱말 가운데로 접혀
-        * (「6 / 대」) 두 줄 반, 소속이 한 줄, 날이 둘(「반려 104일째」 · 「51일」), 「다음:」이 세 줄, 되돌리기 · 중단이 한 줄씩이었다.
+        * ★카드는 줄글이 아니라 아이콘이 붙은 칸이다★ (2026-12-02 사용자 「칸반에서 안에 너무 많은 정보들이 텍스트로 되어있는데 이걸
+        * 조금 더 효율적으로 디자인 할 수 없을까」 → 「카드 안에 다 줄글이고 텍스트여서 보기 어렵다는거였는데」 · 「아이콘 좀 넣는건어때」).
+        * 차례: 이름(+ 멈춘 날) → 칸(운영사 · 사업구분 / 전력인입 · 대수 · 연수 / 영업사) → 꼬리표 → 할 일. 그전에는 사실이 한 문장으로
+        * 이어져 178px 칸에서 낱말 가운데로 접혔고(「6 / 대」), 날이 둘(「반려 104일째」 · 「51일」), 「다음:」이 세 줄이었다.
+        * 아이콘은 글자 앞의 표지다 — 글자를 대신하지 않는다(components/icons).
         */}
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 break-keep text-lead font-bold leading-snug text-slate-900">{p.name}</p>
@@ -344,31 +364,39 @@ function Card({
           */}
         {!waited && p.stalledDays >= 14 && (
           <span
-            className={`shrink-0 pt-0.5 text-tiny font-black tabular-nums ${
+            className={`inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-tiny font-black tabular-nums ${
               p.stalledDays >= 30 ? 'text-red-700' : 'text-amber-700'
             }`}
             title="마지막 진척 후 경과일"
           >
+            <IcClock />
             {p.stalledDays}일
           </span>
         )}
       </div>
       {/*
-        * 사실 한 줄 — 운영사 · 사업구분 · 전력인입 · 대수·연수 · 소속. ★낱말 안에서 접지 않는다★ — 칸이 좁아 「6」과 「대」가
-        * 두 줄로 갈렸다. 접히면 낱말 사이에서, 가운뎃점은 앞 낱말 끝에 붙여 줄머리에 「·」가 오지 않게.
-        *
-        * 사업구분은 카드마다 굵게 (한백 지시 2026-09-30 — 환경부 사업과 자체투자는 서류 · 기성 · 조사가 다 갈린다).
-        * 전력인입도 카드마다 (한백 지시 2026-11-06 — 한전불입이면 시공 뒤 외선공사 · 계량기 부설까지 간다). 빈 값도 자리를 지킨다(규칙 6).
-        * 소속은 한백에게만 — 협력사의 보드는 제 현장이라 제 이름이 카드마다 한 줄씩 서 있었다.
+        * 칸 — 한 줄에 한 갈래, 줄머리에 아이콘. 자리가 카드마다 같아 칸을 내려 훑으면 같은 갈래끼리 눈에 선다.
+        *   🏢 운영사 · 사업구분(굵게 — 한백 지시 2026-09-30: 환경부 사업과 자체투자는 서류 · 기성 · 조사가 다 갈린다)
+        *   ⚡ 전력인입(한백 지시 2026-11-06 — 한전불입이면 시공 뒤 외선공사 · 계량기 부설까지 간다)   🔌 대수 · 연수
+        *   👥 영업사 — 한백에게만. 협력사의 보드는 제 현장이라 제 이름이 카드마다 서 있었다.
+        * 빈 값은 「… 미지정」 노랑으로 자리를 지킨다(규칙 6 · 10). 낱말 안에서 접지 않는다(「6 / 대」).
         */}
-      <p className="mt-1 text-tiny leading-snug text-slate-500">
-        {facts.map((f, i) => (
-          <span key={i}>
-            <span className="whitespace-nowrap">{f}{i < facts.length - 1 && ' ·'}</span>
-            {i < facts.length - 1 && ' '}
-          </span>
-        ))}
-      </p>
+      <div className="mt-1.5 flex flex-col gap-0.5 text-tiny leading-snug text-slate-600">
+        <Fact icon={<IcBuilding />} label="운영사 · 사업구분">
+          {p.cpo}
+          <span aria-hidden className="text-slate-300"> · </span>
+          {biz ? <b className="font-bold text-slate-800">{biz}</b> : <Unset>사업구분 미지정</Unset>}
+        </Fact>
+        <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
+          <Fact icon={<IcZap />} label="전력인입">
+            {p.powerType ?? <Unset>전력인입 미지정</Unset>}
+          </Fact>
+          <Fact icon={<IcPlug />} label="대수 · 연수">
+            {qty}대{terms.length ? ` · ${terms.join('·')}년` : ''}
+          </Fact>
+        </div>
+        {org && <Fact icon={<IcUsers />} label="영업사">{org}</Fact>}
+      </div>
 
       {/*
         * 꼬리표 — ★반려는 건수와 기다린 날이 한 꼬리표다★(「반려 2 · 104일」). 따로 두 개였을 때 같은 반려를 두 번 읽었다.
@@ -378,16 +406,28 @@ function Card({
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           {p.rejectedDocs > 0 && (
             <Tag tone="stop">
+              <IcFileX className={TAG_IC} />
               반려 {p.rejectedDocs}{waited?.label === '반려' && ` · ${waited.days}일`}
             </Tag>
           )}
           {waited && waited.label !== '반려' && (
             <Tag tone={waited.days >= 10 ? 'stop' : undefined}>
+              <IcHourglass className={TAG_IC} />
               {waited.label} {waited.days}일
             </Tag>
           )}
-          {!p.priced && <Tag>단가 미지정</Tag>}
-          {p.holdState && <Tag tone="hold">{p.holdState}</Tag>}
+          {!p.priced && (
+            <Tag>
+              <IcBanknote className={TAG_IC} />
+              단가 미지정
+            </Tag>
+          )}
+          {p.holdState && (
+            <Tag tone="hold">
+              <IcPause className={TAG_IC} />
+              {p.holdState}
+            </Tag>
+          )}
         </div>
       )}
 
@@ -411,16 +451,18 @@ function Card({
               type="button"
               disabled={busy}
               onClick={() => onMove(p, next.status)}
-              className="min-w-0 flex-1 rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:opacity-50"
+              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:opacity-50"
             >
-              {columnLabelOf(next.status)} 로 넘기기 →
+              {columnLabelOf(next.status)} 로 넘기기
+              <IcArrowRight />
             </button>
           ) : next && hint ? (
             <p
-              className={`min-w-0 flex-1 text-tiny font-semibold leading-snug ${waiting ? 'text-slate-500' : 'text-amber-700'}`}
+              className={`flex min-w-0 flex-1 items-start gap-1 text-tiny font-semibold leading-snug ${waiting ? 'text-slate-500' : 'text-amber-700'}`}
               title={needs.length > 1 ? `다음: ${needs.join(' · ')}` : undefined}
             >
-              {hint}
+              {waiting ? <IcHourglass className={HINT_IC} /> : <IcListChecks className={HINT_IC} />}
+              <span className="min-w-0">{hint}</span>
             </p>
           ) : (
             <span className="flex-1" />
@@ -433,10 +475,10 @@ function Card({
               busyLabel="…"
               aria-label={`${columnLabelOf(back)} 로 되돌리기`}
               title={`${columnLabelOf(back)} 로 되돌리기`}
-              className="shrink-0"
+              className="inline-flex shrink-0 items-center"
               onClick={() => onMove(p, back)}
             >
-              ←
+              <IcArrowLeft className="h-3.5 w-3.5" />
             </Btn>
           )}
           {canMove && p.holdState && <StopControl projectId={p.id} held={p.holdState} />}
