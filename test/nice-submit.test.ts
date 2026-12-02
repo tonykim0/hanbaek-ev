@@ -71,9 +71,18 @@ describe('나이스인프라 제출 정보', () => {
     ]);
   });
 
-  it('계약서 초안 메일 — 한백이 준 본보기 그대로(인사 · 1~7번 · 맺음)', () => {
+  it('계약서 초안 메일 제목 — 한백이 준 본보기 그대로 「[한백] 현장명 N기 투자사업 - 계약서 초안」', () => {
+    const site = { ...SITE, name: '전북 진안군상주공2차아파트', bizType: '자체투자' as const };
+    expect(niceDraftMail(site, 3).subject).toBe('[한백] 전북 진안군상주공2차아파트 3기 투자사업 - 계약서 초안');
+    expect(niceDraftMail({ ...site, bizType: '환경부' }, 12).subject).toBe('[한백] 전북 진안군상주공2차아파트 12기 보조사업 - 계약서 초안');
+    // 모르는 토막만 뺀다 — 기수 0 · 보조 · 투자가 아닌 사업(기설치 연동) · 사업 모름
+    expect(niceDraftMail(site, 0).subject).toBe('[한백] 전북 진안군상주공2차아파트 투자사업 - 계약서 초안');
+    expect(niceDraftMail({ ...site, bizType: '기설치 연동' }, 3).subject).toBe('[한백] 전북 진안군상주공2차아파트 3기 - 계약서 초안');
+    expect(niceDraftMail({ ...site, bizType: null }, 0).subject).toBe('[한백] 전북 진안군상주공2차아파트 - 계약서 초안');
+  });
+
+  it('계약서 초안 메일 본문 — 한백이 준 본보기 그대로(인사 · 1~7번 · 맺음)', () => {
     const m = niceDraftMail(SITE, 12);
-    expect(m.subject).toBe('계약서 초안 송부 — 울산 남구 대공원코오롱파크폴리스 (기후부 12기)');
     expect(m.body).toBe([
       '안녕하세요, 계약서 초안 송부드립니다.',
       '',

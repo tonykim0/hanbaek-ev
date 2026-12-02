@@ -24,9 +24,12 @@ export interface NiceSubmitSite {
   consultDup?: ConsultDup | null;
 }
 
+/** 사업구분을 나이스가 부르는 말 — 6번 설치유형과 메일 제목(「투자사업」)이 같이 쓴다. 기설치 연동 · 모름은 빈칸 */
+const niceBizOf = (b: BizType | null): string => (b === '자체투자' ? '투자' : b === '환경부' ? '보조' : '');
+
 /** 1~7번 — 비어 있는 값은 빈칸(「미지정」을 적으면 그대로 나간다) */
 export function niceSubmitLines(p: NiceSubmitSite, qty: number): string[] {
-  const biz = p.bizType === '자체투자' ? '투자' : p.bizType === '환경부' ? '보조' : '';
+  const biz = niceBizOf(p.bizType);
   return [
     `1. 장소명 : ${p.name}`,
     `2. 주소 : ${p.addr ?? ''}`,
@@ -47,12 +50,16 @@ export function niceSubmitText(p: NiceSubmitSite, qty: number): string {
 export const NICE_DRAFT_MAIL = 'nice-contract-draft';
 
 /**
- * 계약서 초안 메일 — 한백이 준 양식 그대로(2026-11-03): 인사 · 제출 정보 1~7번 · 맺음. 8번(기타)은 콘솔이 모르는 줄이라 싣지 않는다
- * (한백이 보여 준 본보기도 7번까지다). 제목은 양식에 없어 현장 이름을 단 한 줄로 둔다 — 카드에서 고칠 수 있다.
+ * 계약서 초안 메일 — 본문은 한백이 준 양식 그대로(2026-11-03): 인사 · 제출 정보 1~7번 · 맺음. 8번(기타)은 콘솔이 모르는 줄이라 싣지 않는다
+ * (한백이 보여 준 본보기도 7번까지다).
+ * 제목은 한백 2026-12-02 「제목은 이와 같이해줘 (예시) [한백] 전북 진안군상주공2차아파트 3기 투자사업 - 계약서 초안」 — 현장명 · 기수(4번과
+ * 같은 수) · 사업(6번과 같은 말 + 「사업」). 기수를 모르면(0) · 보조 · 투자가 아니면 그 토막만 뺀다. 카드의 「고치기」로 고칠 수 있다.
  */
 export function niceDraftMail(p: NiceSubmitSite, qty: number): { subject: string; body: string } {
+  const biz = niceBizOf(p.bizType);
+  const site = [p.name, qty > 0 ? `${qty}기` : '', biz ? `${biz}사업` : ''].filter(Boolean).join(' ');
   return {
-    subject: `계약서 초안 송부 — ${p.name}`,
+    subject: `[한백] ${site} - 계약서 초안`,
     body: ['안녕하세요, 계약서 초안 송부드립니다.', '', ...niceSubmitLines(p, qty), '', '감사합니다'].join('\n'),
   };
 }
