@@ -23,7 +23,6 @@ import {
   type AttrFilters, type AttrKey,
 } from '@/lib/project-filter';
 import type { TableTab } from '@/lib/project-table';
-import { ALL_YEARS, businessYearsOf, inBusinessYear } from '@/lib/business-year';
 import ProjectBoard from './ProjectBoard';
 import type { Role } from '@/lib/roles';
 import ProjectTable, { ColumnPicker, ExportButton, useTableColumns, useTableSort } from '@/components/ProjectTable';
@@ -52,8 +51,8 @@ const split = (v: string | null): string[] => (v ? v.split(',').filter(Boolean) 
  * ★주소가 이긴다★ — 조건이 실린 링크를 받아 열면 그것이 먼저다. 남이 보내 준 화면을
  * 내 저장분이 덮으면 링크를 붙여 보내는 뜻이 없어진다.
  *
- * 검색어·연도·보기는 안 남긴다. 검색은 순간의 일이고(빈 목록으로 시작하면 자료가 없는 줄
- * 안다), 연도는 필터가 아니라 범위이고, 보기는 그때그때 고른다.
+ * 검색어·보기는 안 남긴다. 검색은 순간의 일이고(빈 목록으로 시작하면 자료가 없는 줄
+ * 안다), 보기는 그때그때 고른다.
  */
 const savedKey = (band: string) => `hb.projects.filter.${band}`;
 
@@ -131,13 +130,10 @@ export default function ProjectsView({
     return renameSavedValues(init);
   });
   /*
-   * 사업연도는 필터가 아니라 범위다 — 걸면 「전체 N건」의 N 자체가 그 해의 건수가 된다.
-   * 그래서 접는 필터 막대가 아니라 늘 보이는 자리에 둔다.
-   *
-   * 기본은 전체다. 보드는 도는 일을 보는 자리라, 해가 바뀌었다고 작년에 접수해 아직
-   * 시공 중인 현장이 사라지면 안 된다 — 그것을 놓치면 일이 멈춘 것을 모른다.
+   * 사업연도(전체 · 2026년) 드롭다운은 걷었다(2026-12-02 사용자 「보드, 표 토글 옆에 전체/2026년 드롭다운 기능은 삭제해줘」).
+   * 늘 「전체」로 보고 있었고, 해로 좁히는 일은 접수월 축(표의 머리글 ▾)이 한다. 옛 링크의 ?year= 는 아래 주소 효과가 지운다 —
+   * 보이지 않는 범위가 남으면 건수가 왜 적은지 알 수 없다. 수주 현황(대시보드)의 연도 탭은 그대로다.
    */
-  const [year, setYear] = useState(() => sp.get('year') ?? ALL_YEARS);
   const [flags, setFlags] = useState<string[]>(() => split(sp.get('flag')));
   // 필터가 걸린 주소로 들어왔으면 무엇이 걸렸는지 펴서 보여준다
   const [open, setOpen] = useState(() => ATTRS.some((a) => split(sp.get(a.key)).length > 0));
@@ -184,10 +180,10 @@ export default function ProjectsView({
      * 지워진다 — 사업연도를 붙여 보낸 링크가 열자마자 풀리는 것이 그것이었다.
      */
     const p = new URLSearchParams(window.location.search);
+    // year 는 걷은 사업연도 드롭다운의 것 — 옛 링크로 와도 주소에 남기지 않는다
     for (const key of ['view', 'q', 'flag', 'year']) p.delete(key);
     for (const a of ATTRS) p.delete(a.key);
 
-    if (year !== ALL_YEARS) p.set('year', year);
     if (view === 'table') p.set('view', 'table');
     if (q.trim()) p.set('q', q.trim());
     for (const a of ATTRS) {
@@ -197,7 +193,7 @@ export default function ProjectsView({
     if (flags.length) p.set('flag', flags.join(','));
     const qs = p.toString();
     window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
-  }, [view, q, attrs, flags, year]);
+  }, [view, q, attrs, flags]);
 
   // 이 브라우저에도 남긴다 — 주소는 링크용이고, 이쪽은 다음에 다시 왔을 때를 위한 것이다
   useEffect(() => {
@@ -249,10 +245,6 @@ export default function ProjectsView({
     [run]
   );
 
-  const years = useMemo(() => businessYearsOf(projects), [projects]);
-
-  /** 연도로 좁힌 것이 이 화면의 「전체」다 — 필터는 이 안에서 다시 거른다 */
-  const scoped = useMemo(() => inBusinessYear(withMoves, year), [withMoves, year]);
 
   /**
    * 축별로 고를 수 있는 값 — 이 사람 화면에, 고른 해에 있는 값만 나온다.
@@ -261,16 +253,16 @@ export default function ProjectsView({
    */
   const options = useMemo(
     () => Object.fromEntries(ATTRS.map((a) => {
-      const have = optionsOf(scoped, a.key);
+      const have = optionsOf(withMoves, a.key);
       const stale = (attrs[a.key] ?? []).filter((v) => !have.includes(v));
       return [a.key, [...have, ...stale]];
     })) as Record<AttrKey, string[]>,
-    [scoped, attrs]
+    [withMoves, attrs]
   );
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return scoped.filter((p) => {
+    return withMoves.filter((p) => {
       if (needle) {
         const hay = `${p.name} ${p.mgmtNo ?? ''} ${p.id} ${p.addr ?? ''}`.toLowerCase();
         if (!hay.includes(needle)) return false;
@@ -282,9 +274,9 @@ export default function ProjectsView({
       if (flags.includes('stalled') && p.stalledDays < 14) return false;
       return true;
     });
-  }, [scoped, q, attrs, flags]);
+  }, [withMoves, q, attrs, flags]);
 
-  const scopedUnits = useMemo(() => unitsOf(scoped), [scoped]);
+  const allUnits = useMemo(() => unitsOf(withMoves), [withMoves]);
   const filteredUnits = useMemo(() => unitsOf(filtered), [filtered]);
 
   const activeCount = countActive(attrs) + flags.length + (q.trim() ? 1 : 0);
@@ -330,28 +322,6 @@ export default function ProjectsView({
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Tabs view={view} onChange={changeView} />
 
-        {/*
-          * 사업연도는 범위라서 접는 필터 막대에 넣지 않는다 — 늘 보여야 한다.
-          *
-          * 탭이었는데 드롭다운으로 바꿨다(한백 지시 2026-08-25). 해가 쌓이면 탭이 가로로
-          * 늘어 검색칸을 밀어냈고, 고른 해가 「눌린 탭」이라 한눈에 안 읽혔다. 드롭다운은
-          * 접혀 있어도 고른 값을 글자로 말한다.
-          * 수주 현황은 그대로 탭이다 — 거기는 주소를 갈아 서버가 다시 그리는 자리다.
-          */}
-        <label className="shrink-0">
-          <span className="sr-only">사업연도</span>
-          <select
-            className={`${FIELD} bg-white`}
-            value={year}
-            onChange={(e) => setYear(e.target.value)}
-          >
-            <option value={ALL_YEARS}>{ALL_YEARS}</option>
-            {years.map((y) => (
-              <option key={y} value={y}>{y}년</option>
-            ))}
-          </select>
-        </label>
-
         <label className="relative flex-1 min-w-[180px]">
           <span className="sr-only">현장 검색</span>
           <input
@@ -367,7 +337,7 @@ export default function ProjectsView({
         * 필터는 보기 전환 아랫줄이다(한백 지시 2026-08-26).
         *
         * 검색칸(flex-1) 뒤에 있던 때는 창이 넓을수록 오른쪽 끝으로 밀려나 있었고, 보기
-        * 전환 옆에 붙이니 첫 줄이 빽빽했다. 줄을 나누면 위는 「무엇을 보나」(보기·연도·검색),
+        * 전환 옆에 붙이니 첫 줄이 빽빽했다. 줄을 나누면 위는 「무엇을 보나」(보기·검색),
         * 아래는 「무엇으로 좁히나」로 갈린다 — 펼친 판이 바로 이 줄 밑에 붙는다.
         */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -409,22 +379,18 @@ export default function ProjectsView({
           * 혼자 한 줄을 쓰고 있었다. 읽고 지나가는 값 하나가 줄을 차지하니 필터와 표 사이가
           * 두 줄만큼 벌어졌다. 자리는 그대로 오른쪽 끝이고(거르는 자리와 다투지 않는다)
           * 줄만 합친다.
-          *
-          * 「전체」는 고른 해의 건수다 — 연도는 필터가 아니라 범위다. 연도를 걸어 둔 채
-          * 전체를 전 기간으로 적으면 두 숫자가 무엇의 비율인지 알 수 없다.
           */}
         <p className="ml-auto shrink-0 text-small font-semibold text-slate-500">
           {activeCount > 0 ? (
             <>
               {filtered.length}건 · {num(filteredUnits)}기{' '}
               <span className="font-normal text-slate-500">
-                / 전체 {scoped.length}건 · {num(scopedUnits)}기
+                / 전체 {withMoves.length}건 · {num(allUnits)}기
               </span>
             </>
           ) : (
-            <>전체 {scoped.length}건 · {num(scopedUnits)}기</>
+            <>전체 {withMoves.length}건 · {num(allUnits)}기</>
           )}
-          {year !== ALL_YEARS && <span className="font-normal text-slate-500"> · {year}년</span>}
         </p>
 
         {/*
