@@ -378,7 +378,7 @@ export function Grid({
                                 )}
                                 {/* 부기 — 이 금액을 읽는 순간 같이 봐야 하는 조건 (한전불입 10기 이내 등) */}
                                 {now.note && (
-                                  <span className="block whitespace-normal break-keep text-tiny font-semibold text-slate-400">
+                                  <span className="block whitespace-normal break-keep text-tiny font-semibold text-slate-500">
                                     {now.note}
                                   </span>
                                 )}
@@ -471,7 +471,7 @@ export function Grid({
         </table>
       </div>
 
-      <p className="mt-2 flex flex-wrap gap-x-4 text-tiny text-slate-400">
+      <p className="mt-2 flex flex-wrap gap-x-4 text-tiny text-slate-500">
         <span>칸 값은 고른 시기에 적용 중인 받는 단가 · 연한 값은 이전 시기 단가의 이월</span>
         {sideCount > 0 && <span>영업·시공 채널 케이스 {sideCount}건은 아래 목록에</span>}
       </p>

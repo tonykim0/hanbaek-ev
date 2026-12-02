@@ -211,11 +211,11 @@ function ContractLineFacts(
                 className="grid grid-cols-1 gap-x-5 gap-y-1 border-t border-slate-100 pt-1.5 first:border-0 first:pt-0 sm:grid-cols-2"
               >
                 {labelled && (
-                  <p className="col-span-full flex items-baseline gap-2 text-micro font-bold text-slate-400">
+                  <p className="col-span-full flex items-baseline gap-2 text-tiny font-bold text-slate-500">
                     {i + 1}번째 묶음
                     {[l.replType && replLabel(project.cpo, l.replType), l.powerType]
                       .filter(Boolean).length > 0 && (
-                      <span className="font-semibold text-slate-400">
+                      <span className="font-semibold text-slate-500">
                         {[l.replType && replLabel(project.cpo, l.replType), l.powerType]
                           .filter(Boolean).join(' · ')}
                       </span>
@@ -301,7 +301,7 @@ function NewLine(
     return (
       <div className="flex flex-wrap items-baseline gap-2">
         {empty && (
-          <span className="text-small font-semibold text-slate-300">
+          <span className="text-small font-semibold text-slate-500">
             대수를 아직 안 적었습니다
           </span>
         )}
@@ -314,7 +314,7 @@ function NewLine(
 
   return (
     <div className="flex flex-wrap items-center gap-2 py-1">
-      <label className="flex items-center gap-1.5 text-tiny font-bold text-slate-400">
+      <label className="flex items-center gap-1.5 text-tiny font-bold text-slate-500">
         대수
         <input
           value={qty}
@@ -325,14 +325,14 @@ function NewLine(
           className={`${FIELD} w-20`}
         />
       </label>
-      <label className="flex items-center gap-1.5 text-tiny font-bold text-slate-400">
+      <label className="flex items-center gap-1.5 text-tiny font-bold text-slate-500">
         연수
         <select value={term} onChange={(e) => setTerm(e.target.value)} className={`${FIELD} w-24`}>
           {TERM_YEARS.map((y) => <option key={y} value={y}>{y}년</option>)}
         </select>
       </label>
       {mixed && (
-        <label className="flex items-center gap-1.5 text-tiny font-bold text-slate-400">
+        <label className="flex items-center gap-1.5 text-tiny font-bold text-slate-500">
           수전방식
           <select value={power} onChange={(e) => setPower(e.target.value as typeof power)} className={`${FIELD} w-28`}>
             <option value="">고르세요</option>
@@ -342,7 +342,7 @@ function NewLine(
         </label>
       )}
       {/* 축은 현장 값을 따른다 — 무엇이 붙는지 그 자리에 적는다(겸용의 수전은 위에서 고른다) */}
-      <span className="text-micro font-semibold text-slate-400">
+      <span className="text-tiny font-semibold text-slate-500">
         {[mixed ? null : project.powerType, project.replType && replLabel(project.cpo, project.replType)]
           .filter(Boolean).join(' · ') || '축은 현장 값을 따릅니다'}
       </span>
@@ -404,7 +404,7 @@ function FactGroup(
           />
         ) : (
           <div key={r.label} className="flex items-baseline gap-2">
-            <dt className="w-20 shrink-0 text-tiny font-bold text-slate-400">{r.label}</dt>
+            <dt className="w-20 shrink-0 text-tiny font-bold text-slate-500">{r.label}</dt>
             <dd className={`min-w-0 break-keep text-small font-semibold ${r.value ? 'text-slate-800' : 'text-slate-300'}`}>
               {r.value ?? '—'}
             </dd>
@@ -761,10 +761,10 @@ export function IntakeTab({
                             {d.label}
                             {/* 확장자는 남긴다 — 무슨 형식으로 내야 하는지는 협력사가 알아야 한다 */}
                             {d.ext && (
-                              <span className="ml-1.5 text-micro font-bold text-slate-400">{d.ext}</span>
+                              <span className="ml-1.5 text-tiny font-bold text-slate-500">{d.ext}</span>
                             )}
                           </p>
-                          <span className={`shrink-0 text-micro font-black ${st.tone}`}>
+                          <span className={`shrink-0 text-tiny font-black ${st.tone}`}>
                             {st.label}
                           </span>
                         </div>
@@ -775,7 +775,7 @@ export function IntakeTab({
                           * 칸 넷이 늘어선 화면에서 줄마다 날짜가 붙으면 이름을 읽을 자리가 없다).
                           */}
                         {doc?.uploadedAt && (
-                          <p className="mt-1 text-tiny text-slate-400">{doc.uploadedAt}</p>
+                          <p className="mt-1 text-tiny text-slate-500">{doc.uploadedAt}</p>
                         )}
 
                         {doc?.rejectReason && <RejectReason>{doc.rejectReason}</RejectReason>}

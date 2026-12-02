@@ -37,7 +37,7 @@ export function Fact({
   if (!value && !empty) return null;
   return (
     <div className="min-w-0">
-      <dt className="text-tiny font-bold tracking-[0.04em] text-slate-400">{label}</dt>
+      <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
       <dd className="mt-0.5 break-keep font-bold text-slate-800">
         {value ? value : <Val value={null} when={empty} />}
       </dd>

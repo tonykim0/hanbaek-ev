@@ -101,7 +101,7 @@ export function FormActions({
             {status.msg}
           </p>
         ) : (
-          <p className="text-gray-400">입력을 마치면 아래 버튼으로 계약서를 생성하세요</p>
+          <p className="text-gray-500">입력을 마치면 아래 버튼으로 계약서를 생성하세요</p>
         )}
       </div>
       <div className="flex flex-none flex-col gap-2 sm:flex-row sm:items-center">
@@ -124,7 +124,7 @@ export function FormActions({
               type="submit"
               onClick={docScope.onSelectConsulting}
               disabled={isSubmitting}
-              className="flex-none border border-brand-600 text-brand-700 hover:bg-brand-50 disabled:border-gray-300 disabled:text-gray-400 font-semibold px-4 py-3 rounded-lg transition whitespace-nowrap"
+              className="flex-none border border-brand-600 text-brand-700 hover:bg-brand-50 disabled:border-gray-300 disabled:text-gray-500 font-semibold px-4 py-3 rounded-lg transition whitespace-nowrap"
             >
               컨설팅결과서만
             </button>

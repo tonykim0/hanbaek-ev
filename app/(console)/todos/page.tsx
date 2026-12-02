@@ -24,7 +24,7 @@ export default async function TodosPage() {
     <>
       <div className="mb-4 flex flex-wrap items-baseline gap-3">
         <h1 className="text-h1 font-black text-slate-900">할 일</h1>
-        <span className="text-small font-bold tabular-nums text-slate-400">{items.length}건</span>
+        <span className="text-small font-bold tabular-nums text-slate-500">{items.length}건</span>
       </div>
       <TodoBoard items={items} role={session.role} />
     </>

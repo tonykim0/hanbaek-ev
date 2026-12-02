@@ -383,7 +383,7 @@ function FileSlot({
       {file ? (
         <span className="mt-2 block break-all text-sm font-semibold text-brand-700">
           {file.name}
-          <span className="mt-1 block text-xs font-normal text-slate-400">
+          <span className="mt-1 block text-xs font-normal text-slate-500">
             {(file.size / 1024 / 1024).toFixed(1)}MB · 끌어다 놓거나 눌러서 교체
           </span>
         </span>

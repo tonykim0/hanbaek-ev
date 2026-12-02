@@ -188,9 +188,9 @@ function Row({
       */}
       <Td left>
         {/* 이름을 따로 짓지 않는다 — 케이스의 정체는 운영사·시기·축이다. caseName 은 셀렉트용 파생 라벨로만 남는다 */}
-        <p className={`break-keep font-bold ${r.active ? 'text-slate-800' : 'text-slate-400'}`}>
+        <p className={`break-keep font-bold ${r.active ? 'text-slate-800' : 'text-slate-500'}`}>
           {r.cpo}
-          <span className={`ml-1.5 text-tiny font-semibold ${r.active ? 'text-slate-500' : 'text-slate-400'}`}>
+          <span className={`ml-1.5 text-tiny font-semibold ${r.active ? 'text-slate-500' : 'text-slate-500'}`}>
             {r.startDate}
           </span>
         </p>
@@ -215,8 +215,8 @@ function Row({
             </Btn>
           </div>
         ) : (
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-tiny text-slate-400">
-            <code className="text-micro">{r.id}</code>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-tiny text-slate-500">
+            <code className="text-tiny">{r.id}</code>
             {canEdit && refs > 0 && (
               <Btn size="sm" kind="quiet" onClick={() => setEditing(true)}>적용 시작 수정</Btn>
             )}
@@ -237,7 +237,7 @@ function Row({
         {r.bldgTypes.length === 2 ? '전체' : bldgAxisLabel(r.cpo, r.bldgTypes[0])}
       </Td>
       {/* 턴키가 대부분이라 연하게 — 눈에 걸려야 하는 것은 드문 영업·시공 채널이다 */}
-      <Td className={`whitespace-nowrap ${r.channel === '턴키' ? 'text-slate-400' : 'font-bold text-slate-700'}`}>
+      <Td className={`whitespace-nowrap ${r.channel === '턴키' ? 'text-slate-500' : 'font-bold text-slate-700'}`}>
         {r.channel}
       </Td>
 
@@ -272,7 +272,7 @@ function Row({
               {step ? (
                 <>
                   <p className="font-bold tabular-nums text-slate-800">{won(stepAmount[i])}</p>
-                  <p className="break-keep text-tiny text-slate-400">{triggerLabel(step.trigger)}</p>
+                  <p className="break-keep text-tiny text-slate-500">{triggerLabel(step.trigger)}</p>
                 </>
               ) : (
                 // 이 운영사에는 없는 차수다 — 값이 빠진 것이 아니다

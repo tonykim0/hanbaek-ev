@@ -107,8 +107,8 @@ export default function CheckMenu({
         onClick={toggle}
         className={
           trigger === 'chip'
-            ? `rounded-tag px-1 py-0.5 text-micro font-black leading-none transition ${
-              on ? 'bg-brand-600 text-white' : 'text-slate-300 hover:bg-slate-200 hover:text-slate-600'
+            ? `rounded-tag px-1 py-0.5 text-tiny font-black leading-none transition ${
+              on ? 'bg-brand-600 text-white' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-700'
             }`
             : `inline-flex shrink-0 items-center gap-1.5 rounded-ctl border px-3 py-2 text-small font-bold transition ${
               on
@@ -122,7 +122,7 @@ export default function CheckMenu({
             <span>{label}</span>
             {only && <span className="font-semibold text-brand-700">· {only}</span>}
             {!only && on && <span className="tabular-nums">{picked.length}</span>}
-            <span aria-hidden className="text-slate-400">▾</span>
+            <span aria-hidden className="text-slate-500">▾</span>
           </>
         )}
       </button>
@@ -160,7 +160,7 @@ export default function CheckMenu({
             <button
               type="button"
               onClick={() => { onChange([]); setOpen(false); }}
-              className="mt-1 w-full rounded-ctl border-t border-slate-100 px-2 py-1.5 text-tiny font-bold text-slate-400 transition hover:text-slate-700"
+              className="mt-1 w-full rounded-ctl border-t border-slate-100 px-2 py-1.5 text-tiny font-bold text-slate-500 transition hover:text-slate-700"
             >
               {label} 필터 해제
             </button>

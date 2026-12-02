@@ -123,12 +123,12 @@ export function EditableFact({
   if (na) {
     return row ? (
       <div className="flex items-baseline gap-2">
-        <dt className="w-20 shrink-0 text-tiny font-bold text-slate-400">{label}</dt>
+        <dt className="w-20 shrink-0 text-tiny font-bold text-slate-500">{label}</dt>
         <dd className="min-w-0"><Empty kind="na" /></dd>
       </div>
     ) : (
       <div className="min-w-0">
-        <dt className="text-tiny font-bold tracking-[0.04em] text-slate-400">{label}</dt>
+        <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
         <dd className="mt-0.5"><Empty kind="na" /></dd>
       </div>
     );
@@ -138,7 +138,7 @@ export function EditableFact({
   if (editing && date) {
     return (
       <div className="col-span-full flex w-full flex-col gap-1.5 py-1">
-        <dt className="text-micro font-bold tracking-[0.04em] text-slate-400">{label}</dt>
+        <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
         <dd className="flex flex-wrap items-center gap-1.5">
           <DatePicker
             ariaLabel={label}
@@ -160,7 +160,7 @@ export function EditableFact({
   if (editing) {
     return (
       <div className="col-span-full flex w-full flex-col gap-1.5 py-1">
-        <dt className="text-micro font-bold tracking-[0.04em] text-slate-400">{label}</dt>
+        <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
         <dd className="flex flex-col gap-1.5">
           <input
             value={draft}
@@ -196,9 +196,9 @@ export function EditableFact({
   if (row) {
     return (
       <div className="flex items-baseline gap-2">
-        <dt className="w-20 shrink-0 text-tiny font-bold text-slate-400">{label}</dt>
+        <dt className="w-20 shrink-0 text-tiny font-bold text-slate-500">{label}</dt>
         <dd className="flex min-w-0 flex-wrap items-baseline gap-1.5 break-keep">
-          <span className={`text-small font-semibold ${value ? 'text-slate-800' : 'text-slate-300'}`}>
+          <span className={`text-small font-semibold ${value ? 'text-slate-800' : empty === '—' ? 'text-slate-300' : 'text-slate-500'}`}>
             {value ?? empty}
           </span>
           {canEdit ? (
@@ -213,7 +213,7 @@ export function EditableFact({
 
   return (
     <div className="min-w-0">
-      <dt className="text-tiny font-bold tracking-[0.04em] text-slate-400">{label}</dt>
+      <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
       {/* 고치는 칩은 값 옆에 붙는다 — 라벨 줄에 두면 라벨이 값보다 길어져 열이 어긋난다 */}
       <dd className="mt-0.5 flex flex-wrap items-baseline gap-1.5 break-keep">
         {/* 비어 있음은 「빠뜨린 것」이라 노랑이다 — 아직 올 때가 아닌 것(—)과 다른 말이다 */}
@@ -236,6 +236,6 @@ export function EditableFact({
  */
 function LockNote({ note }: { note: string }) {
   return (
-    <span className="whitespace-nowrap text-tiny font-semibold text-slate-400">{note}</span>
+    <span className="whitespace-nowrap text-tiny font-semibold text-slate-500">{note}</span>
   );
 }

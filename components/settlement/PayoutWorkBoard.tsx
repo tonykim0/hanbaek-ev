@@ -287,10 +287,10 @@ export default function PayoutWorkBoard({
                 {g}
               </span>
               <span className="mt-0.5 flex items-baseline gap-1.5">
-                <span className={`text-lead font-black tabular-nums ${c.n === 0 ? 'text-slate-300' : 'text-slate-900'}`}>
+                <span className={`text-lead font-black tabular-nums ${c.n === 0 ? 'text-slate-500' : 'text-slate-900'}`}>
                   {c.n}
                 </span>
-                <span className="text-tiny text-slate-400">건</span>
+                <span className="text-tiny text-slate-500">건</span>
                 {c.n > 0 && (
                   <span className="ml-auto text-tiny font-bold tabular-nums text-slate-500">{won(c.won)}</span>
                 )}
@@ -405,7 +405,7 @@ export default function PayoutWorkBoard({
                 2차 · 준공완료 시 잔액
               </Th>
             </tr>
-            <tr className="text-slate-400">
+            <tr className="text-slate-500">
               {[1, 2].map((no) => (
                 <Fragment key={no}>
                   <Th tight money className="border-l border-slate-200 pb-2 font-semibold">금액</Th>
@@ -460,7 +460,7 @@ export default function PayoutWorkBoard({
                 {/* 줄을 찾는 열쇠는 현장명이다 — 한 줄에서 가장 먼저 읽혀야 한다 */}
                 <Td left className={`min-w-[13rem] ${canConfirm ? '' : lead}`}>
                   <SiteLink id={p.projectId} name={p.projectName} tab="settlement" />
-                  <p className="flex flex-wrap items-center gap-1.5 text-tiny text-slate-400">
+                  <p className="flex flex-wrap items-center gap-1.5 text-tiny text-slate-500">
                     {p.cpo}
                     {/*
                       ★받은 만큼 내려주는 현장이라는 표시★ (한백 지시 2026-09-23).
@@ -494,11 +494,11 @@ export default function PayoutWorkBoard({
                     * 돌려받든 잔금에서 빼든 사람이 처리해야 하는 자리라 눈에 띄어야 한다.
                     */}
                   {manual.adjust !== 0 && (
-                    <p className="whitespace-nowrap text-tiny font-semibold text-slate-400">
+                    <p className="whitespace-nowrap text-tiny font-semibold text-slate-500">
                       조정 {manual.adjust > 0 ? '+' : ''}{won(manual.adjust)} 포함
                       {/* 회차에 붙은 몫은 어느 회차인지 적는다 — 총액만으로는 어디서 빠지는지 모른다 */}
                       {(manual.adjustBy[1] !== 0 || manual.adjustBy[2] !== 0) && (
-                        <span className="text-slate-400">
+                        <span className="text-slate-500">
                           {' ('}
                           {[1, 2].filter((n) => manual.adjustBy[n] !== 0)
                             .map((n) => `${n}차 ${manual.adjustBy[n] > 0 ? '+' : '-'}${won(Math.abs(manual.adjustBy[n]))}`)
@@ -587,7 +587,7 @@ function StepCells({
   if (p.passThrough) {
     return (
       <Td colSpan={canConfirm ? 4 : 3} className="border-l border-slate-100">
-        <span className="text-tiny font-bold text-slate-400">
+        <span className="text-tiny font-bold text-slate-500">
           {no === 1 ? '회차 미정 — 총액만' : '—'}
         </span>
       </Td>
@@ -632,11 +632,11 @@ function StepCells({
         상태 열의 「대기」는 회차의 자리고, 이것은 트리거의 사실이라 겹치지 않는다.
       */}
       <Td money className="whitespace-nowrap border-l border-slate-100">
-        <p className={`font-black ${done ? 'text-slate-400' : 'text-slate-900'}`}>
+        <p className={`font-black ${done ? 'text-slate-500' : 'text-slate-900'}`}>
           {won(amount)}
         </p>
         {release.metAt ? (
-          <p className="text-tiny text-slate-400">
+          <p className="text-tiny text-slate-500">
             {release.trigger} {release.metAt.slice(5)}
           </p>
         ) : (
@@ -652,7 +652,7 @@ function StepCells({
           /* 지난 일은 조용하다 — 브랜드색이면 끝난 회차가 지금 내는 것보다 세게 읽힌다 */
           <p className="text-small font-bold text-slate-500">{at ?? '지급됨'}</p>
         ) : openHere && p.state === '지급 가능' && release.metAt ? (
-          <p className="text-tiny font-bold text-slate-400">
+          <p className="text-tiny font-bold text-slate-500">
             {payDateChoiceLabel(payDateChoices(release.metAt))}
           </p>
         ) : (

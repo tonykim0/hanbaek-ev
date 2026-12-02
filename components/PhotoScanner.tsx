@@ -356,10 +356,10 @@ export default function PhotoScanner() {
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-2">
                 <h2 className="text-h3 font-black text-slate-900">네 귀퉁이 맞추기</h2>
-                <span className="text-small font-bold tabular-nums text-slate-400">
+                <span className="text-small font-bold tabular-nums text-slate-500">
                   {at + 1}/{shots.length}
                 </span>
-                <span className="text-tiny text-slate-400">{shot.name}</span>
+                <span className="text-tiny text-slate-500">{shot.name}</span>
               </div>
               <Btn
                 size="sm"

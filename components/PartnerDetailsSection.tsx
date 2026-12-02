@@ -221,7 +221,7 @@ function PartnerCard({
     <div className={`${PANEL} p-5`}>
       <div className="flex items-center gap-2">
         <p className="text-lead font-black text-slate-900">{account.org ?? account.name}</p>
-        <p className="text-tiny text-slate-400">{account.id}</p>
+        <p className="text-tiny text-slate-500">{account.id}</p>
         {!editing && canWrite && (
           <button
             type="button"
@@ -389,7 +389,7 @@ function PartnerCard({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-tiny font-bold tracking-[0.08em] text-slate-400">{label}</span>
+      <span className="mb-1 block text-tiny font-bold tracking-[0.08em] text-slate-500">{label}</span>
       {children}
     </label>
   );
@@ -398,7 +398,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function FactRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline gap-3">
-      <span className="w-28 shrink-0 text-tiny font-bold tracking-[0.08em] text-slate-400">{label}</span>
+      <span className="w-28 shrink-0 text-tiny font-bold tracking-[0.08em] text-slate-500">{label}</span>
       <span className="min-w-0 text-base">{children}</span>
     </div>
   );
@@ -571,7 +571,7 @@ function FileFact({
                 },
                 '삭제하지 못했습니다.'
               )}
-              className="text-tiny font-bold text-slate-400 transition hover:text-red-700 disabled:opacity-40"
+              className="text-tiny font-bold text-slate-500 transition hover:text-red-700 disabled:opacity-40"
             >
               삭제
             </button>

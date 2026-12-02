@@ -417,14 +417,14 @@ export default function ProjectsView({
           {activeCount > 0 ? (
             <>
               {filtered.length}건 · {num(filteredUnits)}기{' '}
-              <span className="font-normal text-slate-400">
+              <span className="font-normal text-slate-500">
                 / 전체 {scoped.length}건 · {num(scopedUnits)}기
               </span>
             </>
           ) : (
             <>전체 {scoped.length}건 · {num(scopedUnits)}기</>
           )}
-          {year !== ALL_YEARS && <span className="font-normal text-slate-400"> · {year}년</span>}
+          {year !== ALL_YEARS && <span className="font-normal text-slate-500"> · {year}년</span>}
         </p>
 
         {/*
@@ -548,7 +548,7 @@ function Group({
 }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <span className="w-[76px] shrink-0 text-tiny font-bold tracking-[0.04em] text-slate-400">
+      <span className="w-[76px] shrink-0 text-tiny font-bold tracking-[0.04em] text-slate-500">
         {label}
       </span>
       <div className="flex flex-1 flex-wrap gap-x-3 gap-y-1">

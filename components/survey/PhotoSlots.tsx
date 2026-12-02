@@ -212,7 +212,7 @@ function AddMore({ count, max, onFiles, onReject }: {
       >
         <PlusIcon />
         {dragging ? '여기에 놓기' : '사진 더 넣기'}
-        <span className="tabular-nums text-slate-400">{count}/{max}</span>
+        <span className="tabular-nums text-slate-500">{count}/{max}</span>
       </button>
       {inputEl}
       <Err>{err}</Err>
@@ -331,7 +331,7 @@ export function PhotoBox({ slot, file, onFiles, onClear, marks = NO_MARKS, onMar
               {shown.length > 0 && <AnnotCanvas list={shown} style={style} />}
             </span>
           ) : (
-            <span className="flex flex-col items-center gap-2 px-3 text-center text-sm font-bold text-slate-400">
+            <span className="flex flex-col items-center gap-2 px-3 text-center text-sm font-bold text-slate-500">
               {dragging ? '여기에 놓기' : <PlusIcon big />}
               {/* 이 사진에서 글자를 읽어 칸을 채운다 — 넣기 전에 안다 */}
               {slot.reads && !dragging && <span className="rounded-tag bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">넣으면 {slot.reads} 자동 입력</span>}
@@ -347,7 +347,7 @@ export function PhotoBox({ slot, file, onFiles, onClear, marks = NO_MARKS, onMar
       <div className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 text-sm font-bold text-gray-800">
           {slot.label}
-          {slot.hint && <span className="ml-1 text-xs font-normal text-gray-400">{slot.hint}</span>}
+          {slot.hint && <span className="ml-1 text-xs font-normal text-gray-500">{slot.hint}</span>}
         </span>
         {file && (
           <>
@@ -356,7 +356,7 @@ export function PhotoBox({ slot, file, onFiles, onClear, marks = NO_MARKS, onMar
                 바꾸기
               </button>
             )}
-            <button type="button" onClick={onClear} className="text-xs font-bold text-slate-400 hover:text-red-700">
+            <button type="button" onClick={onClear} className="text-xs font-bold text-slate-500 hover:text-red-700">
               빼기
             </button>
           </>

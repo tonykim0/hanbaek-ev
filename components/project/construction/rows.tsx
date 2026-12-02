@@ -165,7 +165,7 @@ export function CountsRow({
                 className={`w-16 rounded-ctl border px-2 py-1 text-right font-semibold tabular-nums transition focus:outline-none focus:ring-2 focus:ring-brand-100 ${
                   c.value !== null
                     ? 'border-slate-200 text-slate-800'
-                    : 'border-dashed border-slate-300 text-slate-400'
+                    : 'border-dashed border-slate-300 text-slate-500'
                 } ${busyKey === c.field ? 'opacity-50' : 'hover:border-brand-300'}`}
               />
               <span className="text-slate-500">{c.unit}</span>
@@ -173,7 +173,7 @@ export function CountsRow({
           ))}
         </span>
       ) : (
-        <span className={`font-semibold tabular-nums ${any ? 'text-slate-800' : 'text-slate-300'}`}>
+        <span className={`font-semibold tabular-nums ${any ? 'text-slate-800' : 'text-slate-500'}`}>
           {any
             ? items.map((c) => `${c.prefix ? `${c.prefix} ` : ''}${c.value ?? '—'}${c.unit}`).join(' · ')
             : '비어 있음'}
@@ -358,7 +358,7 @@ export function DateRow({
         />
       ) : (
         <span
-          className={`${DATE_CELL} font-semibold tabular-nums ${m.value ? 'text-slate-800' : 'text-slate-300'}`}
+          className={`${DATE_CELL} font-semibold tabular-nums ${m.value ? 'text-slate-800' : 'text-slate-500'}`}
           title={lockedForPartner ? '한백이 적는 칸입니다' : undefined}
         >
           {m.value ?? (lockedForPartner ? '한백 입력 대기' : '비어 있음')}
@@ -404,7 +404,7 @@ export function CloseDateRow({
         />
       ) : (
         <span
-          className={`${DATE_CELL} font-semibold tabular-nums ${value ? 'text-slate-800' : 'text-slate-300'}`}
+          className={`${DATE_CELL} font-semibold tabular-nums ${value ? 'text-slate-800' : 'text-slate-500'}`}
           title="한백이 적는 칸입니다"
         >
           {value ?? '한백 입력 대기'}

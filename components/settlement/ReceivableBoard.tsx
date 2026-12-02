@@ -685,7 +685,7 @@ function StepCell({
       <p className="mt-0.5 text-tiny font-bold tabular-nums text-slate-700">
         {/* 수금 완료면 실제로 받은 돈을 적는다 — 계획액과 다르면 계획액을 곁에 (감사 L13) */}
         {step.state === 'collected' && step.collectedAmount !== null
-          ? <>{won(step.collectedAmount)}{step.planAmount !== null && step.collectedAmount !== step.planAmount && <span className="ml-1 font-semibold text-slate-400">(계획 {won(step.planAmount)})</span>}</>
+          ? <>{won(step.collectedAmount)}{step.planAmount !== null && step.collectedAmount !== step.planAmount && <span className="ml-1 font-semibold text-slate-500">(계획 {won(step.planAmount)})</span>}</>
           : step.planAmount === null ? '—' : won(step.planAmount)}
         {note && <span className="ml-1 font-semibold text-slate-500">· {note}</span>}
       </p>

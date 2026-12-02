@@ -70,12 +70,12 @@ export function Tile({
 }) {
   return (
     <div className={`${PANEL} p-4`}>
-      <p className="text-tiny font-bold tracking-[0.06em] text-slate-400">{label}</p>
+      <p className="text-tiny font-bold tracking-[0.06em] text-slate-500">{label}</p>
       <p className={`mt-1 text-h2 font-black tabular-nums ${TILE_TONE[tone]}`}>
         {won(value)}
-        <span className="ml-1 text-small font-bold text-slate-400">원</span>
+        <span className="ml-1 text-small font-bold text-slate-500">원</span>
       </p>
-      {note && <p className="mt-0.5 text-tiny text-slate-400">{note}</p>}
+      {note && <p className="mt-0.5 text-tiny text-slate-500">{note}</p>}
     </div>
   );
 }

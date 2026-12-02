@@ -37,7 +37,7 @@ function AppliedStat({ applied }: { applied: number }) {
           }`}
         >
           {applied.toLocaleString('ko-KR')}
-          <span className="ml-0.5 text-xs font-bold text-slate-400">기</span>
+          <span className="ml-0.5 text-xs font-bold text-slate-500">기</span>
         </p>
       </div>
     </div>
@@ -61,7 +61,7 @@ function ApplyList({ summary }: { summary: SubsidySummary }) {
           {type ? ` · ${type}` : ''}
           {doneAt ? ` · 공사완료 ${doneAt}` : ''}
           {paidAt ? (
-            <span className="text-slate-400">{` · 최초지급서류 ${paidAt}`}</span>
+            <span className="text-slate-500">{` · 최초지급서류 ${paidAt}`}</span>
           ) : null}
         </li>
       ))}
@@ -137,7 +137,7 @@ function Empty({
           : 'DB2 에 이 주소의 보조금 신청 기록이 없습니다.'}
       </p>
       {result.parsed && (
-        <p className="mt-3 text-xs text-slate-400">
+        <p className="mt-3 text-xs text-slate-500">
           조회한 키 — {result.parsed.sido || '(시·도 미상)'} {result.parsed.sgg} ·{' '}
           {result.parsed.road} {result.parsed.num}
         </p>
@@ -160,7 +160,7 @@ export default function SubsidyHistoryResult({
   return (
     <div className="flex flex-col gap-2">
       {result.status === '매칭' ? <Matched result={result} /> : <Empty result={result} />}
-      <p className="px-1 text-xs leading-5 text-slate-400">
+      <p className="px-1 text-xs leading-5 text-slate-500">
         {meta.years} · 신청 {meta.rows.toLocaleString('ko-KR')}건 ·{' '}
         {meta.units.toLocaleString('ko-KR')}기 · {meta.addresses.toLocaleString('ko-KR')}개 주소.
         원본을 그대로 집계한 값입니다.

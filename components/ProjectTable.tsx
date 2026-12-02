@@ -373,11 +373,11 @@ export default function ProjectTable({
                     >
                       {p.name}
                     </Link>
-                    <span className="ml-2 text-tiny tabular-nums text-slate-400">
+                    <span className="ml-2 text-tiny tabular-nums text-slate-500">
                       {p.mgmtNo ?? p.id}
                     </span>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                      {p.addr && <span className="text-tiny text-slate-400">{p.addr}</span>}
+                      {p.addr && <span className="text-tiny text-slate-500">{p.addr}</span>}
                       {p.rejectedDocs > 0 && <Tag tone="stop">반려 {p.rejectedDocs}</Tag>}
                       {!p.priced && <Tag>단가 미지정</Tag>}
                     </div>
@@ -392,7 +392,7 @@ export default function ProjectTable({
                     <td className="px-3 py-2.5 font-bold tabular-nums text-slate-700">
                       {qtyOf(p)}
                       <span
-                        className="ml-1 text-tiny font-normal text-slate-400"
+                        className="ml-1 text-tiny font-normal text-slate-500"
                         title={p.lines.map((l) => `${l.termYears}년×${l.qty}대`).join(' + ')}
                       >
                         대
@@ -516,7 +516,7 @@ export function ColumnPicker({ columns }: { columns: TableColumns }) {
         }`}
       >
         열
-        <span className="rounded-tag bg-slate-100 px-1.5 py-0.5 text-micro font-bold text-slate-500 tabular-nums">
+        <span className="rounded-tag bg-slate-100 px-1.5 py-0.5 text-tiny leading-tight font-bold text-slate-500 tabular-nums">
           {PICKABLE.length - hidden.size + 1}
         </span>
       </button>
@@ -540,7 +540,7 @@ export function ColumnPicker({ columns }: { columns: TableColumns }) {
                   onChange={() => onSetMany(keys, !allOn)}
                   className="h-3.5 w-3.5 accent-brand-600"
                 />
-                <span className="text-micro font-bold tracking-[0.12em] text-slate-400">
+                <span className="text-tiny font-bold tracking-[0.12em] text-slate-500">
                   {group}
                 </span>
               </label>
@@ -568,7 +568,7 @@ export function ColumnPicker({ columns }: { columns: TableColumns }) {
             <button
               type="button"
               onClick={() => { onReset(); setOpen(false); }}
-              className="mt-1 w-full rounded-ctl border-t border-slate-100 px-2 py-1.5 text-tiny font-bold text-slate-400 transition hover:text-slate-700"
+              className="mt-1 w-full rounded-ctl border-t border-slate-100 px-2 py-1.5 text-tiny font-bold text-slate-500 transition hover:text-slate-700"
             >
               기본으로
             </button>
@@ -643,7 +643,7 @@ function QueueCell({ p, canEdit }: { p: ProjectSummary; canEdit: boolean }) {
 
   // 자체투자·연동은 환경부 보조금을 받지 않는다 — 받을 대기번호가 없다
   if (!subsidized(p.bizType)) {
-    return <span className="text-slate-300">해당없음</span>;
+    return <span className="text-slate-500">해당없음</span>;
   }
   if (!canEdit) {
     return (

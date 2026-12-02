@@ -478,7 +478,7 @@ export function CaseForm({
           {/* 저장될 표기 — 매트릭스·현장 셀렉트에 이 글자가 선다 */}
           <span className="pb-2 text-small font-bold text-slate-700">
             {dayMode && !startDay
-              ? <span className="text-slate-400">날짜를 고르면 여기 적힙니다</span>
+              ? <span className="text-slate-500">날짜를 고르면 여기 적힙니다</span>
               : <>→ {startDate}부터</>}
           </span>
         </div>
@@ -613,7 +613,7 @@ function MoneyTable({ rows, revising }: { rows: MoneyRow[]; revising: boolean })
     <table className="text-center w-max text-base">
       {revising && (
         <thead>
-          <tr className="text-tiny font-bold tracking-[0.04em] text-slate-400">
+          <tr className="text-tiny font-bold tracking-[0.04em] text-slate-500">
             <th className="whitespace-nowrap" />
             <th className="whitespace-nowrap pb-1.5 text-right font-bold">기존</th>
             <th className="whitespace-nowrap pb-1.5 pl-4 text-right font-bold">새 값</th>
@@ -629,7 +629,7 @@ function MoneyTable({ rows, revising }: { rows: MoneyRow[]; revising: boolean })
               {r.label}
             </th>
             {revising && (
-              <td className="w-28 py-2 text-right text-small tabular-nums text-slate-400">
+              <td className="w-28 py-2 text-right text-small tabular-nums text-slate-500">
                 {r.prev === undefined ? '' : `${won(r.prev)}원`}
               </td>
             )}

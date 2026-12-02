@@ -178,11 +178,11 @@ export function DocSection({
                         <p className="break-keep text-small font-bold leading-snug text-slate-800">
                           {d.label}
                           {d.ext && (
-                            <span className="ml-1.5 text-micro font-bold text-slate-400">{d.ext}</span>
+                            <span className="ml-1.5 text-tiny font-bold text-slate-500">{d.ext}</span>
                           )}
                         </p>
-                        <span className={`shrink-0 text-micro font-black ${
-                          filled ? 'text-brand-700' : missing ? 'text-red-700' : 'text-slate-400'
+                        <span className={`shrink-0 text-tiny font-black ${
+                          filled ? 'text-brand-700' : missing ? 'text-red-700' : 'text-slate-500'
                         }`}>
                           {/* 몇 장인지 상태 자리가 말한다 — 두 장이 왔는데 한 장으로 보이면 안 된다 */}
                           {filled ? (files.length > 1 ? `고름 ${files.length}장` : '고름')
@@ -214,7 +214,7 @@ export function DocSection({
                             <li key={f.blobUrl} className="min-w-0">
                               <span className="flex items-baseline gap-1.5">
                                 {files.length > 1 && (
-                                  <span className="shrink-0 text-micro font-bold tabular-nums text-slate-400">
+                                  <span className="shrink-0 text-tiny font-bold tabular-nums text-slate-500">
                                     {i + 1}
                                   </span>
                                 )}
@@ -227,7 +227,7 @@ export function DocSection({
                                 (2026-08-31). 파일명이 이미 그 말을 하면 적지 않는다(규칙 5).
                               */}
                               {f.title && !f.filename.includes(f.title) && (
-                                <span className="block truncate text-tiny text-slate-400" title={f.title}>
+                                <span className="block truncate text-tiny text-slate-500" title={f.title}>
                                   읽은 제목 <span className="text-slate-600">{f.title}</span>
                                 </span>
                               )}
@@ -305,7 +305,7 @@ export function DocSection({
                                 type="button"
                                 onClick={() => onRemove(d.key, i)}
                                 title={`${f.filename} 을(를) 뺍니다`}
-                                className="text-tiny font-bold text-slate-400 transition hover:text-red-700"
+                                className="text-tiny font-bold text-slate-500 transition hover:text-red-700"
                               >
                                 {files.length > 1 ? `${i + 1} 빼기` : '빼기'}
                               </button>

@@ -203,11 +203,11 @@ function PreDocCard({
       <div className="flex items-start justify-between gap-2">
         <p className="break-keep text-small font-bold leading-snug text-slate-800">
           {d.label}
-          {d.ext && <span className="ml-1.5 text-micro font-bold text-slate-400">{d.ext}</span>}
+          {d.ext && <span className="ml-1.5 text-tiny font-bold text-slate-500">{d.ext}</span>}
         </p>
-        <span className={`shrink-0 text-micro font-black ${st.tone}`}>{st.label}</span>
+        <span className={`shrink-0 text-tiny font-black ${st.tone}`}>{st.label}</span>
       </div>
-      {doc?.uploadedAt && <p className="mt-1 text-tiny text-slate-400">{doc.uploadedAt}</p>}
+      {doc?.uploadedAt && <p className="mt-1 text-tiny text-slate-500">{doc.uploadedAt}</p>}
       {doc?.rejectReason && <RejectReason>{doc.rejectReason}</RejectReason>}
       <ResubmitReason doc={doc} />
 

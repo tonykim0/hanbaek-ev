@@ -99,7 +99,7 @@ export default function NoticeBoard({ biz, items, canWrite, messages, freshIds, 
                 * 날짜는 묶음의 머리다 — 줄마다 날짜를 달면 같은 날 공지가 여럿일 때
                 * 같은 글자가 반복되고, 무엇이 하루치인지 눈으로 안 묶인다.
                 */}
-              <h2 className="mb-1 text-tiny font-bold tabular-nums tracking-[0.06em] text-slate-400">
+              <h2 className="mb-1 text-tiny font-bold tabular-nums tracking-[0.06em] text-slate-500">
                 {date}
               </h2>
               {/* 상자 없이 얇은 선으로 가른다(화면 규칙 1) — 공지는 목록이지 카드 무더기가 아니다 */}
@@ -190,7 +190,7 @@ function NoticeItem({ notice, canWrite, messages, fresh, canPost, initialOpen }:
           {messages.length > 0 && <Tag>메모 {messages.length}</Tag>}
           {unread > 0 && <Tag tone="warn">새 메모 {unread}</Tag>}
           {notice.updatedAt && (
-            <span className="shrink-0 text-tiny tabular-nums text-slate-400">
+            <span className="shrink-0 text-tiny tabular-nums text-slate-500">
               수정 {day(notice.updatedAt)}
             </span>
           )}
@@ -308,7 +308,7 @@ function NoticeBody({ text }: { text: string }) {
         {list.map((it, i) => (
           <li key={i} className="relative pl-[1.9em] text-base leading-relaxed text-slate-700">
             {/* 배수구를 고정폭으로 잡고 오른쪽에 붙인다 — 「10.」처럼 두 자리가 와도 글이 안 밀린다 */}
-            <span className="absolute left-0 top-0 w-[1.5em] text-right tabular-nums text-slate-400">
+            <span className="absolute left-0 top-0 w-[1.5em] text-right tabular-nums text-slate-500">
               {it.mark}
             </span>
             <Linked>{it.text}</Linked>
@@ -386,7 +386,7 @@ function NoticeFileRow({ noticeId, file, canWrite }: {
       >
         {file.name}
       </a>
-      <span className="shrink-0 text-tiny tabular-nums text-slate-400">{formatSize(file.size)}</span>
+      <span className="shrink-0 text-tiny tabular-nums text-slate-500">{formatSize(file.size)}</span>
       {canWrite && (
         <Btn
           size="sm"
@@ -509,7 +509,7 @@ function NoticeForm({ notice, biz, onDone }: {
         * 되돌릴 길이 없는 상태를 만들지 않는다).
         */}
       {!notice && (
-        <p className="text-tiny text-slate-400">첨부파일은 공지를 올린 뒤에 붙입니다.</p>
+        <p className="text-tiny text-slate-500">첨부파일은 공지를 올린 뒤에 붙입니다.</p>
       )}
     </div>
   );

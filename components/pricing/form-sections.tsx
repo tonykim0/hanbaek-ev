@@ -48,12 +48,12 @@ export function StepsSection({
         <div className="flex max-w-2xl flex-col gap-2">
           {steps.map((s, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <span className="w-8 shrink-0 text-tiny font-bold text-slate-400">{i + 1}차</span>
+              <span className="w-8 shrink-0 text-tiny font-bold text-slate-500">{i + 1}차</span>
               {stepsLocked ? (
                 /* 모양은 운영사 것 — 트리거·방식은 글자로 굳히고 고정액만 연다 (화면 규칙 4번) */
                 <span className="font-bold text-slate-700">
                   {triggerLabel(s.trigger)}
-                  <span className="ml-1.5 text-tiny font-semibold text-slate-400">
+                  <span className="ml-1.5 text-tiny font-semibold text-slate-500">
                     {s.kind === '고정' ? '고정액' : s.kind === '비율' ? `${s.value}%` : '잔액'}
                   </span>
                 </span>
@@ -86,7 +86,7 @@ export function StepsSection({
                     placeholder="0"
                     className={`${FIELD_CELL} w-28 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">원</span>
+                  <span className="shrink-0 text-tiny text-slate-500">원</span>
                 </span>
               )}
               {!stepsLocked && s.kind === '비율' && (
@@ -98,7 +98,7 @@ export function StepsSection({
                     placeholder="0"
                     className={`${FIELD_CELL} w-20 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">%</span>
+                  <span className="shrink-0 text-tiny text-slate-500">%</span>
                 </span>
               )}
               <span className="ml-auto text-tiny tabular-nums text-slate-500">
@@ -180,7 +180,7 @@ export function PromoSection({
             <div className="flex flex-col gap-2">
               {promo.map((x, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-2">
-                  <span className="w-8 shrink-0 text-tiny font-bold text-slate-400">{i + 1}구간</span>
+                  <span className="w-8 shrink-0 text-tiny font-bold text-slate-500">{i + 1}구간</span>
                   <input
                     value={x.months}
                     onChange={(e) => setPromo((p) => p.map((v, k) => (k === i ? { ...v, months: e.target.value } : v)))}
@@ -188,7 +188,7 @@ export function PromoSection({
                     placeholder="6"
                     className={`${FIELD_CELL} w-20 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">개월</span>
+                  <span className="shrink-0 text-tiny text-slate-500">개월</span>
                   <input
                     value={x.rate}
                     onChange={(e) => setPromo((p) => p.map((v, k) => (k === i ? { ...v, rate: e.target.value } : v)))}
@@ -196,7 +196,7 @@ export function PromoSection({
                     placeholder="149"
                     className={`${FIELD_CELL} w-24 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">원/kWh</span>
+                  <span className="shrink-0 text-tiny text-slate-500">원/kWh</span>
                   <Btn
                     size="sm"
                     kind="quiet"
@@ -237,7 +237,7 @@ export function PromoSection({
                     placeholder="6"
                     className={`${FIELD_CELL} w-20 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">개월</span>
+                  <span className="shrink-0 text-tiny text-slate-500">개월</span>
                   <input
                     value={x.rate}
                     onChange={(e) => setPromoExtend((p) => p.map((v, k) => (k === i ? { ...v, rate: e.target.value } : v)))}
@@ -245,7 +245,7 @@ export function PromoSection({
                     placeholder="149"
                     className={`${FIELD_CELL} w-24 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">원/kWh 연장 시</span>
+                  <span className="shrink-0 text-tiny text-slate-500">원/kWh 연장 시</span>
                   <input
                     value={x.deduct}
                     onChange={(e) => setPromoExtend((p) => p.map((v, k) => (k === i ? { ...v, deduct: e.target.value } : v)))}
@@ -253,7 +253,7 @@ export function PromoSection({
                     placeholder="200,000"
                     className={`${FIELD_CELL} w-28 text-right tabular-nums`}
                   />
-                  <span className="shrink-0 text-micro text-slate-400">원 차감</span>
+                  <span className="shrink-0 text-tiny text-slate-500">원 차감</span>
                   <Btn
                     size="sm"
                     kind="quiet"

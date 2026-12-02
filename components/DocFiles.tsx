@@ -265,7 +265,7 @@ function FileRow({
             아예 없다 — 그때는 어느 칸인지 사람이 이미 골랐다.
           */}
           {file.title && !file.name.includes(file.title) && (
-            <span className="truncate text-micro text-slate-500" title={file.title}>
+            <span className="truncate text-tiny text-slate-500" title={file.title}>
               읽은 제목 <span className="font-bold text-slate-600">{file.title}</span>
             </span>
           )}
@@ -277,31 +277,31 @@ function FileRow({
           */}
           {/* 열람용 건축물대장 — 제출용이 아니다(한백 2026-09-04). 사진 표와 같은 자리·같은 말투 */}
           {file.stamp === '열람용' ? (
-            <span className="truncate text-micro font-bold text-amber-700" title="제출용은 발급용이어야 합니다">
+            <span className="truncate text-tiny font-bold text-amber-700" title="제출용은 발급용이어야 합니다">
               열람용
               <span className="ml-1 font-normal text-amber-800/70">제출용은 발급용</span>
             </span>
           ) : null}
           {file.photo?.length ? (
-            <span className="truncate text-micro font-bold text-amber-700" title={file.photo.join(' · ')}>
+            <span className="truncate text-tiny font-bold text-amber-700" title={file.photo.join(' · ')}>
               휴대폰 사진으로 보임
               <span className="ml-1 font-normal text-amber-800/70">{file.photo.join(' · ')}</span>
             </span>
           ) : null}
           {/* 보완하며 새로 올린 장 — 칸에 앞 판의 장이 같이 있을 때 어느 것이 이번 것인지(DocFile.resubmit, 한백 지시 2026-10-08) */}
-          {fresh ? <span className="truncate text-micro font-bold text-sky-700">새로 올림</span> : null}
+          {fresh ? <span className="truncate text-tiny font-bold text-sky-700">새로 올림</span> : null}
           {/*
             운영사 직인 — 현대엔지니어링·SK 계약서에만 붙는다(한백 2026-10-07, lib/cpo-seal). 판독이 운영사 서명 칸을
             읽은 결과다. 막지 않는다 — 열람용·사진 표와 같은 자리·같은 말투. 아직 안 읽었으면(undefined) 아무것도 없다.
           */}
           {file.cpoSeal === true ? (
-            <span className="truncate text-micro font-bold text-emerald-700">운영사 직인 있음</span>
+            <span className="truncate text-tiny font-bold text-emerald-700">운영사 직인 있음</span>
           ) : file.cpoSeal === false ? (
-            <span className="truncate text-micro font-bold text-amber-700" title="운영사 서명 칸에 도장이 없습니다">
+            <span className="truncate text-tiny font-bold text-amber-700" title="운영사 서명 칸에 도장이 없습니다">
               운영사 직인 없음
             </span>
           ) : file.cpoSeal === null ? (
-            <span className="truncate text-micro font-bold text-slate-600" title="운영사 서명 칸을 찾지 못했습니다">
+            <span className="truncate text-tiny font-bold text-slate-600" title="운영사 서명 칸을 찾지 못했습니다">
               운영사 서명 칸 못 찾음
             </span>
           ) : null}
@@ -484,7 +484,7 @@ export function DownloadAll({
         type="button"
         disabled={busy || total === 0}
         onClick={run}
-        className="rounded-ctl border border-slate-300 bg-white px-2.5 py-1.5 text-small font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
+        className="rounded-ctl border border-slate-300 bg-white px-2.5 py-1.5 text-small font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
       >
         {busy ? '묶는 중…' : `전체 다운로드 (${total})`}
       </button>
@@ -586,7 +586,7 @@ function Thumb({ file }: { file: DocFile }) {
         />
       ) : (
         /* 빈 값도 자리를 지킨다(화면 규칙 6) — 자리가 사라지면 칸 높이가 들쭉날쭉해진다 */
-        <span className="flex h-full items-center justify-center text-micro font-bold text-slate-300">
+        <span className="flex h-full items-center justify-center text-tiny font-bold text-slate-500">
           {pdf && !failed ? '…' : extOf(file).toUpperCase()}
         </span>
       )}

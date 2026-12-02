@@ -85,7 +85,7 @@ export default function UploadZone({ files, onFilesChange }: UploadZoneProps) {
         }}
       />
       <div className="space-y-2">
-        <div className="text-4xl text-gray-400">
+        <div className="text-4xl text-gray-500">
           {isDragActive ? '\u{1F4E5}' : '\u{1F4C4}'}
         </div>
         {isDragActive ? (

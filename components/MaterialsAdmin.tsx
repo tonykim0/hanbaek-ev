@@ -281,7 +281,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
             multiple
             className="w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
           />
-          <span className="block text-xs text-gray-400 mt-1">
+          <span className="block text-xs text-gray-500 mt-1">
             파일명이 그대로 자료명이 됩니다. 같은 이름으로 다시 올리면 교체되고, 옛 파일은 보관됩니다.
           </span>
         </label>
@@ -314,7 +314,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
               <li key={p.fileName} className="text-xs">
                 <div className="flex justify-between gap-2 mb-1">
                   <span className="text-gray-600 truncate">{p.fileName}</span>
-                  <span className="text-gray-400 tabular-nums flex-none">
+                  <span className="text-gray-500 tabular-nums flex-none">
                     {p.done ? '완료' : `${p.percentage}%`}
                   </span>
                 </div>
@@ -343,7 +343,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
 
       <section className="bg-white border border-gray-200 rounded-lg shadow-sm p-5">
         <h2 className="text-base font-bold text-gray-900 mb-1">올라간 자료</h2>
-        <p className="text-xs text-gray-400 mb-4">
+        <p className="text-xs text-gray-500 mb-4">
           삭제하려면 비밀번호를 입력한 상태에서 삭제를 누르세요.
         </p>
 
@@ -355,7 +355,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
               <div key={g.key}>
                 <h3 className="text-sm font-bold text-gray-900 mb-2">
                   {g.label}{' '}
-                  <span className="text-xs font-normal text-gray-400">
+                  <span className="text-xs font-normal text-gray-500">
                     {g.fileCount}개
                   </span>
                 </h3>
@@ -374,7 +374,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
                             <p className="text-sm text-gray-900 break-keep leading-snug">
                               {f.title}
                             </p>
-                            <p className="text-xs text-gray-400 mt-0.5">
+                            <p className="text-xs text-gray-500 mt-0.5">
                               {[
                                 f.ext,
                                 f.size,
@@ -383,7 +383,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
                                 .filter(Boolean)
                                 .join(' · ')}
                             </p>
-                            <p className="text-tiny text-gray-300 mt-0.5 truncate">
+                            <p className="text-tiny text-gray-500 mt-0.5 truncate">
                               {f.fileName}
                             </p>
                           </div>
@@ -439,7 +439,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
         )}
       </section>
 
-      <p className="text-xs text-gray-400">
+      <p className="text-xs text-gray-500">
         저장 경로: <code className="bg-gray-100 rounded px-1.5 py-0.5">
           materials/{group}/{category}/{sanitizeFileName('파일명.pdf')}
         </code>

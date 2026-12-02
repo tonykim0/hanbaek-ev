@@ -14,19 +14,22 @@ module.exports = {
   theme: {
     extend: {
       /*
-       * 활자 단계 — 이 여덟 개로만 쓴다.
+       * 활자 단계 — 이 일곱 개로만 쓴다.
        *
        * 지금까지 text-[10px]·text-[11px]·text-[13px] 를 자리마다 손으로 적었더니
        * 같은 뜻의 글자가 화면마다 1px 씩 달라졌다. 이름을 붙여 두면 「이건 어느 단계인가」를
        * 고르게 되고, 없는 단계를 쓰려면 먼저 여기 추가해야 한다.
        *
        * 쓰는 자리:
-       *   micro 꼬리표·단위        tiny 라벨·표 머리·실패 문구
+       *   tiny 라벨·표 머리·실패 문구·꼬리표·단위
        *   small 보조 설명·보조 단추  base 본문·표 안의 값·입력칸
        *   lead 카드 표제·하는 일 단추  h3 구역 제목   h2 화면 제목   h1 큰 숫자
+       *
+       * ★10px(micro)는 걷었다★ (2026-12-02 「전체적인 UI 개선」 — 「글자부터」). 꼬리표·단위·칸 이름이 10px 에
+       * slate-400 으로 서서 가장 안 읽히는 자리였다(72곳). 가장 작은 글자는 11px(tiny)이고, 꼬리표처럼 위아래
+       * 여백(py-0.5)이 있는 칸은 leading-tight 로 높이를 지킨다. test/conventions/text-contrast.test.ts 가 본다.
        */
       fontSize: {
-        micro: ['10px', { lineHeight: '1.3' }],
         tiny: ['11px', { lineHeight: '1.45' }],
         small: ['12px', { lineHeight: '1.5' }],
         base: ['13px', { lineHeight: '1.6' }],

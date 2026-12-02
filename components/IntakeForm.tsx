@@ -918,7 +918,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
                 : '접수하기')}
         </Btn>
         {!isAdmin && !org && (
-          <span className="text-xs text-slate-400">소속이 없는 계정이라 접수할 수 없습니다</span>
+          <span className="text-xs text-slate-500">소속이 없는 계정이라 접수할 수 없습니다</span>
         )}
       </div>
       {/*

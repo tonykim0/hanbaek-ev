@@ -173,7 +173,7 @@ export default function AccountAdmin({
                 {rows.length === 0 && (
                   <tr>
                     {/* 세었고 없다 — 「아직 없습니다」라고 적지 않는다(규칙 6·10번) */}
-                    <td colSpan={9} className="px-3 py-6 text-small font-bold text-slate-400">
+                    <td colSpan={9} className="px-3 py-6 text-small font-bold text-slate-500">
                       0건
                     </td>
                   </tr>
@@ -257,7 +257,7 @@ function NewAccountForm({
   return (
     <form onSubmit={submit} className={`flex flex-col gap-4 ${PANEL} p-5`}>
       <div>
-        <p className="mb-2 text-tiny font-bold tracking-[0.08em] text-slate-400">구분</p>
+        <p className="mb-2 text-tiny font-bold tracking-[0.08em] text-slate-500">구분</p>
         <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
           {KINDS.map((k) => (
             <button
@@ -276,7 +276,7 @@ function NewAccountForm({
               >
                 {k.label}
               </span>
-              <span className="block text-tiny text-slate-400">{k.note}</span>
+              <span className="block text-tiny text-slate-500">{k.note}</span>
             </button>
           ))}
         </div>
@@ -317,7 +317,7 @@ function NewAccountForm({
           />
           {knownOrgs.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-tiny text-slate-400">쓰이고 있는 소속</span>
+              <span className="text-tiny text-slate-500">쓰이고 있는 소속</span>
               {/* 켜고 끄는 것이라 Choice 다 — 동글게 그려 두어 못 누르는 배지와 같은 모양이었다 */}
               {knownOrgs.map((o) => (
                 <Choice key={o} on={org === o} onClick={() => setOrg(o)}>{o}</Choice>
@@ -461,7 +461,7 @@ function AccountRow({
       <tr className={a.active ? '' : 'bg-slate-50/60'}>
         <Td className="font-bold text-slate-900">
           {a.id}
-          {a.id === meId && <span className="ml-1.5 text-micro font-bold text-brand-700">나</span>}
+          {a.id === meId && <span className="ml-1.5 text-tiny font-bold text-brand-700">나</span>}
         </Td>
 
         <Td className="text-slate-600">
@@ -569,7 +569,7 @@ function AccountRow({
           )}
         </Td>
 
-        <Td className="tabular-nums text-slate-400">
+        <Td className="tabular-nums text-slate-500">
           {a.createdAt ?? <span title="환경변수·개발 시드 계정">배포 설정</span>}
         </Td>
 
@@ -587,7 +587,7 @@ function AccountRow({
         <Td>
           {a.source === '파일' ? (
             <span
-              className="text-tiny text-slate-400"
+              className="text-tiny text-slate-500"
               title="배포 설정에 있는 계정이라 화면에서 못 바꿉니다"
             >
               배포 설정 —
@@ -713,11 +713,11 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-tiny font-bold tracking-[0.08em] text-slate-400">
+      <span className="mb-1 block text-tiny font-bold tracking-[0.08em] text-slate-500">
         {label}
       </span>
       {children}
-      {hint && <span className="mt-1 block text-tiny text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-tiny text-slate-500">{hint}</span>}
     </label>
   );
 }

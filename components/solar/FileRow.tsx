@@ -40,7 +40,7 @@ export default function FileRow({
           <img src={fileHref(f.url)} alt="" loading="lazy" className="h-full w-full object-cover" />
         </button>
       ) : (
-        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-tag border border-slate-200 bg-slate-50 text-micro font-black text-slate-500">
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-tag border border-slate-200 bg-slate-50 text-tiny font-black text-slate-500">
           {extOf(f).toUpperCase()}
         </span>
       )}

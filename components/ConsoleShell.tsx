@@ -474,7 +474,7 @@ export default function ConsoleShell({
             {expanded && (
               <span className="min-w-0 leading-tight">
                 <span className="block text-base font-bold text-slate-900">한백</span>
-                <span className="block truncate text-micro text-slate-500">{BIZ_TITLE[biz]}</span>
+                <span className="block truncate text-tiny text-slate-500">{BIZ_TITLE[biz]}</span>
               </span>
             )}
           </Link>
@@ -831,7 +831,7 @@ function BizSwitch({ biz, expanded }: { biz: Biz; expanded: boolean }) {
           data-biz={b}
           aria-current={b === biz ? 'page' : undefined}
           className={`flex-1 whitespace-nowrap rounded-ctl py-1.5 text-center font-black transition ${
-            expanded ? 'text-small' : 'text-micro'
+            expanded ? 'text-small' : 'text-tiny'
           } ${b === biz ? 'bg-brand-fill text-brand-on-fill' : 'bg-brand-50 text-brand-800 hover:bg-brand-100'}`}
         >
           {BIZ_LABEL[b]}

@@ -186,7 +186,7 @@ export default async function DashboardPage({
       <section>
         <div className="mb-4 flex items-baseline justify-between gap-3">
           <h2 className="text-h2 font-black text-slate-900">수주 구성</h2>
-          <span className="text-tiny font-semibold text-slate-400">대수 기준 · 회색은 패스스루</span>
+          <span className="text-tiny font-semibold text-slate-500">대수 기준 · 회색은 패스스루</span>
         </div>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
           {isAdmin && <Breakdown title="영업사" rows={dist('sales')} attr="sales" />}
@@ -240,7 +240,7 @@ function Panel({
       */}
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="whitespace-nowrap text-h3 font-black text-slate-900">{title}</h2>
-        {side && <div className="text-tiny font-semibold text-slate-400">{side}</div>}
+        {side && <div className="text-tiny font-semibold text-slate-500">{side}</div>}
       </div>
       {children}
     </section>
@@ -313,7 +313,7 @@ function MonthBars({
                 className="absolute inset-x-0 flex translate-y-1/2 items-center gap-3"
                 style={{ bottom: `${(tick / max) * barArea}px` }}
               >
-                <span className="w-7 text-right text-micro font-semibold tabular-nums text-slate-300">{tick}</span>
+                <span className="w-7 text-right text-tiny font-semibold tabular-nums text-slate-500">{tick}</span>
                 <div className="flex-1 border-t border-slate-100" />
               </div>
             ))}
@@ -411,13 +411,13 @@ function MonthBars({
             const avg = row.future ? '' : avgQty(valueOf(row), projectCount);
             return (
               <div key={row.month} className="min-w-0 flex-1 text-center">
-                <p className={`text-tiny font-bold ${row.now ? 'text-brand-800' : row.future ? 'text-slate-300' : 'text-slate-500'}`}>
+                <p className={`text-tiny font-bold ${row.now ? 'text-brand-800' : 'text-slate-500'}`}>
                   {row.label}
                 </p>
-                <p className={`mt-0.5 text-micro tabular-nums ${projectCount > 0 && !row.future ? 'text-slate-600' : 'text-slate-300'}`}>
+                <p className={`mt-0.5 text-tiny tabular-nums ${projectCount > 0 && !row.future ? 'text-slate-600' : 'text-slate-500'}`}>
                   {row.future ? '예정' : `${projectCount}건`}
                 </p>
-                <p className={`text-micro tabular-nums ${row.now ? 'font-bold text-brand-700' : 'text-slate-500'}`}>
+                <p className={`text-tiny tabular-nums ${row.now ? 'font-bold text-brand-700' : 'text-slate-500'}`}>
                   {avg || '\u00A0'}
                 </p>
               </div>
@@ -469,7 +469,7 @@ function Breakdown({
     <section className={`${PANEL} p-5`}>
       <div className="mb-4 flex items-baseline justify-between gap-3">
         <h3 className="text-h3 font-black text-slate-900">{title}</h3>
-        <span className="text-tiny font-semibold tabular-nums text-slate-400">{total}대</span>
+        <span className="text-tiny font-semibold tabular-nums text-slate-500">{total}대</span>
       </div>
 
       <ul className="flex flex-col gap-3.5 border-t border-slate-100 pt-4">
@@ -489,11 +489,11 @@ function Breakdown({
                   「100대 · 12건」처럼 자릿수가 늘면 「건」이 다음 줄로 떨어졌다. 글은 한 줄로 서고, 폭은 세 자리 대수·두 자리
                   건수가 들어가게 잡아 둔다 — 줄마다 폭이 다르면 옆의 % 가 줄마다 다른 자리에 선다.
                 */}
-                <span className="w-[88px] shrink-0 whitespace-nowrap text-right text-tiny tabular-nums text-slate-400">
+                <span className="w-[88px] shrink-0 whitespace-nowrap text-right text-tiny tabular-nums text-slate-500">
                   {row.qty}대 · {row.projects}건
                   {/* 그중 패스스루 몫 — 막대의 회색 토막과 같은 수다 */}
                   {row.passQty > 0 && (
-                    <span className="block text-micro text-slate-400">패스스루 {row.passQty}</span>
+                    <span className="block text-tiny text-slate-500">패스스루 {row.passQty}</span>
                   )}
                 </span>
               </div>

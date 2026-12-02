@@ -54,6 +54,8 @@ const NOTE: Record<Tone, string> = {
  * 「작은 회색 라벨」만 27가지(256자리)였고 대부분 11px · slate-400 이었다. slate-400 은 흰 바탕 대비 2.6:1 이라
  * 11px 에서 안 읽힌다. 그래서:
  *   ★가장 옅은 글자는 slate-500 이다★ — 그보다 옅은 회색은 글자에 쓰지 않는다(빈 값 「—」 같은 자리 표시만).
+ *   2026-12-02 에 남아 있던 slate-400 글자 209곳 · gray-400 16곳을 한 단계 올리고 10px 를 걷었다 — 시험이 본다
+ *   (test/conventions/text-contrast.test.ts). 입력칸 안내(placeholder:)와 못 누르는 단추(disabled:)는 그대로다.
  *   ★묶음 제목은 12px · 굵게 · slate-700★ — 구역 안의 갈래가 본문보다 먼저 눈에 걸려야 한다.
  *
  * 자리에서 text-·font-·text-slate- 를 조합하지 말고 이 역할을 쓴다. 없는 역할이 필요하면 여기 더한다.
@@ -96,7 +98,7 @@ export function GroupHead({ step, title, action, meta, children }: {
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <h3 className={TEXT.group}>
         {step !== undefined && (
-          <span className="mr-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-slate-800 px-1 align-[1px] text-micro font-black tabular-nums text-white">
+          <span className="mr-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-slate-800 px-1 align-[1px] text-tiny font-black tabular-nums text-white">
             {step}
           </span>
         )}
@@ -167,17 +169,23 @@ export function SectionHead({ step, title, action, meta, children }: {
  */
 type BtnKind = 'do' | 'side' | 'stop' | 'quiet' | 'undo' | 'warn';
 
+/*
+ * ★못 누르는 단추도 이름은 읽힌다★ (2026-12-02 「글자부터」) — 화면 규칙 3 으로 못 하는 이유가 단추 이름이다
+ * (「단가 미지정 — 계약 확인 불가」). 그전에는 못 누를 때 글자가 slate-300 · 400(흰 바탕 1.5 · 2.6:1)이라 그 이유가
+ * 안 읽혔다. 못 누르는 것은 바탕(회색 칸 · 옅은 테두리)과 커서가 말하고, 글자는 slate-500 이다.
+ */
+
 const BTN: Record<BtnKind, string> = {
-  do: 'rounded-ctl bg-brand-fill font-bold text-brand-on-fill transition hover:bg-brand-fill-hover disabled:bg-slate-200 disabled:text-slate-400',
-  side: 'rounded-ctl border border-slate-300 bg-white font-bold text-slate-700 transition hover:bg-slate-50 disabled:border-slate-200 disabled:text-slate-300',
-  stop: 'rounded-ctl bg-red-600 font-bold text-white transition hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400',
+  do: 'rounded-ctl bg-brand-fill font-bold text-brand-on-fill transition hover:bg-brand-fill-hover disabled:bg-slate-100 disabled:text-slate-500',
+  side: 'rounded-ctl border border-slate-300 bg-white font-bold text-slate-700 transition hover:bg-slate-50 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500',
+  stop: 'rounded-ctl bg-red-600 font-bold text-white transition hover:bg-red-700 disabled:bg-slate-100 disabled:text-slate-500',
   /*
    * 곁다리 동작(수정·취소)의 모양 — 밑줄 글자였는데 고스트 칩으로 바꿨다(한백 확인).
    * 밑줄은 링크로 읽히고, 「각지면 누르는 것」(화면 규칙 11)과도 어긋났다.
    */
   quiet:
-    'rounded-ctl border border-slate-200 bg-white font-bold text-slate-500 transition hover:border-brand-300 hover:text-brand-800 disabled:border-slate-100 disabled:text-slate-300',
-  undo: 'font-bold text-slate-400 underline decoration-slate-300 transition hover:text-red-700 disabled:text-slate-300 disabled:no-underline',
+    'rounded-ctl border border-slate-200 bg-white font-bold text-slate-500 transition hover:border-brand-300 hover:text-brand-800 disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-500',
+  undo: 'font-bold text-slate-500 underline decoration-slate-300 transition hover:text-red-700 disabled:no-underline',
   /*
    * 되돌리는 쪽의 ★여는★ 단추 — 「누락 서류 N건 보완요청」이 그 자리다(한백 지시 2026-08-25).
    *
@@ -186,7 +194,7 @@ const BTN: Record<BtnKind, string> = {
    * 테두리와 글자만 붉게 둔다: 배경 빨강은 되돌릴 수 없는 것을 확정할 때만이다(화면 규칙 12).
    */
   warn:
-    'rounded-ctl border border-red-300 bg-white font-bold text-red-700 transition hover:bg-red-50 disabled:border-slate-200 disabled:text-slate-300',
+    'rounded-ctl border border-red-300 bg-white font-bold text-red-700 transition hover:bg-red-50 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500',
 };
 
 /** 글자만인 단추(undo)는 패딩이 없다 — 안쪽 여백을 주면 눌리는 상자처럼 보인다 */
@@ -281,7 +289,7 @@ export function Badge({
 
 export function Tag({ tone = 'mute', children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className={`${PILL} rounded-tag px-1.5 py-0.5 text-micro font-bold ${BADGE[tone]}`}>{children}</span>
+    <span className={`${PILL} rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-bold ${BADGE[tone]}`}>{children}</span>
   );
 }
 
@@ -417,13 +425,13 @@ export function Picks({
   if (options.length === 0) return null;
   return (
     <div className={`flex flex-wrap items-center gap-1 ${className}`}>
-      {label && <span className="text-tiny text-slate-400">{label}</span>}
+      {label && <span className="text-tiny text-slate-500">{label}</span>}
       {options.map((o) => (
         <button
           key={o}
           type="button"
           onClick={() => onPick(o)}
-          className="rounded-ctl border border-slate-200 px-2 py-0.5 text-micro font-bold text-slate-500 transition hover:border-brand-300 hover:text-brand-800"
+          className="rounded-ctl border border-slate-200 px-2 py-0.5 text-tiny leading-tight font-bold text-slate-500 transition hover:border-brand-300 hover:text-brand-800"
         >
           {o}
         </button>
@@ -596,20 +604,21 @@ export function Saved({ children = '저장됨' }: { children?: ReactNode }) {
  *
  *   miss  넣어야 하는데 안 넣음        「미지정」 노랑 — 눈에 띄어야 한다
  *   wait  아직 올 때가 아님            「—」     회색
- *   na    이 현장에는 규칙상 없음       「해당없음」 더 연한 회색 + 고치는 자리를 주지 않는다
+ *   na    이 현장에는 규칙상 없음       「해당없음」 회색 · 얇게 + 고치는 자리를 주지 않는다
+ *         (2026-12-02 까지 slate-300 이라 읽히지 않았다 — 「—」와는 글자가 가른다)
  *   zero  세었고 없음                  「0건」   — 「아직 없습니다」라고 적지 않는다
  */
 export type EmptyKind = 'miss' | 'wait' | 'na';
 
 const EMPTY: Record<EmptyKind, { label: string; cls: string }> = {
-  miss: { label: '미지정', cls: 'text-amber-700' },
-  wait: { label: '—', cls: 'text-slate-400' },
-  na: { label: '해당없음', cls: 'text-slate-300' },
+  miss: { label: '미지정', cls: 'font-bold text-amber-700' },
+  wait: { label: '—', cls: 'font-bold text-slate-500' },
+  na: { label: '해당없음', cls: 'font-medium text-slate-500' },
 };
 
 export function Empty({ kind, label }: { kind: EmptyKind; label?: string }) {
   const e = EMPTY[kind];
-  return <span className={`font-bold ${e.cls}`}>{label ?? e.label}</span>;
+  return <span className={e.cls}>{label ?? e.label}</span>;
 }
 
 /** 값이 있으면 값, 없으면 그 없음의 종류를 보여준다. 빈 자리를 지운 적이 없어야 한다. */
@@ -634,7 +643,7 @@ export function Val({
  */
 export function Blank({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-box border border-dashed border-slate-200 py-8 text-center text-base text-slate-400">
+    <p className="rounded-box border border-dashed border-slate-200 py-8 text-center text-base text-slate-500">
       {children}
     </p>
   );
@@ -657,7 +666,7 @@ export function Blank({ children }: { children: ReactNode }) {
  * 그것을 채우게 한다.
  */
 const FIELD_LOOK =
-  'rounded-ctl border border-slate-200 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-400';
+  'rounded-ctl border border-slate-200 px-3 py-2 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-500';
 
 /** 폭을 부르는 자리에서 정하는 칸 — `${FIELD_BASE} w-40` 처럼 쓴다 */
 export const FIELD_BASE = FIELD_LOOK;
@@ -672,7 +681,7 @@ export const FIELD = `w-full ${FIELD_LOOK}`;
  * 그러면 어디를 고칠 수 있는지 마우스를 얹어 봐야 알 수 있다.
  */
 const FIELD_CELL_LOOK =
-  'rounded-ctl border border-slate-200 px-2 py-1 text-small text-slate-900 placeholder:text-slate-400 transition focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-400';
+  'rounded-ctl border border-slate-200 px-2 py-1 text-small text-slate-900 placeholder:text-slate-400 transition focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-500';
 
 /**
  * 폭을 부르는 자리에서 정하는 좁은 칸 — `${FIELD_CELL_BASE} w-24` 처럼 쓴다.
@@ -796,7 +805,7 @@ export function Segments({
         <Choice key={o.key} on={o.key === value} onClick={onPick && (() => onPick(o.key))}>
           {o.key}
           {o.count !== undefined && (
-            <span className={`ml-1.5 tabular-nums ${o.key === value ? 'text-brand-on-fill/70' : 'text-slate-400'}`}>
+            <span className={`ml-1.5 tabular-nums ${o.key === value ? 'text-brand-on-fill/70' : 'text-slate-500'}`}>
               {o.count}
             </span>
           )}

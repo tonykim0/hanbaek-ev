@@ -62,10 +62,10 @@ export default async function SiteSurveysPage() {
               <section key={stage} aria-label={stage} className="flex min-w-0 flex-col rounded-panel border border-slate-200 bg-slate-50/60 p-2.5">
                 <header className="flex items-baseline justify-between gap-2 px-1.5 pb-2">
                   <h3 className="text-base font-black tracking-[-0.01em] text-slate-800">{stage}</h3>
-                  <span className={`text-lead font-black tabular-nums ${here.length ? 'text-slate-800' : 'text-slate-300'}`}>{here.length}</span>
+                  <span className={`text-lead font-black tabular-nums ${here.length ? 'text-slate-800' : 'text-slate-500'}`}>{here.length}</span>
                 </header>
                 {here.length === 0 ? (
-                  <p className="flex flex-1 items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-400">0건</p>
+                  <p className="flex flex-1 items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-500">0건</p>
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {shown.map((s) => (
@@ -116,7 +116,7 @@ function Card({ s, mine }: { s: SiteSurvey; mine: boolean }) {
               {turn.who} · {turn.what}
             </span>
           )}
-          {since && <span className="ml-auto shrink-0 text-micro font-semibold tabular-nums text-slate-500">{since}</span>}
+          {since && <span className="ml-auto shrink-0 text-tiny font-semibold tabular-nums text-slate-500">{since}</span>}
         </p>
       )}
     </Link>

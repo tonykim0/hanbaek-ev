@@ -55,7 +55,7 @@ export function useShardLoader<R>(base: string) {
 function SourceHeading({ tag, className }: { tag: string; className: string }) {
   return (
     <div className="px-1 pt-1">
-      <span className={`rounded px-1.5 py-0.5 text-micro font-black tracking-wide ${className}`}>
+      <span className={`rounded px-1.5 py-0.5 text-tiny leading-tight font-black tracking-wide ${className}`}>
         {tag}
       </span>
     </div>
@@ -86,7 +86,7 @@ function Stat({
         }`}
       >
         {value.toLocaleString('ko-KR')}
-        <span className="ml-0.5 text-xs font-bold text-slate-400">{unit}</span>
+        <span className="ml-0.5 text-xs font-bold text-slate-500">{unit}</span>
       </p>
     </div>
   );
@@ -126,7 +126,7 @@ function HistoryTable({ summary }: { summary: Summary }) {
               </td>
               <td className="py-2 pr-3 tabular-nums font-semibold text-slate-900">
                 {qty}
-                <span className="ml-1 text-tiny font-medium text-slate-400">
+                <span className="ml-1 text-tiny font-medium text-slate-500">
                   {fast ? '급속' : '완속'}
                 </span>
               </td>
@@ -183,7 +183,7 @@ function MatchedResult({ result }: { result: Extract<LookupResult, { status: '�
         </h2>
         <p className="mt-2 text-sm text-slate-600">
           {record.nm.length > 0 ? record.nm.join(' · ') : '(충전소명 없음)'}
-          {record.kd && <span className="text-slate-400"> · {record.kd}</span>}
+          {record.kd && <span className="text-slate-500"> · {record.kd}</span>}
         </p>
         <p className="mt-0.5 text-xs text-slate-500">
           {record.ad} · {regionText(result.regionKey)}
@@ -261,7 +261,7 @@ function EmptyResult({
         </p>
       )}
       {result.parsed && (
-        <p className="mt-3 text-xs text-slate-400">
+        <p className="mt-3 text-xs text-slate-500">
           조회한 키 — {result.parsed.sido || '(시·도 미상)'} {result.parsed.sgg} ·{' '}
           {result.parsed.road} {result.parsed.num}
         </p>
@@ -361,7 +361,7 @@ export default function ChargerHistoryLookup({
         </div>
 
         {jibun && (
-          <p className="mt-2 text-xs text-slate-400">지번주소 {jibun}</p>
+          <p className="mt-2 text-xs text-slate-500">지번주소 {jibun}</p>
         )}
         {(error || searchError) && (
           <p className="mt-2 text-sm font-semibold text-red-600">{error ?? searchError}</p>
@@ -397,7 +397,7 @@ export function LookupResults({ charger, subsidy, meta, subsidyMeta }: {
           ) : (
             <EmptyResult result={charger} />
           )}
-          <p className="px-1 text-xs leading-5 text-slate-400">
+          <p className="px-1 text-xs leading-5 text-slate-500">
             기준일 {meta.asOf} · 충전기 {meta.rows.toLocaleString('ko-KR')}기 ·{' '}
             {meta.addresses.toLocaleString('ko-KR')}개 주소. 원본을 그대로 집계한 값이므로, 원본에
             등록되지 않은 설치분은 나오지 않습니다.

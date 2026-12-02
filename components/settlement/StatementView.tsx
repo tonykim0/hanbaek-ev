@@ -130,16 +130,16 @@ export default function StatementView({
           <div className="text-right text-small leading-relaxed text-slate-600">
             {/* 작성일과 지급일은 다른 날이다 — 다시 뽑으면 작성일만 바뀐다 */}
             <p>
-              <span className="font-bold text-slate-400">작성일</span>{' '}
+              <span className="font-bold text-slate-500">작성일</span>{' '}
               <span className="font-bold tabular-nums text-slate-900">{issuedAt}</span>
             </p>
             <p>
-              <span className="font-bold text-slate-400">지급일</span>{' '}
+              <span className="font-bold text-slate-500">지급일</span>{' '}
               <span className="font-bold tabular-nums text-slate-900">{date}</span>
             </p>
             {kind && (
               <p>
-                <span className="font-bold text-slate-400">구분</span>{' '}
+                <span className="font-bold text-slate-500">구분</span>{' '}
                 <span className="font-bold text-slate-900">{kind}</span>
               </p>
             )}
@@ -172,7 +172,7 @@ export default function StatementView({
         </div>
 
         {rows.length === 0 ? (
-          <p className="py-10 text-center text-base text-slate-400">
+          <p className="py-10 text-center text-base text-slate-500">
             이 지급일에 {org}(으)로 나간 지급이 0건입니다
           </p>
         ) : (
@@ -230,11 +230,11 @@ export default function StatementView({
               <tr className="border-t border-slate-300">
                 <td colSpan={labelSpan} className="py-2.5 pr-3 text-right text-base font-black text-slate-900">
                   총 합계
-                  <span className="ml-1.5 text-tiny font-semibold text-slate-400">공급가액 + 부가세</span>
+                  <span className="ml-1.5 text-tiny font-semibold text-slate-500">공급가액 + 부가세</span>
                 </td>
                 <td colSpan={2} className="whitespace-nowrap py-2.5 pl-3 text-right text-lead font-black tabular-nums text-slate-900">
                   {won(supply + vat)}
-                  <span className="ml-1 text-tiny font-bold text-slate-400">원</span>
+                  <span className="ml-1 text-tiny font-bold text-slate-500">원</span>
                 </td>
                 {canRemove && <td className="print:hidden" />}
               </tr>
@@ -249,7 +249,7 @@ export default function StatementView({
         */}
         {rows.length > 0 && (
           <p className="mt-4 flex flex-wrap items-baseline gap-x-2 border-t border-slate-200 pt-3 text-small">
-            <span className="text-tiny font-bold tracking-[0.08em] text-slate-400">지급 계좌</span>
+            <span className="text-tiny font-bold tracking-[0.08em] text-slate-500">지급 계좌</span>
             {partner?.bankName || partner?.bankAccountNo ? (
               <span className="font-bold text-slate-800">
                 {partner.bankName ?? <Empty kind="miss" />}{' '}
@@ -317,7 +317,7 @@ function Party({
 }) {
   return (
     <div className={`p-3.5 ${className}`}>
-      <p className="mb-1.5 text-micro font-bold tracking-[0.12em] text-slate-400">{role}</p>
+      <p className="mb-1.5 text-tiny font-bold tracking-[0.12em] text-slate-500">{role}</p>
       <p className="text-base font-black text-slate-900">{name}</p>
       <dl className="mt-1 grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-0.5 text-slate-600">
         {([
@@ -326,7 +326,7 @@ function Party({
           ['주소', addr, false],
         ] as const).map(([label, value, nums]) => (
           <Fragment key={label}>
-            <dt className="text-tiny font-bold text-slate-400">{label}</dt>
+            <dt className="text-tiny font-bold text-slate-500">{label}</dt>
             <dd className={`text-small ${nums ? 'tabular-nums' : ''}`}>
               {value ? <span className="text-slate-800">{value}</span> : <Empty kind="miss" />}
             </dd>
@@ -369,7 +369,7 @@ function ItemRow({
         */}
       <td className="py-2.5 pr-3 text-left font-semibold text-slate-800">
         <SiteLink id={r.projectId} name={r.projectName} tab="settlement" />
-        <span className="ml-1.5 text-tiny font-normal text-slate-400">{r.cpo}</span>
+        <span className="ml-1.5 text-tiny font-normal text-slate-500">{r.cpo}</span>
       </td>
       {showKind && <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{r.kind}</td>}
       {/* 현장 기본정보 — 라인이 갈리면 여럿을 그대로 적는다(「7·10년」이 섞였다는 뜻이다) */}
@@ -508,7 +508,7 @@ function InvoiceCard({
       title="세금계산서"
       meta={invoice ? (
         <p className="text-right text-small leading-relaxed text-slate-600">
-          <span className="font-bold text-slate-400">첨부</span>{' '}
+          <span className="font-bold text-slate-500">첨부</span>{' '}
           <span className="font-bold tabular-nums text-slate-900">{invoice.uploadedAt}</span>
         </p>
       ) : undefined}
@@ -554,7 +554,7 @@ function InvoiceCard({
 
       {!invoice && !canAttach ? (
         /* 확정된 배치인데 낸 것이 없다 — 이제 여기서 붙일 수 없다는 사실만 적는다 */
-        <p className="text-small text-slate-400">{INVOICE_LOCKED_WHY}</p>
+        <p className="text-small text-slate-500">{INVOICE_LOCKED_WHY}</p>
       ) : !invoice ? (
         <label className="block">
           <span className="mb-2 block text-small text-slate-500">
@@ -690,7 +690,7 @@ function MoveBatch({ org, kind, date }: { org: string; kind: PayoutKind; date: s
         {moved && <Saved>옮겼습니다</Saved>}
         <Err>{error}</Err>
       </form>
-      <p className="mt-2 text-tiny text-slate-400">
+      <p className="mt-2 text-tiny text-slate-500">
         이 지급일의 {org} {kind} 지급 전부와 세금계산서가 함께 옮겨집니다
       </p>
 

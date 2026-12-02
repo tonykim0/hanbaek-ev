@@ -160,7 +160,7 @@ export function DatePicker({
                 <button
                   type="button"
                   onClick={() => pick(null)}
-                  className="rounded-ctl px-2 py-0.5 text-tiny font-bold text-slate-400 transition hover:text-slate-700"
+                  className="rounded-ctl px-2 py-0.5 text-tiny font-bold text-slate-500 transition hover:text-slate-700"
                 >
                   지우기
                 </button>

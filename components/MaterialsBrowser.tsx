@@ -121,12 +121,12 @@ export default function MaterialsBrowser({ groups }: { groups: MaterialGroup[] }
                 className={`-mb-px shrink-0 whitespace-nowrap rounded-t-ctl border-b-2 px-3.5 py-2 text-lead font-bold transition ${
                   tab === t.key
                     ? 'border-brand-600 text-brand-800'
-                    : 'border-transparent text-slate-400 hover:bg-slate-50 hover:text-slate-600'
+                    : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-600'
                 }`}
               >
                 {t.label}
                 {/* 0건인 운영사도 자리를 지킨다 — 탭이 생겼다 사라지면 자리를 외울 수 없다 */}
-                <span className={`ml-1.5 text-tiny font-semibold tabular-nums ${t.count === 0 ? 'text-slate-300' : 'text-slate-400'}`}>
+                <span className={`ml-1.5 text-tiny font-semibold tabular-nums ${t.count === 0 ? 'text-slate-500' : 'text-slate-600'}`}>
                   {t.count}
                 </span>
               </button>
@@ -142,7 +142,7 @@ export default function MaterialsBrowser({ groups }: { groups: MaterialGroup[] }
             className={`${FIELD_BASE} w-44`}
           />
           {filtering && (
-            <span className="whitespace-nowrap text-tiny font-bold tabular-nums text-slate-400">
+            <span className="whitespace-nowrap text-tiny font-bold tabular-nums text-slate-500">
               {resultCount}건
             </span>
           )}
@@ -185,7 +185,7 @@ export default function MaterialsBrowser({ groups }: { groups: MaterialGroup[] }
               {tab === null && (
                 <h2 className="mb-1.5 flex items-baseline gap-2 text-base font-black text-slate-900">
                   {group.label}
-                  <span className="text-tiny font-semibold tabular-nums text-slate-400">{group.fileCount}</span>
+                  <span className="text-tiny font-semibold tabular-nums text-slate-500">{group.fileCount}</span>
                 </h2>
               )}
               <div className="rounded-box border border-slate-200 bg-white">
@@ -194,7 +194,7 @@ export default function MaterialsBrowser({ groups }: { groups: MaterialGroup[] }
                     {/*
                       ★분류 이름은 꼬리표가 아니라 구역 이름이다★ (한백 지적 2026-08-29
                       「글씨가 잘 안 보여」). micro(10px)·slate-400 으로 적어 놨는데, 그
-                      등급은 단위·꼬리표 자리다(tailwind.config 의 눈금 설명). 자료를 찾는
+                      등급은 단위·꼬리표 자리였다(10px 는 2026-12-02 에 걷었다). 자료를 찾는
                       사람이 맨 먼저 훑는 것이 이 줄이라 읽혀야 한다 — 띠를 깔아 구역을
                       가르고 글씨는 tiny·slate-600 으로 올린다. 제목(small·slate-900)보다
                       세지 않게 하는 일은 띠가 한다.
@@ -232,19 +232,19 @@ function FileRow({ file, fresh }: { file: MaterialFile; fresh: boolean }) {
   const canView = PREVIEWABLE.has(file.ext);
   return (
     <li className="flex items-center gap-3 px-3.5 py-2.5">
-      <span className={`flex-none rounded-ctl border px-1.5 py-0.5 text-micro font-bold ${extStyle(file.ext)}`}>
+      <span className={`flex-none rounded-ctl border px-1.5 py-0.5 text-tiny leading-tight font-bold ${extStyle(file.ext)}`}>
         {file.ext || 'FILE'}
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="break-keep text-small font-bold leading-snug text-slate-900">{file.title}</span>
           {fresh && (
-            <span className="rounded-tag bg-brand-50 px-1.5 py-0.5 text-micro font-bold text-brand-700">
+            <span className="rounded-tag bg-brand-50 px-1.5 py-0.5 text-tiny leading-tight font-bold text-brand-700">
               새로 올라옴
             </span>
           )}
         </span>
-        <span className="mt-0.5 block text-tiny text-slate-400">
+        <span className="mt-0.5 block text-tiny text-slate-500">
           {[file.size, file.docDate ? `문서일 ${file.docDate}` : `올린 날 ${file.uploaded}`]
             .filter(Boolean)
             .join(' · ')}

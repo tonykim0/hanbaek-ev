@@ -112,7 +112,7 @@ export default function SurveyDetail({
         <span>
           영업사 <b className="font-bold">{s.salesOrg}</b>
         </span>
-        <span aria-hidden className="text-slate-400">→</span>
+        <span aria-hidden className="text-slate-500">→</span>
         <span>
           시공팀 {s.gcOrg ? <b className="font-bold">{s.gcOrg}</b> : <Empty kind="miss" />}
         </span>

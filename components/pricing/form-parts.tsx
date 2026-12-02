@@ -40,12 +40,12 @@ export function FormSection({
     <div className={first ? undefined : 'mt-5 border-t border-slate-100 pt-4'}>
       <div className="mb-3 flex flex-wrap items-baseline gap-2">
         <span className="text-tiny font-bold tracking-[0.04em] text-slate-500">{title}</span>
-        {hint && <span className="text-micro text-slate-400">{hint}</span>}
+        {hint && <span className="text-tiny text-slate-500">{hint}</span>}
         {onToggle && (
           <button
             type="button"
             onClick={onToggle}
-            className="ml-auto rounded-ctl border border-slate-200 px-2 py-0.5 text-micro font-bold text-slate-500 transition hover:border-brand-300 hover:text-brand-800"
+            className="ml-auto rounded-ctl border border-slate-200 px-2 py-0.5 text-tiny leading-tight font-bold text-slate-500 transition hover:border-brand-300 hover:text-brand-800"
           >
             {collapsed ? '펼치기' : '접기'}
           </button>
@@ -66,7 +66,7 @@ export function Field({
     <label className="flex flex-col gap-1.5">
       <span className="flex items-baseline gap-2">
         <span className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</span>
-        {hint && <span className="text-micro text-slate-400">{hint}</span>}
+        {hint && <span className="text-tiny text-slate-500">{hint}</span>}
       </span>
       {children}
     </label>
@@ -103,7 +103,7 @@ export function Money({ value, onChange }: { value: string; onChange: (v: string
         placeholder="0"
         className={`${FIELD} text-right tabular-nums`}
       />
-      <span className="shrink-0 text-micro text-slate-400">{n > 0 ? `${won(n)}원` : '원'}</span>
+      <span className="shrink-0 text-tiny text-slate-500">{n > 0 ? `${won(n)}원` : '원'}</span>
     </span>
   );
 }

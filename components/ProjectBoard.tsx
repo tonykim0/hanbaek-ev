@@ -170,7 +170,7 @@ export default function ProjectBoard({
                         <span
                           className={`text-lead font-black tabular-nums ${
                             mine ? 'text-brand-800'
-                              : list.length > 0 ? 'text-slate-700' : 'text-slate-300'
+                              : list.length > 0 ? 'text-slate-700' : 'text-slate-500'
                           }`}
                         >
                           {list.length}
@@ -191,7 +191,7 @@ export default function ProjectBoard({
                           />
                         ))}
                         {list.length === 0 && (
-                          <p className="flex h-full items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-300">
+                          <p className="flex h-full items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-500">
                             없음
                           </p>
                         )}
@@ -327,7 +327,7 @@ function Card({
         {' · '}{p.powerType ?? '전력인입 미지정'}
         {' · '}{qty}대{terms.length ? ` · ${terms.join('·')}년` : ''}
       </p>
-      {org && <p className="text-tiny leading-snug text-slate-400">{org}</p>}
+      {org && <p className="text-tiny leading-snug text-slate-500">{org}</p>}
 
       <div className="mt-2 flex flex-wrap items-center gap-1">
         {p.rejectedDocs > 0 && (
@@ -354,7 +354,7 @@ function Card({
         )}
         {p.stalledDays >= 14 && (
           <span
-            className={`ml-auto text-micro font-black tabular-nums ${
+            className={`ml-auto text-tiny font-black tabular-nums ${
               p.stalledDays >= 30 ? 'text-red-700' : 'text-amber-700'
             }`}
             title="마지막 진척 후 경과일"
@@ -384,7 +384,7 @@ function Card({
            * (한백 지시 2026-08-24). 판정은 lib/board 가 한다.
            */
           hint && (
-            <p className={`mt-2 text-micro font-semibold ${
+            <p className={`mt-2 text-tiny font-semibold ${
               waiting ? 'text-slate-500' : 'text-amber-700'
             }`}>
               {hint}

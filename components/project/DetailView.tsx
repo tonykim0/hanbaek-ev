@@ -488,14 +488,14 @@ function TabStrip({
               ? 'cursor-not-allowed border-transparent text-slate-300'
               : current === t.key
                 ? 'border-brand-600 text-brand-800'
-                : 'border-transparent text-slate-400 hover:bg-slate-50 hover:text-slate-600'
+                : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-600'
           }`}
         >
           {t.label}
           {t.locked ? (
             <span aria-label="잠김" className="ml-1.5 text-tiny">🔒</span>
           ) : t.count ? (
-            <span className="ml-1.5 text-tiny font-semibold tabular-nums text-slate-400">
+            <span className="ml-1.5 text-tiny font-semibold tabular-nums text-slate-500">
               {t.count}
             </span>
           ) : null}
@@ -930,7 +930,7 @@ function ApprovalFacts({
     <dl className={FACT_GRID}>
       {edit === 'all' && (
         <div className="min-w-0">
-          <dt className="text-tiny font-bold tracking-[0.04em] text-slate-400">계약서 제출</dt>
+          <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">계약서 제출</dt>
           <dd className={`mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 break-keep font-bold ${cpoSubmitted ? 'text-slate-800' : 'text-amber-700'}`}>
             <span>
               {cpoSubmitted
@@ -1065,7 +1065,7 @@ function DateFact({
    */
   const since = elapsed && value ? elapsedLabel(value) : null;
   const head = (
-    <dt className="flex flex-wrap items-baseline gap-1.5 text-tiny font-bold tracking-[0.04em] text-slate-400">
+    <dt className="flex flex-wrap items-baseline gap-1.5 text-tiny font-bold tracking-[0.04em] text-slate-500">
       {label}
       {since && <span className="tabular-nums text-red-700">{since}</span>}
     </dt>
@@ -1155,7 +1155,7 @@ function AddrLine({
     if (!addr && !canEdit) return null;
     return (
       <p className="mt-1 flex flex-wrap items-baseline gap-1.5 text-base text-slate-500">
-        <span className={addr ? '' : 'text-slate-300'}>{addr ?? '주소 미지정'}</span>
+        <span className={addr ? '' : 'text-slate-500'}>{addr ?? '주소 미지정'}</span>
         {canEdit && (
           <Btn size="sm" kind="quiet" onClick={() => { setDraft(addr ?? ''); setEditing(true); }}>
             {addr ? '수정' : '입력'}

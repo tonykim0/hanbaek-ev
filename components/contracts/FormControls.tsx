@@ -298,7 +298,7 @@ export function DupRow<TFieldValues extends FieldValues>({
         disabled={!qtyEnabled}
         placeholder={qtyEnabled ? '수량' : '—'}
         className={`border border-gray-300 rounded px-2 py-1 w-24 text-sm ${
-          !qtyEnabled ? 'bg-gray-100 text-gray-400' : ''
+          !qtyEnabled ? 'bg-gray-100 text-gray-500' : ''
         }`}
       />
       <span className="text-sm text-gray-500">기</span>
@@ -336,7 +336,7 @@ export function DuplicateInstallFieldset<TFieldValues extends DuplicateInstallFi
     <div>
       <label className="block text-sm font-medium text-gray-700 mb-2">
         중복설치 여부{' '}
-        <span className="text-gray-400 font-normal">
+        <span className="text-gray-500 font-normal">
           (미체크 시 &quot;해당사항 없음&quot; 자동 체크)
         </span>
       </label>
@@ -394,7 +394,7 @@ export function DuplicateInstallFieldset<TFieldValues extends DuplicateInstallFi
             className="h-4 w-4 accent-brand-600 rounded"
           />
           <span className="text-sm text-gray-700">키오스크</span>
-          <span className="text-xs text-gray-400">(수량란 없음)</span>
+          <span className="text-xs text-gray-500">(수량란 없음)</span>
         </div>
       </div>
     </div>

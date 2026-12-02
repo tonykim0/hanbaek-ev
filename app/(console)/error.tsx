@@ -33,7 +33,7 @@ export default function Error({
         잠시 뒤 다시 시도해 보세요. 계속 안 되면 이 번호를 알려주시면 로그에서 찾을 수 있습니다.
       </p>
       {error.digest && (
-        <p className="mt-1 text-tiny font-bold tabular-nums text-slate-400">
+        <p className="mt-1 text-tiny font-bold tabular-nums text-slate-500">
           오류 번호 {error.digest}
         </p>
       )}

@@ -36,7 +36,7 @@ export default async function SurveyPage() {
           >
             <span className="min-w-0">
               <span className="block text-lead font-bold text-slate-900">{f.cpo}</span>
-              <span className="block text-tiny text-slate-400">{f.note}</span>
+              <span className="block text-tiny text-slate-500">{f.note}</span>
             </span>
             <span aria-hidden className="shrink-0 text-brand-700">→</span>
           </Link>

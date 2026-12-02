@@ -194,7 +194,7 @@ export default function PayChart({
             열 이름 — 색 점이 곧 아래 막대의 순서다. ★줄바꿈하지 않는다★(화면 규칙 13):
             칸이 좁아지면 머리만 혼자 접혀 이름과 숫자가 어긋난다. 좁으면 표째로 밀린다.
           */}
-          <div className={`${ROW} whitespace-nowrap pb-1.5 text-tiny font-bold text-slate-400`}>
+          <div className={`${ROW} whitespace-nowrap pb-1.5 text-tiny font-bold text-slate-500`}>
             <span />
             <span />
             {kinds.map((k) => (
@@ -225,7 +225,7 @@ export default function PayChart({
                   className={`${ROW} rounded-ctl py-1.5 ${on ? 'bg-brand-50/60' : ''}`}
                 >
                   <span className={`text-right text-tiny font-bold tabular-nums ${
-                    on ? 'text-brand-800' : m.has ? 'text-slate-600' : 'text-slate-300'
+                    on ? 'text-brand-800' : m.has ? 'text-slate-700' : 'text-slate-500'
                   }`}>
                     {Number(m.month.slice(5))}월
                   </span>
@@ -260,7 +260,7 @@ export default function PayChart({
                   {kinds.map((k) => (
                     <span key={k.label} className="text-right text-small tabular-nums text-slate-600">
                       {future && !m.has ? <span className="text-slate-300">—</span>
-                        : k.of(m) === 0 ? <span className="text-slate-300">0</span>
+                        : k.of(m) === 0 ? <span className="text-slate-500">0</span>
                         : wonCompact(k.of(m))}
                     </span>
                   ))}
@@ -268,10 +268,10 @@ export default function PayChart({
 
                   <span className="text-right text-small font-black tabular-nums text-slate-900">
                     {future && !m.has ? <span className="font-bold text-slate-300">—</span>
-                      : total === 0 ? <span className="font-bold text-slate-300">0</span>
+                      : total === 0 ? <span className="font-bold text-slate-500">0</span>
                       : wonCompact(total)}
                   </span>
-                  <span className="text-right text-tiny tabular-nums text-slate-400">
+                  <span className="text-right text-tiny tabular-nums text-slate-500">
                     {future && !m.has ? '' : `${m.count}건${future ? ' 예정' : ''}`}
                   </span>
                 </li>

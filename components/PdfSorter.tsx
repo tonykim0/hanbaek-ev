@@ -329,7 +329,7 @@ export default function PdfSorter() {
                   {nameOf(d, i)}
                 </span>
                 <Badge tone="mute">{d.pages}장</Badge>
-                <span className="w-16 text-right text-tiny tabular-nums text-slate-400">{mb(d.bytes)}</span>
+                <span className="w-16 text-right text-tiny tabular-nums text-slate-500">{mb(d.bytes)}</span>
                 <Btn size="sm" kind="quiet" onClick={() => void getOne(d, i)}>받기</Btn>
               </li>
             ))}

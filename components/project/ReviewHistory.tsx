@@ -91,7 +91,7 @@ export function ReviewHistory({ projectId, labelOf }: {
     <div className="w-full">
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="text-tiny font-black tracking-[0.1em] text-slate-500">검수 이력</h3>
-        <span className="text-tiny font-bold tabular-nums text-slate-400">
+        <span className="text-tiny font-bold tabular-nums text-slate-500">
           {events?.length ?? 0}건
         </span>
         <Btn size="sm" kind="quiet" className="ml-auto" onClick={() => setOpen(false)}>
@@ -100,12 +100,12 @@ export function ReviewHistory({ projectId, labelOf }: {
       </div>
       {events && events.length === 0 ? (
         /* 「아직 없습니다」는 적지 않는다 — 0건이 그 말이다(화면 규칙 6) */
-        <p className="text-tiny text-slate-400">0건</p>
+        <p className="text-tiny text-slate-500">0건</p>
       ) : (
         <ol className="flex flex-col divide-y divide-slate-100">
           {events?.map((e) => (
             <li key={e.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5">
-              <span className="w-24 shrink-0 text-tiny tabular-nums text-slate-400">{day(e.at)}</span>
+              <span className="w-24 shrink-0 text-tiny tabular-nums text-slate-500">{day(e.at)}</span>
               <span className="w-24 shrink-0 truncate text-tiny font-bold text-slate-600">
                 {who(e.actor)}
               </span>

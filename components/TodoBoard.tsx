@@ -87,14 +87,14 @@ export default function TodoBoard({ items, role }: { items: TodoItem[]; role: Ro
             className="h-4 w-4 accent-brand-600"
           />
           밀린 것만
-          <span className="text-micro font-semibold text-slate-400">
+          <span className="text-tiny font-semibold text-slate-500">
             {OVERDUE_AT}일 이상 정체 · 지급일 지남
           </span>
         </label>
-        <span className="text-tiny font-bold tabular-nums text-slate-400">
+        <span className="text-tiny font-bold tabular-nums text-slate-500">
           {shown.length}건
           {/* 걸러서 몇 건이 빠졌는지 적는다 — 안 적으면 걸러진 목록이 전부처럼 보인다 */}
-          {filtered && <span className="ml-1 font-semibold text-slate-300">/ 전체 {items.length}건</span>}
+          {filtered && <span className="ml-1 font-semibold text-slate-500">/ 전체 {items.length}건</span>}
         </span>
       </div>
 
@@ -120,13 +120,13 @@ export default function TodoBoard({ items, role }: { items: TodoItem[]; role: Ro
                   <h2 className="text-base font-black tracking-[-0.01em] text-slate-800">{g}</h2>
                   <span className="flex items-baseline gap-1">
                     <span className={`text-lead font-black tabular-nums ${
-                      list.length > 0 ? 'text-slate-700' : 'text-slate-300'
+                      list.length > 0 ? 'text-slate-700' : 'text-slate-500'
                     }`}>
                       {list.length}
                     </span>
                     {/* 이 띠에서 걸러 빠진 것이 있으면 전체도 적는다 */}
                     {list.length !== total && (
-                      <span className="text-tiny font-semibold tabular-nums text-slate-300">/ {total}</span>
+                      <span className="text-tiny font-semibold tabular-nums text-slate-500">/ {total}</span>
                     )}
                   </span>
                 </header>
@@ -151,12 +151,12 @@ export default function TodoBoard({ items, role }: { items: TodoItem[]; role: Ro
                       >
                         <header className="flex items-baseline gap-1.5 px-0.5 pb-2">
                           <h3 className={`min-w-0 flex-1 truncate text-tiny font-black tracking-[0.02em] ${
-                            cards.length > 0 ? 'text-slate-600' : 'text-slate-300'
+                            cards.length > 0 ? 'text-slate-600' : 'text-slate-500'
                           }`}>
                             {label}
                           </h3>
                           <span className={`text-tiny font-bold tabular-nums ${
-                            cards.length > 0 ? 'text-slate-700' : 'text-slate-300'
+                            cards.length > 0 ? 'text-slate-700' : 'text-slate-500'
                           }`}>
                             {cards.length}
                           </span>
@@ -239,7 +239,7 @@ function TodoCard({ t }: { t: TodoItem }) {
         {t.urgencyLabel && (
           <span
             className={`shrink-0 text-tiny font-bold tabular-nums ${
-              t.overdue ? 'text-red-600' : 'text-slate-400'
+              t.overdue ? 'text-red-600' : 'text-slate-500'
             }`}
           >
             {t.urgencyLabel}

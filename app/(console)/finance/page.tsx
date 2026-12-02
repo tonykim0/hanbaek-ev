@@ -273,7 +273,7 @@ function Summary({
     <section className={`${PANEL} flex flex-col gap-4 p-5 sm:p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div>
-          <p className="mb-1 text-micro font-black tracking-[0.14em] text-brand-700">{eyebrow}</p>
+          <p className="mb-1 text-tiny font-black tracking-[0.14em] text-brand-700">{eyebrow}</p>
           <h2 className={TEXT.section}>{title}</h2>
         </div>
         {side && <div className="flex flex-wrap items-center gap-1.5">{side}</div>}
@@ -343,7 +343,7 @@ function MonthTable({
   const yearIn = rows.reduce((sum, row) => sum + row.income, 0);
   const yearOut = rows.reduce((sum, row) => sum + row.outgo, 0);
   const amount = (v: number, row: { future: boolean }) =>
-    v !== 0 ? won(v) : <span className="text-slate-300">{row.future ? '—' : '0'}</span>;
+    v !== 0 ? won(v) : row.future ? <span className="text-slate-300">—</span> : <span className="text-slate-500">0</span>;
 
   return (
     <Frame min={isAdmin ? '640px' : '420px'}>

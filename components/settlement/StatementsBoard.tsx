@@ -183,10 +183,10 @@ export default function StatementsBoard({
             </select>
           </div>
         )}
-        <span className="text-tiny font-bold tabular-nums text-slate-400">
+        <span className="text-tiny font-bold tabular-nums text-slate-500">
           {shown.length}건
           {/* 걸러서 몇 건이 빠졌는지 적는다 — 안 적으면 걸러진 목록이 전부처럼 보인다 */}
-          {filtered && <span className="ml-1 font-semibold text-slate-300">/ 전체 {batches.length}건</span>}
+          {filtered && <span className="ml-1 font-semibold text-slate-500">/ 전체 {batches.length}건</span>}
         </span>
         {seesAll && (
           <Link
@@ -248,7 +248,7 @@ export default function StatementsBoard({
               >
                 합계
                 {filtered && (
-                  <span className="ml-1.5 font-semibold text-slate-400">
+                  <span className="ml-1.5 font-semibold text-slate-500">
                     {month !== ALL && `${month.slice(0, 4)}년 ${Number(month.slice(5))}월 · `}
                     {shown.length}/{batches.length}배치
                   </span>
@@ -368,7 +368,7 @@ function TodoCell({
 
   // 열람 전용 — 행동 없이 사실만
   if (!canEdit || !b.org) {
-    return attached ?? <span className="text-small text-slate-300">계산서 미첨부</span>;
+    return attached ?? <span className="text-small text-slate-500">계산서 미첨부</span>;
   }
 
   /*
@@ -418,7 +418,7 @@ function RowAttach({
   return (
     <span>
       <label className={`text-small font-bold transition ${
-        busy ? 'text-slate-400' : 'cursor-pointer text-slate-500 hover:text-brand-800'
+        busy ? 'text-slate-500' : 'cursor-pointer text-slate-500 hover:text-brand-800'
       }`}>
         {busy ? '올리는 중…' : label}
         <input {...inputProps} className="hidden" />

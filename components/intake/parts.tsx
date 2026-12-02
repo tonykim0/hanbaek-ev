@@ -22,7 +22,7 @@ export function Card({
     <section className="rounded-2xl border border-slate-200 bg-white p-5">
       <div className="mb-3">
         <h2 className="text-base font-black tracking-[-0.02em] text-slate-900">{title}</h2>
-        {note && <p className="mt-0.5 text-tiny text-slate-400">{note}</p>}
+        {note && <p className="mt-0.5 text-tiny text-slate-500">{note}</p>}
       </div>
       {children}
     </section>
@@ -49,11 +49,11 @@ export function Field({
 }) {
   return (
     <label id={anchor} className={`block scroll-mt-24 ${span ? 'sm:col-span-2' : ''}`}>
-      <span className={`mb-1 flex items-baseline gap-1.5 text-tiny font-bold tracking-[0.06em] ${issue ? 'text-red-700' : 'text-slate-400'}`}>
+      <span className={`mb-1 flex items-baseline gap-1.5 text-tiny font-bold tracking-[0.06em] ${issue ? 'text-red-700' : 'text-slate-500'}`}>
         {label}
         {required && <span className="text-red-500">*</span>}
         {auto && (
-          <span className="rounded bg-brand-100 px-1 py-0.5 text-[9px] font-bold text-brand-800">
+          <span className="rounded bg-brand-100 px-1 py-0.5 text-tiny font-bold leading-tight text-brand-800">
             판독
           </span>
         )}
@@ -64,7 +64,7 @@ export function Field({
       </span>
       {issue
         ? <span className="mt-1 block text-base font-bold text-red-700">{issue}</span>
-        : hint && <span className="mt-1 block text-tiny text-slate-400">{hint}</span>}
+        : hint && <span className="mt-1 block text-tiny text-slate-500">{hint}</span>}
     </label>
   );
 }
@@ -77,17 +77,17 @@ export function Field({
  */
 export function Finding({ finding }: { finding: DocFinding }) {
   if (!finding.checked) {
-    return <p className="mt-1.5 text-micro text-slate-400">검수하지 못했습니다</p>;
+    return <p className="mt-1.5 text-tiny text-slate-500">검수하지 못했습니다</p>;
   }
   if (finding.ok) {
     return (
-      <p className="mt-1.5 text-micro font-bold text-brand-700">이상없음</p>
+      <p className="mt-1.5 text-tiny font-bold text-brand-700">이상없음</p>
     );
   }
   return (
     <ul className="mt-1.5 flex flex-col gap-0.5">
       {finding.issues.map((x) => (
-        <li key={x} className="text-micro leading-snug text-amber-900">
+        <li key={x} className="text-tiny leading-snug text-amber-900">
           · {x}
         </li>
       ))}
@@ -156,7 +156,7 @@ export function QtyGrid<R extends string>({
           onChange={(e) => onChange(k, num(e))}
           className={FIELD}
         />
-        <span className="shrink-0 text-sm text-slate-400">기</span>
+        <span className="shrink-0 text-sm text-slate-500">기</span>
       </span>
     );
   }
@@ -204,7 +204,7 @@ export function QtyGrid<R extends string>({
                         onChange={(e) => onChange(k, num(e))}
                         className="w-[72px] rounded-lg border border-slate-200 px-2 py-1 text-center text-sm tabular-nums text-slate-900 placeholder:text-slate-300 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
                       />
-                      <span className="text-small text-slate-400">기</span>
+                      <span className="text-small text-slate-500">기</span>
                     </span>
                   </td>
                 );

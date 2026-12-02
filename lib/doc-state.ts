@@ -21,8 +21,8 @@ export function docState(doc: ProjectDocument | undefined, req: DocReq): { label
   // 제출된 것은 통과로 본다 — 반려하지 않는 한 계약 완료를 막지 않는다
   if (doc && doc.status === 'uploaded') return { label: '제출됨', tone: 'text-brand-700' };
   if (doc && doc.status === 'approved') return { label: '확인함', tone: 'text-brand-700' };
-  if (req === 'o') return { label: '해당없음', tone: 'text-slate-400' };
+  if (req === 'o') return { label: '해당없음', tone: 'text-slate-500' };
   return req === 'm'
     ? { label: '미제출', tone: 'text-red-700' }
-    : { label: '미제출', tone: 'text-slate-400' };
+    : { label: '미제출', tone: 'text-slate-500' };
 }

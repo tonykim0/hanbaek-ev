@@ -128,7 +128,7 @@ export function ProgressLog({
           */}
         {body.trim() && (
           <span
-            className={`rounded-tag px-1.5 py-0.5 text-micro font-black ${
+            className={`rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-black ${
               isHanbaek ? 'bg-slate-900 text-white' : 'bg-brand-600 text-white'
             }`}
           >
@@ -219,14 +219,14 @@ function NoteItem({
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-baseline gap-2 overflow-hidden">
           <span
-            className={`shrink-0 rounded-tag px-1.5 py-0.5 text-micro font-black ${
+            className={`shrink-0 rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-black ${
               byHanbaek ? 'bg-slate-900 text-white' : 'bg-brand-100 text-brand-900'
             }`}
           >
             {note.author}
           </span>
           <span className={`shrink-0 tabular-nums ${TEXT.meta}`}>{note.at}</span>
-          {fresh && <span className="shrink-0 rounded-tag bg-amber-500 px-1.5 py-0.5 text-micro font-black text-white">새 글</span>}
+          {fresh && <span className="shrink-0 rounded-tag bg-amber-500 px-1.5 py-0.5 text-tiny leading-tight font-black text-white">새 글</span>}
           {note.editedAt && (
             <span className={`shrink-0 ${TEXT.meta}`} title={`${note.editedAt} 에 고침`}>
               수정됨

@@ -77,7 +77,7 @@ export default function NotificationList({ items, viewingAs, biz = 'ev' }: {
           {list.length}건 · 안 읽음 {unread}
         </span>
         {viewingAs ? (
-          <span className="ml-auto text-tiny font-bold text-slate-400">{viewingAs} 계정으로 보는 중 — 읽음은 바뀌지 않습니다</span>
+          <span className="ml-auto text-tiny font-bold text-slate-500">{viewingAs} 계정으로 보는 중 — 읽음은 바뀌지 않습니다</span>
         ) : (
           <span className="ml-auto flex items-center gap-2">
             <Err>{error}</Err>
@@ -105,15 +105,15 @@ export default function NotificationList({ items, viewingAs, biz = 'ev' }: {
                       {headOf(n)}
                     </span>
                     {/* 갈래 꼬리표 — 현장 알림은 탭(계약·시공·기성), 공지 메모는 「공지」, 담당의 정기 알림은 「AI에이전트」 */}
-                    <span className="rounded-tag bg-slate-100 px-1.5 py-0.5 text-micro font-bold text-slate-500">
+                    <span className="rounded-tag bg-slate-100 px-1.5 py-0.5 text-tiny leading-tight font-bold text-slate-500">
                       {laneOf(n)}
                     </span>
-                    <span className={`rounded-tag px-1.5 py-0.5 text-micro font-black ${
+                    <span className={`rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-black ${
                       n.author === '한백' ? 'bg-slate-900 text-white' : 'bg-brand-100 text-brand-900'
                     }`}>
                       {n.author}
                     </span>
-                    <span className="ml-auto shrink-0 text-tiny tabular-nums text-slate-400">{n.at}</span>
+                    <span className="ml-auto shrink-0 text-tiny tabular-nums text-slate-500">{n.at}</span>
                   </span>
                   <span className={`mt-1 line-clamp-2 whitespace-pre-wrap break-keep text-base leading-relaxed ${n.read ? 'text-slate-500' : 'text-slate-800'}`}>
                     {n.title && <span className="mr-1.5"><Tag tone={toneOf(n)}>{n.title}</Tag></span>}

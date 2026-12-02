@@ -494,7 +494,7 @@ export default function PluglinkEditor() {
                   <input inputMode="numeric" value={e.price ?? ''} onChange={(ev) => setEtc(i, { price: num(ev.target.value) })} placeholder="단가" className={`${contractInputClass} !w-32 text-right`} />
                   <span className="text-sm text-gray-500">원</span>
                   {f.etc.length > 1 && (
-                    <button type="button" onClick={() => set({ etc: f.etc.filter((_, k) => k !== i) })} className="text-xs font-bold text-slate-400 hover:text-red-700">빼기</button>
+                    <button type="button" onClick={() => set({ etc: f.etc.filter((_, k) => k !== i) })} className="text-xs font-bold text-slate-500 hover:text-red-700">빼기</button>
                   )}
                 </div>
               ))}

@@ -60,8 +60,7 @@ const TYPE: Array<[string, string, string]> = [
   ['text-lead', '14px', '카드 표제 · 하는 일 단추 · 목록 행 제목'],
   ['text-base', '13px', '본문 · 표 안의 값 · 입력칸'],
   ['text-small', '12px', '보조 설명 · 보조 단추 · 좁은 표 칸'],
-  ['text-tiny', '11px', '라벨 · 표 머리 · 실패 문구'],
-  ['text-micro', '10px', '꼬리표 · 단위'],
+  ['text-tiny', '11px', '라벨 · 표 머리 · 실패 문구 · 꼬리표 · 단위 — 가장 작은 글자'],
 ];
 
 /* 빈 값 네 가지 — 무엇이 없는지가 아니라 「왜 없는지」로 갈린다 */
@@ -95,7 +94,7 @@ export default function DesignPage() {
                 {BRAND.map(([n, cls]) => (
                   <div key={n}>
                     <div className={`h-9 rounded-tag ${cls}`} />
-                    <p className="mt-0.5 text-micro font-bold tabular-nums text-slate-500">{n}</p>
+                    <p className="mt-0.5 text-tiny font-bold tabular-nums text-slate-500">{n}</p>
                   </div>
                 ))}
               </div>
@@ -138,7 +137,7 @@ export default function DesignPage() {
           {SLATE_USE.map(([name, cls, use]) => (
             <div key={name} className="flex items-center gap-2 border-b border-slate-100 py-1.5">
               <span className={`h-4 w-4 shrink-0 rounded-tag border border-slate-200 ${cls}`} />
-              <code className="w-20 shrink-0 text-micro font-bold text-slate-600">{name}</code>
+              <code className="w-20 shrink-0 text-tiny font-bold text-slate-600">{name}</code>
               <span className="text-tiny text-slate-500">{use}</span>
             </div>
           ))}
@@ -149,10 +148,10 @@ export default function DesignPage() {
         <div className="flex flex-col divide-y divide-slate-100">
           {TYPE.map(([cls, px, use]) => (
             <div key={cls} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
-              <code className="w-24 shrink-0 text-micro font-bold text-brand-700">{cls}</code>
-              <span className="w-12 shrink-0 text-micro tabular-nums text-slate-400">{px}</span>
+              <code className="w-24 shrink-0 text-tiny font-bold text-brand-700">{cls}</code>
+              <span className="w-12 shrink-0 text-tiny tabular-nums text-slate-500">{px}</span>
               <span className={`${cls} font-bold text-slate-800`}>한백 신재생사업관리 0123</span>
-              <span className="ml-auto text-tiny text-slate-400">{use}</span>
+              <span className="ml-auto text-tiny text-slate-500">{use}</span>
             </div>
           ))}
         </div>
@@ -177,7 +176,7 @@ export default function DesignPage() {
             ['meta', '곁글 — 가장 옅은 글자', '2/5 · 10-07 14:22 대조 · 해당되는 현장만'],
           ] as const).map(([key, use, sample]) => (
             <div key={key} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
-              <code className="w-24 shrink-0 text-micro font-bold text-brand-700">TEXT.{key}</code>
+              <code className="w-24 shrink-0 text-tiny font-bold text-brand-700">TEXT.{key}</code>
               <span className={TEXT[key]}>{sample}</span>
               <span className={`ml-auto ${TEXT.meta}`}>{use}</span>
             </div>
@@ -197,9 +196,9 @@ export default function DesignPage() {
             ([cls, px, use]) => (
               <div key={cls} className="w-[190px]">
                 <div className={`flex h-16 items-center justify-center border border-slate-200 bg-slate-50 ${cls}`}>
-                  <code className="text-micro font-bold text-slate-500">{cls}</code>
+                  <code className="text-tiny font-bold text-slate-500">{cls}</code>
                 </div>
-                <p className="mt-1 text-tiny text-slate-400">{px} · {use}</p>
+                <p className="mt-1 text-tiny text-slate-500">{px} · {use}</p>
               </div>
             )
           )}
@@ -232,7 +231,7 @@ export default function DesignPage() {
             <Btn size="sm" kind="stop">반려 확정</Btn>
             <Btn size="sm" kind="quiet">입력</Btn>
             <Btn size="sm" kind="undo">삭제</Btn>
-            <span className="text-tiny text-slate-400">표·카드 안 — 크기는 이 둘뿐이다</span>
+            <span className="text-tiny text-slate-500">표·카드 안 — 크기는 이 둘뿐이다</span>
           </Part>
 
           <Part label="배지">
@@ -241,12 +240,12 @@ export default function DesignPage() {
             <Badge tone="warn">청구 가능</Badge>
             {/* 멈춤은 색이 아니라 무게로 말한다 — 어느 단계도 아니기 때문이다 */}
             <Badge tone="hold">계약중단</Badge>
-            <span className="text-tiny text-slate-400">한 건에 하나 — 지금 있는 자리</span>
+            <span className="text-tiny text-slate-500">한 건에 하나 — 지금 있는 자리</span>
           </Part>
 
           <Part label="큰 배지">
             <Badge tone="stage" size="lg">계약검토</Badge>
-            <span className="text-tiny text-slate-400">
+            <span className="text-tiny text-slate-500">
               그 화면에서 제일 먼저 읽는 자리 하나에만 — 지금은 현장 상세 머리말의 단계뿐이다
             </span>
           </Part>
@@ -255,7 +254,7 @@ export default function DesignPage() {
             <Tag tone="stop">반려 2</Tag>
             <Tag tone="warn">확인 필요</Tag>
             <Tag tone="mute">단가 미지정</Tag>
-            <span className="text-tiny text-slate-400">여럿이 붙는다 — 그 안에서 세어진 것</span>
+            <span className="text-tiny text-slate-500">여럿이 붙는다 — 그 안에서 세어진 것</span>
           </Part>
 
           {/* 메뉴 이름 바로 뒤의 건수 — 사이드바 할 일 · 상단 바 안 읽은 공지 · 알림이 이 하나다(2026-11-10) */}
@@ -281,21 +280,21 @@ export default function DesignPage() {
           <Part label="고르는 칩">
             <Choice on>플러그링크</Choice>
             <Choice on={false}>SK일렉링크</Choice>
-            <span className="text-tiny text-slate-400">
+            <span className="text-tiny text-slate-500">
               여럿 중에 켜고 끄는 것(필터 · 다중 선택) — 고른 것은 사업 색으로 채운 한 모양이다
             </span>
           </Part>
 
           <Part label="되돌리기">
             <Clear />
-            <span className="text-tiny text-slate-400">거는 자리 곁에 — 걸린 조건이 있을 때만 그린다</span>
+            <span className="text-tiny text-slate-500">거는 자리 곁에 — 걸린 조건이 있을 때만 그린다</span>
           </Part>
 
           <Part label="값">
             <Val value="플러그링크" />
             <Val value={null} when="miss" />
             <Val value={null} when="wait" />
-            <span className="text-tiny text-slate-400">
+            <span className="text-tiny text-slate-500">
               값이 있으면 값, 없으면 그 없음의 종류를 보여준다 — 빈 자리를 지우지 않는다
             </span>
           </Part>
@@ -304,7 +303,7 @@ export default function DesignPage() {
             <input placeholder="비어 있음" className={`${FIELD} w-[180px]`} />
             <input defaultValue="채워진 값" className={`${FIELD} w-[180px]`} />
             <input defaultValue="1,250,000" className={`${FIELD_CELL} w-[110px]`} />
-            <span className="text-tiny text-slate-400">좁은 칸은 표 안에서만</span>
+            <span className="text-tiny text-slate-500">좁은 칸은 표 안에서만</span>
           </Part>
 
           <Part label="띠">
@@ -328,7 +327,7 @@ export default function DesignPage() {
           <Part label="누른 뒤">
             <Err>고치지 못했습니다.</Err>
             <Saved />
-            <span className="text-tiny text-slate-400">누른 단추 옆에 붙인다. 화면 위에 모아 두지 않는다</span>
+            <span className="text-tiny text-slate-500">누른 단추 옆에 붙인다. 화면 위에 모아 두지 않는다</span>
           </Part>
 
           <Part label="빈 목록">
@@ -339,7 +338,7 @@ export default function DesignPage() {
             <div className="w-full">
               <p className="pb-2 text-base text-slate-600">카드 안에서 층을 나누는 가장 약한 수단</p>
               <HR />
-              <p className="pt-2 text-tiny text-slate-400">
+              <p className="pt-2 text-tiny text-slate-500">
                 여백 → 얇은 선(HR) → 배경색 → 테두리. 테두리는 마지막 수단이다(화면 규칙 1)
               </p>
             </div>
@@ -350,7 +349,7 @@ export default function DesignPage() {
       <Section title="갈래" note="섞이면 안 되는 두엇은 필터가 아니라 갈래로 가른다. 하나뿐이면 안 그린다">
         <div className="flex flex-col gap-2">
           <Segments value="영업비" options={[{ key: '영업비', count: 7 }, { key: '시공비', count: 3 }]} />
-          <p className="text-tiny text-slate-400">
+          <p className="text-tiny text-slate-500">
             필터는 「전체」가 기본이라 섞인 것을 먼저 보여주고 좁힌다. 갈래는 섞인 자리가 없다 —
             지급이 그렇다(배치가 구분마다 따로 끊긴다). 안 보고 있는 쪽의 건수를 적어 감춘 것이 되지 않게 한다.
           </p>
@@ -383,7 +382,7 @@ export default function DesignPage() {
             </tbody>
           </table>
         </div>
-        <p className="pt-2 text-tiny text-slate-400">
+        <p className="pt-2 text-tiny text-slate-500">
           예외는 금액(오른쪽)과 현장(왼쪽) 둘로 끝이다 — 셋째 예외를 만들면 다시 「제각각」이다.
           머리는 접히지 않는다 — 좁으면 표가 가로로 밀린다.
         </p>
@@ -395,7 +394,7 @@ export default function DesignPage() {
             <div key={when} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
               <span className="w-24 shrink-0">{node}</span>
               <span className="w-40 shrink-0 text-tiny font-bold text-slate-600">{when}</span>
-              <span className="text-tiny text-slate-400">{why}</span>
+              <span className="text-tiny text-slate-500">{why}</span>
             </div>
           ))}
         </div>
@@ -423,7 +422,7 @@ function Section({ title, note, children }: { title: string; note: string; child
     <section className="rounded-panel border border-slate-200 bg-white p-5 sm:p-6">
       <div className="mb-4">
         <h2 className="text-h3 font-black text-slate-900">{title}</h2>
-        <p className="mt-0.5 text-tiny text-slate-400">{note}</p>
+        <p className="mt-0.5 text-tiny text-slate-500">{note}</p>
       </div>
       {children}
     </section>
@@ -433,7 +432,7 @@ function Section({ title, note, children }: { title: string; note: string; child
 function Part({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-100 pt-4 first:border-t-0 first:pt-0">
-      <span className="w-16 shrink-0 text-tiny font-bold text-slate-400">{label}</span>
+      <span className="w-16 shrink-0 text-tiny font-bold text-slate-500">{label}</span>
       {children}
     </div>
   );

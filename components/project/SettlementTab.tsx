@@ -179,7 +179,7 @@ export function ReceivableTab({
             key={s.no}
             className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-box border border-slate-200 border-l-[3px] px-4 py-3 ${STEP_STYLE[s.state]}`}
           >
-            <span className="w-10 shrink-0 text-tiny font-bold text-slate-400">{s.no}차</span>
+            <span className="w-10 shrink-0 text-tiny font-bold text-slate-500">{s.no}차</span>
             <div className="min-w-0 flex-1">
               <p className="text-lead font-bold text-slate-800">
                 {s.trigger === '해당없음' ? '해당없음' : `${triggerLabel(s.trigger)} · ${s.basisLabel}`}
@@ -282,7 +282,7 @@ function SafetyFeeFact({
     <div
       className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-box border border-slate-200 border-l-[3px] px-4 py-3 ${showValue ? STEP_STYLE[state === 'none' ? 'waiting' : state] : STEP_STYLE.na}`}
     >
-      <span className="w-10 shrink-0 text-tiny font-bold text-slate-400">수수료</span>
+      <span className="w-10 shrink-0 text-tiny font-bold text-slate-500">수수료</span>
       <div className="min-w-0 flex-1">
         <p className="text-lead font-bold text-slate-800">전기안전점검수수료</p>
         {/* 자리는 배지가 말한다 — 여기는 무슨 돈인지만 (같은 말을 두 번 두지 않는다, 화면 규칙 5) */}
@@ -490,7 +490,7 @@ function ReceiptList({
   if (state === 'none') {
     return wanted ? (
       <div className="mt-1.5 flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-1.5">
-        <span className="shrink-0 text-tiny font-bold text-slate-400">영수증</span>
+        <span className="shrink-0 text-tiny font-bold text-slate-500">영수증</span>
         <span className="text-small font-bold text-amber-700">미제출</span>
         <span className="text-tiny text-slate-500">협력사가 시공 탭 준공 구간에서 올린다</span>
       </div>
@@ -504,7 +504,7 @@ function ReceiptList({
       */}
       {state === 'rejected' && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="shrink-0 text-tiny font-bold text-slate-400">영수증</span>
+          <span className="shrink-0 text-tiny font-bold text-slate-500">영수증</span>
           <span className="text-small font-bold text-red-700">반려</span>
           <span className="text-tiny text-slate-500">
             {files.length > 0
@@ -516,7 +516,7 @@ function ReceiptList({
       {state === 'rejected' && reason && <RejectReason>{reason}</RejectReason>}
       {files.map((f) => (
         <div key={f.url} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="shrink-0 text-tiny font-bold text-slate-400">영수증</span>
+          <span className="shrink-0 text-tiny font-bold text-slate-500">영수증</span>
           <a
             href={fileHref(f.url)}
             download={f.name}
@@ -526,7 +526,7 @@ function ReceiptList({
           </a>
           {/* 누가 언제 올렸나 — 협력사가 내는 서류라 그 사실이 크기보다 중요하다 */}
           {f.uploadedAt && (
-            <span className="shrink-0 text-tiny tabular-nums text-slate-400">
+            <span className="shrink-0 text-tiny tabular-nums text-slate-500">
               {f.uploadedAt.slice(0, 10)}
               {f.uploadedBy && ` · ${f.uploadedBy}`}
             </span>
@@ -654,7 +654,7 @@ function RuleFact({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-tiny font-bold tracking-[0.04em] text-slate-400">정산 규칙</span>
+      <span className="text-tiny font-bold tracking-[0.04em] text-slate-500">정산 규칙</span>
       {editing && choices ? (
         <>
           <select
@@ -740,7 +740,7 @@ function ContractLines(
                 <Td tight className="whitespace-nowrap py-2 font-bold text-slate-800">
                   {l.termYears}년 × {l.qty}대
                   {[l.replType, l.powerType].filter(Boolean).length > 0 && (
-                    <span className="ml-1.5 text-tiny font-semibold text-slate-400">
+                    <span className="ml-1.5 text-tiny font-semibold text-slate-500">
                       {[l.replType && replLabel(cpo, l.replType), l.powerType]
                         .filter(Boolean).join(' · ')}
                     </span>
@@ -750,7 +750,7 @@ function ContractLines(
                   {l.rule ? (
                     l.rule.caseName
                   ) : (
-                    <span className="text-slate-400">{canPick ? '미지정 — 위 「지급조건」에서 고릅니다' : '미지정'}</span>
+                    <span className="text-slate-500">{canPick ? '미지정 — 위 「지급조건」에서 고릅니다' : '미지정'}</span>
                   )}
                 </Td>
                 {/*
@@ -926,7 +926,7 @@ function PayConditions({
                 )}
               </div>
               {(opts || turnkey !== null) && (
-                <p className="mt-1 text-tiny tabular-nums text-slate-400">
+                <p className="mt-1 text-tiny tabular-nums text-slate-500">
                   {opts && `${opts.usedAxes.join(' · ')} 후보 ${opts.exact.length}건`}
                   {turnkey !== null && (
                     <span className="ml-2 text-slate-500">
@@ -1003,7 +1003,7 @@ function PaymentSection({
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className="text-h3 font-black text-slate-900">지급관리</h2>
-          <span className="text-tiny text-slate-400">계약 {totalQty}대 기준</span>
+          <span className="text-tiny text-slate-500">계약 {totalQty}대 기준</span>
         </div>
         {/* 거래명세서는 이 데이터에서 유도된다 — 같은 것의 다른 면 (지급 내역이 그리로 합쳐졌다) */}
         <Link href="/statements" className="text-tiny font-bold text-brand-700 hover:underline">
@@ -1117,7 +1117,7 @@ function PaymentSection({
         });
         const unitCell = (unit: number | 'mixed' | null) =>
           unit === null ? <span className="text-slate-300">—</span>
-          : unit === 'mixed' ? <span className="text-tiny font-semibold text-slate-400">라인별</span>
+          : unit === 'mixed' ? <span className="text-tiny font-semibold text-slate-500">라인별</span>
           : won(unit);
         return (
         <div className="overflow-x-auto rounded-box border border-slate-200">
@@ -1164,7 +1164,7 @@ function PaymentSection({
                   <Td money className="whitespace-nowrap font-black text-slate-900">
                     {won(r.steps.due)}
                     {r.manualAdjust !== 0 && (
-                      <span className="block text-tiny font-semibold text-slate-400">
+                      <span className="block text-tiny font-semibold text-slate-500">
                         조정 {r.manualAdjust > 0 ? '+' : ''}{won(r.manualAdjust)} 포함
                       </span>
                     )}
@@ -1234,7 +1234,7 @@ function PaymentSection({
                                 뒤늦게 붙은 몫만 다음 회차로 흘러간다 — 지급 전에 붙은 것은
                                 이 회차에서 이미 빠졌으므로 상계할 것이 없다.
                               */}
-                              {adjAfter !== 0 && no === 1 && <span className="text-slate-400"> · 2차에서 상계</span>}
+                              {adjAfter !== 0 && no === 1 && <span className="text-slate-500"> · 2차에서 상계</span>}
                             </span>
                           )}
                           {/* 턴키 상계는 시공비 잔금에 얹힌다(payoutSidesOf) — 잔금 칸이 왜 30% 보다 작은지 그 자리에서 말한다 */}
@@ -1455,7 +1455,7 @@ function AdjustBox({
     <div className="mt-3 rounded-box border border-slate-200 bg-white">
       <div className="flex flex-wrap items-baseline gap-2 px-3.5 pb-2 pt-3">
         <h3 className="text-base font-black text-slate-900">조정 내역</h3>
-        <span className="text-tiny text-slate-400">{list.length}건</span>
+        <span className="text-tiny text-slate-500">{list.length}건</span>
         {canReview && !open && (
           <span className="ml-auto">
             <Btn size="sm" kind="quiet" onClick={() => setOpen(true)}>조정 적기</Btn>
@@ -1465,7 +1465,7 @@ function AdjustBox({
 
       {/* 표로 세운다 — 금액은 자릿수를 맞춰 훑는 자리다 */}
       {list.length === 0 ? (
-        <p className="px-3.5 pb-3 text-tiny text-slate-400">0건</p>
+        <p className="px-3.5 pb-3 text-tiny text-slate-500">0건</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="text-center w-full min-w-[540px] text-small">
@@ -1488,7 +1488,7 @@ function AdjustBox({
                   <Td tight className="whitespace-nowrap py-2 text-slate-600">{e.category}</Td>
                   {/* 회차를 안 정한 옛 줄은 「총액」이다 — 빈칸으로 두면 안 적힌 것과 구별이 안 된다 */}
                   <Td tight className="whitespace-nowrap py-2 text-slate-600">
-                    {e.step === null ? <span className="text-slate-400">총액</span> : `${e.step}차`}
+                    {e.step === null ? <span className="text-slate-500">총액</span> : `${e.step}차`}
                   </Td>
                   {/* 나가는 돈과 빼는 돈이 한눈에 갈려야 한다 — 부호와 색이 같이 말한다 */}
                   <Td tight money className={`whitespace-nowrap py-2 font-black ${
@@ -1652,7 +1652,7 @@ function Cell({
 }) {
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
-      {/* 칸 이름표도 tiny 다 — micro 는 단위·꼬리표 자리다 */}
+      {/* 칸 이름표도 tiny 다 */}
       <span className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</span>
       {children}
     </div>
@@ -1739,7 +1739,7 @@ function PayNoteBox({
     <div className="rounded-box border border-slate-200 bg-white p-3.5">
       <div className="mb-2 flex items-baseline gap-2">
         <h3 className="text-base font-black text-slate-900">진행현황 및 메모</h3>
-        <span className="text-tiny text-slate-400">{entries.length}건</span>
+        <span className="text-tiny text-slate-500">{entries.length}건</span>
         <span className="self-center"><Badge tone="hold">한백만 봄</Badge></span>
       </div>
 
@@ -1768,7 +1768,7 @@ function PayNoteBox({
           const { date, text } = split(line);
           return (
             <li key={`${i}-${line}`} className="flex items-baseline gap-2 rounded-box bg-slate-50 px-2.5 py-1.5">
-              {date && <span className="shrink-0 text-tiny tabular-nums text-slate-400">{date}</span>}
+              {date && <span className="shrink-0 text-tiny tabular-nums text-slate-500">{date}</span>}
               {editing === i ? (
                 <>
                   {/* 고칠 때만 입력칸이다(화면 규칙 4) — 평소에는 글자로 굳어 있다 */}
@@ -1840,7 +1840,7 @@ function PayNoteBox({
             </li>
           );
         })}
-        {entries.length === 0 && <li className="text-tiny text-slate-400">0건</li>}
+        {entries.length === 0 && <li className="text-tiny text-slate-500">0건</li>}
       </ul>
     </div>
   );
