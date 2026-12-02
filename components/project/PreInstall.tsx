@@ -341,8 +341,9 @@ function Lookup({ project }: { project: ProjectDetail['project'] }) {
         <Err>{lookErr}</Err>
       </GroupHead>
       {found && open && (
-        <div className="flex max-w-3xl flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <LookupResults
+            side
             charger={found.charger}
             subsidy={found.subsidy}
             meta={chargerMeta as IndexMeta}

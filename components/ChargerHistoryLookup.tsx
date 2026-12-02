@@ -380,15 +380,21 @@ export default function ChargerHistoryLookup({
  * /lookup 대비 너무 간소하다」). 기설치 조사 쪽은 결과를 글 몇 줄로 접어 적고 있었다 —
  * 판정·충전소명·설치 이력 표·매칭 경고가 다 빠져서, 대조하려면 결국 /lookup 을 한 번
  * 더 열어야 했다. 요약을 따로 만들면 언젠가 갈리므로 카드를 통째로 재사용한다.
+ *
+ * `side` — 두 카드를 나란히(DB1 왼쪽 · DB2 오른쪽) 둔다(2026-12-02 사용자 「계약관리 페이지에서 이력조회하면 DB1, 2가
+ * 나오는데 DB1 오른쪽에 DB2를 둬」). 기설치 조사가 쓴다 — 위아래로 쌓이면 DB2 가 화면 아래로 밀려 2 · 3 걸음이 멀어졌다.
+ * 카드는 그대로 둘이다(한 카드 · 한 표에 두 DB 를 섞지 않는다). 좁은 화면(lg 밑)에서는 다시 쌓는다.
+ * /lookup 은 폭이 880px 이라 나란히 두면 카드 속 숫자 칸이 접혀 그대로 쌓는다.
  */
-export function LookupResults({ charger, subsidy, meta, subsidyMeta }: {
+export function LookupResults({ charger, subsidy, meta, subsidyMeta, side = false }: {
   charger: LookupResult | null;
   subsidy: LookupResult<SubsidyRecord> | null;
   meta: IndexMeta;
   subsidyMeta: SubsidyMeta;
+  side?: boolean;
 }) {
   return (
-    <>
+    <div className={side ? 'grid items-start gap-3 lg:grid-cols-2' : 'contents'}>
       {charger && (
         <section className="flex flex-col gap-2">
           <SourceHeading tag="DB1" className="bg-sky-100 text-sky-800" />
@@ -411,6 +417,6 @@ export function LookupResults({ charger, subsidy, meta, subsidyMeta }: {
           <SubsidyHistoryResult result={subsidy} meta={subsidyMeta} />
         </section>
       )}
-    </>
+    </div>
   );
 }
