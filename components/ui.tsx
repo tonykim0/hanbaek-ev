@@ -15,6 +15,7 @@
  * 값을 바꿀 때 한 곳만 고친다.
  */
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import { IcPencil } from '@/components/icons';
 
 /* ── 말투(tone) ────────────────────────────────────────────────────────────
  * 색은 뜻이다. 빨강은 막는 것·틀린 것, 노랑은 사람이 봐야 하는 것, 초록은 진행·확인,
@@ -637,6 +638,45 @@ export function Val({
     return <Empty kind={when} />;
   }
   return <span className={`font-bold text-slate-800 ${className}`}>{value}</span>;
+}
+
+/* ── 눌러 고치는 값 ────────────────────────────────────────────────────────
+ * ★값 자체가 고치는 단추다★ (2026-12-03 사용자 — 현장 상세 머리말의 「수정」 · 「입력」 칩 열세 개가 값마다 붙어
+ * 사실보다 칩이 먼저 읽혔다. 「값을 눌러 그 칸만 고치기」를 골랐다).
+ *
+ * 평소엔 글자로 보인다(화면 규칙 4) — 손을 얹으면 옅은 사업 색 바탕과 값 뒤의 연필이 선다. 손이 없는 화면(폰)은
+ * 연필이 늘 선다 · 비어 있는 값(미지정)도 넣으라는 자리라 늘 선다. 이름(「운영사 수정」)은 손 얹을 때의 쪽지와
+ * 화면 읽기 글자가 말한다. 안쪽 여백만큼 바깥을 당겨(-mx) 값 글자가 라벨과 같은 열에 선다.
+ *
+ * ★못 고치는 사람에게는 쓰지 않는다★ — 그냥 글자다(못 하는 일은 눌리지 않게). 잠긴 까닭은 값 옆의 낱말이다.
+ */
+export function EditValue({ label, onClick, empty = false, hint, children }: {
+  /** 무엇을 고치나 — 「운영사」 → 쪽지 · 화면 읽기가 「운영사 수정」 */
+  label: string;
+  /** /design 처럼 그리기만 하는 자리는 뺀다 */
+  onClick?: () => void;
+  /** 비어 있는 값인가 — 연필을 늘 세운다 */
+  empty?: boolean;
+  /** 고치면 무엇이 바뀌나 — 쪽지에 덧붙인다 */
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={hint ? `${label} 수정 — ${hint}` : `${label} 수정`}
+      className="group/edit -mx-1.5 inline-flex items-baseline gap-1 rounded-ctl px-1.5 text-left transition hover:bg-brand-50 focus-visible:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+    >
+      <span className="min-w-0 break-keep">{children}</span>
+      <IcPencil
+        className={`inline-block h-[0.8em] w-[0.8em] shrink-0 self-center text-brand-700 transition ${
+          empty ? '' : 'opacity-0 group-hover/edit:opacity-100 group-focus-visible/edit:opacity-100 [@media(hover:none)]:opacity-100'
+        }`}
+      />
+      <span className="sr-only">{label} 수정</span>
+    </button>
+  );
 }
 
 /* ── 아무것도 없는 목록 ────────────────────────────────────────────────────

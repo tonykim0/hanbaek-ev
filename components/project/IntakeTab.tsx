@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import { reviewKindLabel } from '@/lib/review-labels';
 import type { ContractState, ProcessStatus, ProjectDetail, ProjectDocument } from '@/types/project';
-import { bizLabel, BUILDING_TYPES, CONTRACT_PARTIES, replLabel, TERM_YEARS } from '@/types/project';
+import { BUILDING_TYPES, CONTRACT_PARTIES, replLabel, TERM_YEARS } from '@/types/project';
 import {
   APPROVED_STATUS, canEnter, contractDocsLockedWhy, gateContextOf, nextStatusOf, partnerMayMove, prevStatusOf,
 } from '@/lib/process';
@@ -104,27 +104,23 @@ function SiteFacts(
     /*
      * 여기서는 읽기만 한다 — 같은 값을 한 화면에서 두 자리로 고치지 않는다(화면 규칙 5).
      *   현장관리번호 — 접수 번호 그 자체다. 어디서도 안 고친다.
-     *   사업구분·수전방식 — ★머리말에서 고친다★ (한백 지시 2026-09-10). 단가 케이스의
-     *     축이라 잠금·단가 해제가 붙고, 사업구분은 흐름까지 바꿔서 지금 서 있는 칸이 새
-     *     흐름에 있는지도 본다(저장소 setProjectAxes). 그 판정을 한 자리에 모아 두려고
-     *     머리말 하나만 고치는 자리를 갖는다.
+     *   사업구분 · 수전방식 · 계약서 수령일 — ★여기 없다★ (2026-12-03 사용자 「머리말에만」). 머리말에 같은 값이 있고
+     *     거기서 고친다(계약서 수령일은 머리말의 「계약접수일」이다). 사업구분 · 수전방식은 단가 케이스의 축이라 잠금 ·
+     *     단가 해제가 붙고, 사업구분은 흐름까지 바꾼다(저장소 setProjectAxes) — 그 판정을 머리말 한 자리에 모은다
+     *     (한백 지시 2026-09-10).
      *   교체유형 — ★아직 고치는 자리가 없다.★ 같은 축인데 머리말에 안 서 있어서다.
      *     운영사를 고치면 여기도 따라 눕는다(normalizeRepl) — 그것만 자동이다.
-     *   계약서 수령일·접수·확인 — 사람이 한 일의 기록이다. 각자 단추가 따로 있다.
+     *   접수 · 확인 — 사람이 한 일의 기록이다. 각자 단추가 따로 있다.
      */
     { label: '현장관리번호', value: project.mgmtNo },
-    { label: '사업구분', value: bizLabel(project.bizType) },
-    { label: '수전방식', value: project.powerType },
     // 안 가르는 운영사는 괄호를 떼고 「자체투자」 — 다른 화면과 같은 함수를 본다(replLabel)
     { label: '교체유형', value: project.replType
       ? replLabel(project.cpo, project.replType)
       : project.bizType ? '라인별로 다름' : null },
     /*
-     * 세 날짜가 순서대로 선다 — 계약서를 받은 날 · 협력사가 다 냈다고 누른 날 ·
-     * 한백이 확인한 날. 한 칸에 뭉치면 「누가 언제 무엇을 했나」가 사라진다.
-     * 이관 현장은 접수일과 확인일이 같은 값이다(노션에는 수령일만 있었다).
+     * 두 날짜가 순서대로 선다 — 협력사가 다 냈다고 누른 날 · 한백이 확인한 날(계약서를 받은 날은 머리말의
+     * 「계약접수일」). 한 칸에 뭉치면 「누가 언제 무엇을 했나」가 사라진다.
      */
-    { label: '계약서 수령일', value: project.createdAt },
     /*
      * 보완요청을 받은 계약에서는 이 날짜가 「접수」가 아니라 「재검토 요청」이다
      * (한백 지시 2026-08-25) — 협력사가 누른 단추 이름과 같아야 한다.

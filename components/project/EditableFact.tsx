@@ -13,15 +13,15 @@
  *   환경부 대기번호 — 접수 뒤에 환경부에서 오는 값이라 한백이 나중에 넣는다.
  *
  * 평소에는 글자로 굳어 있다. 늘 열린 입력칸으로 두면 옆을 지나가는 클릭에 값이 바뀐다.
- * 고치려면 「고치기」를 눌러야 하고, 그때만 이 칸이 한 줄을 통째로 쓴다 — 좁은 칸에
- * 입력창을 끼우면 긴 업체 이름이 눌린다.
+ * 고치려면 ★값을 누른다★(ui.tsx EditValue — 손을 얹으면 옅은 바탕 + 연필, 2026-12-03 사용자가 「수정」 · 「입력」
+ * 칩 열세 개 대신 골랐다). 그때만 이 칸이 한 줄을 통째로 쓴다 — 좁은 칸에 입력창을 끼우면 긴 업체 이름이 눌린다.
  *
- * 협력사에게는 「고치기」가 없다. 못 하는 일은 눌리지 않게 한다.
+ * 협력사에게는 값이 그냥 글자다. 못 하는 일은 눌리지 않게 한다.
  */
 import { useState } from 'react';
 import { DatePicker } from '@/components/DatePicker';
 import { useAction } from '@/lib/use-action';
-import { Btn, Empty, Err, FIELD, Picks, Val } from '@/components/ui';
+import { Btn, EditValue, Empty, Err, FIELD, Picks, Val } from '@/components/ui';
 
 export function EditableFact({
   label, value, canEdit, url, field, method = 'PATCH', empty = '—', placeholder,
@@ -75,7 +75,7 @@ export function EditableFact({
    */
   numeric?: boolean;
   /**
-   * 고칠 수 없는 까닭 — canEdit 이 false 일 때 「수정」 자리에 대신 적는다.
+   * 고칠 수 없는 까닭 — canEdit 이 false 일 때 값 옆에 적는다(값은 눌리지 않는 글자다).
    *
    * ★단추가 그냥 없으면 고장처럼 보인다★ (한백 지적 2026-09-14 — 「이거 항목들 수정
    * 가능하게끔 해줘야해」). 지급조건이 확정된 현장은 축·대수가 잠기는데(DetailView 의
@@ -188,48 +188,58 @@ export function EditableFact({
     );
   }
 
+  const open = () => { setDraft(seed); setEditing(true); };
+
   /*
-   * 줄 모양 — 라벨이 왼쪽 한 열에 서고, 값과 「수정」이 그 오른쪽에 붙는다.
+   * 줄 모양 — 라벨이 왼쪽 한 열에 서고, 값이 그 오른쪽에 붙는다.
    * 빈 값은 노랑(미지정)이 아니라 「—」다: 담당자·연락처는 없어도 되는 값이라
    * 「빠뜨렸다」가 아니다(화면 규칙 10 — 네 가지 빈 값은 서로 다른 말이다).
    */
   if (row) {
+    const shown = (
+      <span className={`text-small font-semibold ${value ? 'text-slate-800' : empty === '—' ? 'text-slate-300' : 'text-slate-500'}`}>
+        {value ?? empty}
+      </span>
+    );
     return (
       <div className="flex items-baseline gap-2">
         <dt className="w-20 shrink-0 text-tiny font-bold text-slate-500">{label}</dt>
         <dd className="flex min-w-0 flex-wrap items-baseline gap-1.5 break-keep">
-          <span className={`text-small font-semibold ${value ? 'text-slate-800' : empty === '—' ? 'text-slate-300' : 'text-slate-500'}`}>
-            {value ?? empty}
-          </span>
           {canEdit ? (
-            <Btn size="sm" kind="quiet" onClick={() => { setDraft(seed); setEditing(true); }}>
-              {value ? '수정' : '입력'}
-            </Btn>
-          ) : lockNote ? <LockNote note={lockNote} /> : null}
+            <EditValue label={label} empty={!value} onClick={open}>{shown}</EditValue>
+          ) : (
+            <>
+              {shown}
+              {lockNote && <LockNote note={lockNote} />}
+            </>
+          )}
         </dd>
       </div>
     );
   }
 
+  /* 비어 있음은 「빠뜨린 것」이라 노랑이다 — 아직 올 때가 아닌 것(—)과 다른 말이다 */
+  const shown = value ? <Val value={value} /> : <Empty kind="miss" label={empty === '—' ? undefined : empty} />;
   return (
     <div className="min-w-0">
       <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
-      {/* 고치는 칩은 값 옆에 붙는다 — 라벨 줄에 두면 라벨이 값보다 길어져 열이 어긋난다 */}
       <dd className="mt-0.5 flex flex-wrap items-baseline gap-1.5 break-keep">
-        {/* 비어 있음은 「빠뜨린 것」이라 노랑이다 — 아직 올 때가 아닌 것(—)과 다른 말이다 */}
-        {value ? <Val value={value} /> : <Empty kind="miss" label={empty === '—' ? undefined : empty} />}
         {canEdit ? (
-          <Btn size="sm" kind="quiet" onClick={() => { setDraft(seed); setEditing(true); }}>
-            {value ? '수정' : '입력'}
-          </Btn>
-        ) : lockNote ? <LockNote note={lockNote} /> : null}
+          <EditValue label={label} empty={!value} onClick={open}>{shown}</EditValue>
+        ) : (
+          <>
+            {shown}
+            {/* 잠긴 까닭은 값 옆이다 — 라벨 줄에 두면 라벨이 값보다 길어져 열이 어긋난다 */}
+            {lockNote && <LockNote note={lockNote} />}
+          </>
+        )}
       </dd>
     </div>
   );
 }
 
 /**
- * 잠긴 까닭 — 「수정」이 섰을 자리에 같은 크기로 선다.
+ * 잠긴 까닭 — 값 옆에 작은 글자로 선다.
  *
  * 단추가 아니라 상태다(화면 규칙 11 — 각진 것은 누르는 것, 이것은 안 눌린다).
  * 문장이 아니라 낱말로 적는다(규칙 2) — 어디서 푸는지만 말한다.

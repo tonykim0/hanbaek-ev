@@ -2,7 +2,8 @@
  * 아이콘 — 보드 카드의 칸 · 꼬리표 앞에 붙는 작은 그림 (2026-12-02 사용자 「카드 안에 다 줄글이고 텍스트여서 보기 어렵다」 ·
  * 「아이콘 좀 넣는건어때」).
  *
- * ★아이콘은 글자 앞에 붙는 표지다 — 아이콘만 두지 않는다★(되돌리기 「←」 칩 하나만 예외 — 이름은 title · aria-label).
+ * ★아이콘은 글자 앞에 붙는 표지다 — 아이콘만 두지 않는다★(예외 둘 — 보드 카드의 되돌리기 「←」 칩 · 눌러 고치는 값 뒤의 연필.
+ * 둘 다 이름은 title · 화면 읽기 글자가 말하고, 연필은 그 값 글자에 붙어 선다 — ui.tsx EditValue).
  * 색만으로 상태를 말하지 않는 것과 같은 까닭이다: 그림의 뜻은 사람마다 다르게 읽히고, 글자가 정본이다.
  * 같은 뜻에는 같은 그림을 쓴다 — 새 화면에서 아이콘이 필요하면 여기서 고르고, 없으면 여기에 더한다(/design 「아이콘」).
  *
@@ -130,6 +131,14 @@ export const IcArrowLeft = ({ className = INLINE }: IconProps) => (
   </Svg>
 );
 
+/** 고치기 — 눌러 고치는 값 뒤에 선다(ui.tsx EditValue) */
+export const IcPencil = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+    <path d="m15 5 4 4" />
+  </Svg>
+);
+
 /** /design 「아이콘」이 그린다 — 뜻과 함께 */
 export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['운영사', IcBuilding],
@@ -144,4 +153,5 @@ export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['남은 조건', IcListChecks],
   ['넘기기', IcArrowRight],
   ['되돌리기', IcArrowLeft],
+  ['고치기(값 뒤)', IcPencil],
 ];

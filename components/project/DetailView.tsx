@@ -22,7 +22,7 @@ import {
 import { isPassThroughSite, safetyFeeApplies } from '@/lib/settlement';
 import { useAction } from '@/lib/use-action';
 import { DatePicker } from '@/components/DatePicker';
-import { Badge, Btn, Confirm, Empty, Err, FIELD, Tag, type Tone, Val } from '@/components/ui';
+import { Badge, Btn, Confirm, EditValue, Empty, Err, FIELD, Tag, type Tone, Val } from '@/components/ui';
 import { buildDocContext, evaluateDocs, processDocsFor, PROCESS_DOCS, submittedOnOf } from '@/lib/doc-rules';
 import { BAND_TONE, bandOfColumn, boardColumnOf, columnLabelOf, phaseOfProject } from '@/lib/board';
 import type { BoardBand, BoardColumn } from '@/lib/board';
@@ -236,6 +236,11 @@ export default function ProjectDetailView({
       label: '시공',
       count: `${processDone}/${processTake.length}`,
       locked: constructionLocked,
+      /*
+       * ★잠긴 까닭을 이름에 적는다★ (2026-12-03 사용자 — 흐린 「시공 🔒」만으로는 왜 못 여는지 안 읽혔다). 이 탭을 여는 것은
+       * 계약 확인이다(stage 가 intake 를 벗어나는 일) — 그것을 막는 서류·단가는 손을 얹으면 보이는 쪽지(why)다.
+       */
+      opensAt: '계약 확인 후',
       why: !contract.docsFilled
         ? '필수 서류 미충족'
         : !contract.allPriced
@@ -448,7 +453,9 @@ interface TabDef {
   label: string;
   count: string;
   locked: boolean;
-  /** 왜 잠겼나 — 못 하는 이유를 그 자리에 적는다(화면 규칙 3) */
+  /** 언제 열리나 — 잠긴 탭의 이름 뒤에 선다(화면 규칙 3) */
+  opensAt?: string;
+  /** 왜 아직 못 여나 — 손을 얹으면 보이는 쪽지 */
   why?: string;
 }
 
@@ -481,11 +488,11 @@ function TabStrip({
           role="tab"
           aria-selected={current === t.key}
           disabled={t.locked}
-          title={t.locked ? `계약 완료 후 열립니다${t.why ? ` — ${t.why}` : ''}` : undefined}
+          title={t.locked ? `계약 확인 후 열립니다${t.why ? ` — ${t.why}` : ''}` : undefined}
           onClick={() => !t.locked && onPick(t.key)}
           className={`-mb-px shrink-0 whitespace-nowrap rounded-t-ctl border-b-2 px-4 py-2.5 text-lead font-bold transition ${
             t.locked
-              ? 'cursor-not-allowed border-transparent text-slate-300'
+              ? 'cursor-not-allowed border-transparent text-slate-500'
               : current === t.key
                 ? 'border-brand-600 text-brand-800'
                 : 'border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-600'
@@ -493,7 +500,8 @@ function TabStrip({
         >
           {t.label}
           {t.locked ? (
-            <span aria-label="잠김" className="ml-1.5 text-tiny">🔒</span>
+            /* 흐린 글자 + 자물쇠였다 — 글자가 slate-300 이라 안 읽히고, 왜 잠겼는지는 말하지 않았다 */
+            <span className="ml-1.5 text-small font-semibold">— {t.opensAt ?? '잠김'}</span>
           ) : t.count ? (
             <span className="ml-1.5 text-tiny font-semibold tabular-nums text-slate-500">
               {t.count}
@@ -1030,7 +1038,7 @@ function DateFact({
   busy: boolean;
   onSave: (v: string | null) => void;
   hint?: string;
-  /** 그 사실을 무르는 자리 — 「수정」 옆에 선다(환경부 승인 취소). 주는 쪽이 설 수 있을 때만 준다 */
+  /** 그 사실을 무르는 자리 — 값 옆에 선다(기후부 승인 취소). 주는 쪽이 설 수 있을 때만 준다 */
   undo?: { label: string; onClick: () => void };
   /**
    * 그날부터 며칠 지났는지 같이 적는가 (한백 지시 2026-09-02).
@@ -1055,7 +1063,7 @@ function DateFact({
    * 경과일 — ★제목 옆이다★ (한백 지적 2026-09-02 「수정 버튼이 내려갔어」).
    *
    * 값 줄에 끼웠더니 그 줄이 셋이 되어(날짜 · 경과 · 수정) 좁은 칸에서 「수정」이 다음
-   * 줄로 밀렸다. 제목 줄은 낱말 하나뿐이라 자리가 남고, 「환경부 승인일 83일 경과」로
+   * 줄로 밀렸다(2026-12-03 부터 「수정」 칩은 없고 값을 누른다 — 제목 옆 자리는 그대로). 제목 줄은 낱말 하나뿐이라 자리가 남고, 「환경부 승인일 83일 경과」로
    * 붙어 읽혀 무엇을 센 것인지도 그대로 말한다.
    *
    * ★붉게 적는다★ — 이 숫자는 「얼마나 밀렸나」를 말하는 자리라 회색으로 두면 날짜의
@@ -1101,12 +1109,11 @@ function DateFact({
       ) : (
         <dd className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
           {/* 승인일은 기다리는 값이다 — 비어 있음은 「아직 올 때가 아님」(—) */}
-          {value ? <Val value={value} /> : <Empty kind="wait" />}
-          {canEdit && (
-            <Btn size="sm" kind="quiet" onClick={() => setEditing(true)}>
-              {value ? '수정' : '입력'}
-            </Btn>
-          )}
+          {canEdit ? (
+            <EditValue label={label} empty={!value} hint={hint} onClick={() => setEditing(true)}>
+              {value ? <Val value={value} /> : <Empty kind="wait" />}
+            </EditValue>
+          ) : value ? <Val value={value} /> : <Empty kind="wait" />}
           {undo && <Btn size="sm" kind="quiet" disabled={busy} onClick={undo.onClick}>{undo.label}</Btn>}
         </dd>
       )}
@@ -1115,7 +1122,7 @@ function DateFact({
 }
 
 /**
- * 현장명 — 평소엔 제목 글자, 수정을 눌러야 입력칸(화면 규칙 4). [한백 전용 동작]
+ * 현장명 — 평소엔 제목 글자, 이름을 눌러야 입력칸(화면 규칙 4). [한백 전용 동작]
  * 접수 때 협력사가 적는 값이라 오타가 흔한데 고칠 길이 없었다(규칙 7).
  */
 /**
@@ -1155,12 +1162,11 @@ function AddrLine({
     if (!addr && !canEdit) return null;
     return (
       <p className="mt-1 flex flex-wrap items-baseline gap-1.5 text-base text-slate-500">
-        <span className={addr ? '' : 'text-slate-500'}>{addr ?? '주소 미지정'}</span>
-        {canEdit && (
-          <Btn size="sm" kind="quiet" onClick={() => { setDraft(addr ?? ''); setEditing(true); }}>
-            {addr ? '수정' : '입력'}
-          </Btn>
-        )}
+        {canEdit ? (
+          <EditValue label="주소" empty={!addr} onClick={() => { setDraft(addr ?? ''); setEditing(true); }}>
+            {addr ?? '주소 미지정'}
+          </EditValue>
+        ) : addr}
       </p>
     );
   }
@@ -1199,12 +1205,11 @@ function NameTitle({
   if (!editing) {
     return (
       <div className="mt-2 flex flex-wrap items-baseline gap-2">
-        <h1 className="text-h1 font-black text-slate-900">{name}</h1>
-        {canEdit && (
-          <Btn size="sm" kind="quiet" onClick={() => { setDraft(name); setEditing(true); }}>
-            수정
-          </Btn>
-        )}
+        <h1 className="text-h1 font-black text-slate-900">
+          {canEdit ? (
+            <EditValue label="현장명" onClick={() => { setDraft(name); setEditing(true); }}>{name}</EditValue>
+          ) : name}
+        </h1>
       </div>
     );
   }

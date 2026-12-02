@@ -14,7 +14,7 @@
  * components/ui.tsx(모양) 와 tailwind.config.js(토큰) 에 먼저 추가한다.
  */
 import {
-  Alerts, Badge, Blank, Btn, Choice, Clear, Count, Empty, Err, FIELD, FIELD_CELL, GroupHead, HR, Note, Saved, SectionHead, Segments, Tag, TEXT, Td, Th, Val,
+  Alerts, Badge, Blank, Btn, Choice, Clear, Count, EditValue, Empty, Err, FIELD, FIELD_CELL, GroupHead, HR, Note, Saved, SectionHead, Segments, Tag, TEXT, Td, Th, Val,
   type Tone,
 } from '@/components/ui';
 import { BIZES, BIZ_FRAME, BIZ_LABEL } from '@/lib/biz';
@@ -294,6 +294,14 @@ export default function DesignPage() {
             <Val value={null} when="wait" />
             <span className="text-tiny text-slate-500">
               값이 있으면 값, 없으면 그 없음의 종류를 보여준다 — 빈 자리를 지우지 않는다
+            </span>
+          </Part>
+
+          <Part label="눌러 고치는 값">
+            <EditValue label="운영사"><Val value="플러그링크" /></EditValue>
+            <EditValue label="사업연도" empty><Empty kind="miss" /></EditValue>
+            <span className="text-tiny text-slate-500">
+              고칠 수 있는 사람에게만 — 손을 얹으면 옅은 바탕과 연필, 비었으면 연필이 늘 선다. 「수정」 칩을 따로 달지 않는다
             </span>
           </Part>
 
