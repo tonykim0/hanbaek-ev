@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
 import MaterialsAdmin from '@/components/MaterialsAdmin';
+import { Note, TEXT } from '@/components/ui';
 import { getMaterials } from '@/lib/materials';
 
 export const metadata: Metadata = {
@@ -16,46 +16,24 @@ export default async function MaterialsAdminPage() {
   const { groups, fileCount, storageMissing, error } = await getMaterials();
 
   return (
-    <div className="mx-auto max-w-3xl">
-        <header className="mb-6">
+    <div className="max-w-[880px]">
+        {/* 머리는 다른 콘솔 화면과 같다 — 되돌아가는 길 · 제목 · 곁글. 포털 시절의 로고는 걷었다(껍데기가 그린다) */}
+        <header className="mb-5">
           <Link
             href="/library"
-            className="inline-flex items-center gap-1 text-base text-slate-500 hover:text-brand-700 transition mb-3"
+            className="mb-3 inline-flex items-center gap-1 text-base text-slate-500 transition hover:text-brand-700"
           >
             <span aria-hidden>←</span> 자료실로
           </Link>
-          <div className="flex items-center gap-3">
-            <Image src="/logo.png" alt="한백" width={40} height={40} className="flex-none" />
-            <div>
-              <h1 className="text-h1 font-black text-slate-900">자료실 관리</h1>
-              <p className="text-base text-slate-500 mt-1">
-                운영사별 자료 업로드 · 삭제 (현재 {fileCount}개)
-              </p>
-            </div>
-          </div>
+          <h1 className="text-h1 font-black text-slate-900">자료실 관리</h1>
+          <p className={`mt-1.5 ${TEXT.meta} tabular-nums`}>{fileCount}건</p>
         </header>
 
-        {storageMissing && (
-          <div className="mb-6 bg-amber-50 border border-amber-200 rounded-box p-4 text-base text-amber-900">
-            파일 저장소(Vercel Blob)가 연결되지 않았습니다. Vercel 프로젝트에{' '}
-            <code className="bg-amber-100 rounded-tag px-1.5 py-0.5">
-              BLOB_READ_WRITE_TOKEN
-            </code>{' '}
-            과{' '}
-            <code className="bg-amber-100 rounded-tag px-1.5 py-0.5">
-              MATERIALS_ADMIN_PASSWORD
-            </code>{' '}
-            환경변수가 있어야 업로드가 됩니다.
-          </div>
-        )}
+        {/* 옛 안내는 환경변수 이름 둘(공개 저장소 열쇠 · 관리자 비밀번호)을 적고 있었다 — 둘 다 지금은 아니다 */}
+        {storageMissing && <Note className="mb-4">파일 저장소가 연결되지 않아 목록이 비어 있습니다.</Note>}
+        {error && <Note tone="stop" className="mb-4">목록을 불러오지 못했습니다 — {error}</Note>}
 
-        {error && (
-          <div className="mb-6 bg-red-50 border border-red-200 rounded-box p-4 text-base text-red-700">
-            목록을 불러오지 못했습니다 — {error}
-          </div>
-        )}
-
-        <MaterialsAdmin groups={groups} />
+        <MaterialsAdmin groups={groups} storageMissing={storageMissing} />
     </div>
   );
 }

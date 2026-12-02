@@ -1,7 +1,7 @@
 /**
  * POST /api/materials/delete
  *
- * 자료실 파일 삭제. 관리자 비밀번호를 확인한 뒤 Blob에서 지웁니다.
+ * 자료실 파일 삭제. 한백 관리자만 — 보관 자리로 옮긴 뒤 Blob 에서 지웁니다.
  * 자료실 경로(materials/…) 밖의 파일은 삭제하지 않습니다.
  */
 import { NextResponse } from 'next/server';
@@ -17,26 +17,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '관리자만 사용할 수 있습니다.' }, { status: 403 });
   }
 
+    /*
+     * ★따로 쓰는 관리자 비밀번호는 걷었다★ (2026-12-03 사용자 「자료실 관리 비밀번호 없애」) — 포털 시절 로그인이
+     * 없던 때의 문이었다. 지금은 위 requireAdmin(콘솔 로그인 + 한백 관리자)이 문이고, 태양광 자료실과 같다.
+     */
   try {
-    const { password, url } = (await request.json()) as {
-      password?: string;
-      url?: string;
-    };
-
-    const adminPassword = process.env.MATERIALS_ADMIN_PASSWORD;
-    if (!adminPassword) {
-      return NextResponse.json(
-        { error: '관리자 비밀번호가 설정되지 않았습니다.' },
-        { status: 500 }
-      );
-    }
-
-    if (!password || password !== adminPassword) {
-      return NextResponse.json(
-        { error: '비밀번호가 올바르지 않습니다.' },
-        { status: 401 }
-      );
-    }
+    const { url } = (await request.json()) as { url?: string };
 
     if (!url) {
       return NextResponse.json(

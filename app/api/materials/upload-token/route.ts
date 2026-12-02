@@ -2,8 +2,7 @@
  * POST /api/materials/upload-token
  *
  * 자료실 업로드용 Vercel Blob 클라이언트 토큰 발급.
- * 관리자 비밀번호(MATERIALS_ADMIN_PASSWORD)를 확인한 뒤,
- * `materials/<운영사>/<분류>/<파일명>` 경로에 한해 토큰을 내줍니다.
+ * 한백 관리자에게만, `materials/<운영사>/<분류>/<파일명>` 경로에 한해 토큰을 내줍니다.
  *
  * 브라우저가 Blob에 직접 올리므로 서버 요청 크기 제한을 받지 않습니다.
  */
@@ -21,29 +20,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '관리자만 사용할 수 있습니다.' }, { status: 403 });
   }
 
+    /*
+     * ★따로 쓰는 관리자 비밀번호는 걷었다★ (2026-12-03 사용자 「자료실 관리 비밀번호 없애」) — 포털 시절 로그인이
+     * 없던 때의 문이었다. 지금은 위 requireAdmin(콘솔 로그인 + 한백 관리자)이 문이고, 태양광 자료실과 같다.
+     */
   try {
-    const { password, pathname } = (await request.json()) as {
-      password?: string;
-      pathname?: string;
-    };
-
-    const adminPassword = process.env.MATERIALS_ADMIN_PASSWORD;
-    if (!adminPassword) {
-      return NextResponse.json(
-        {
-          error:
-            '관리자 비밀번호가 설정되지 않았습니다. Vercel 환경변수 MATERIALS_ADMIN_PASSWORD를 등록해주세요.',
-        },
-        { status: 500 }
-      );
-    }
-
-    if (!password || password !== adminPassword) {
-      return NextResponse.json(
-        { error: '비밀번호가 올바르지 않습니다.' },
-        { status: 401 }
-      );
-    }
+    const { pathname } = (await request.json()) as { pathname?: string };
 
     if (!hasBlobStore()) {
       return NextResponse.json(
@@ -93,7 +75,7 @@ export async function POST(request: Request) {
       maximumSizeInBytes: MAX_UPLOAD_BYTES,
     });
 
-    return NextResponse.json({ token: clientToken });
+    return NextResponse.json({ token: clientToken, replaced: existing !== null });
   } catch (error) {
     console.error('[materials/upload-token] 토큰 생성 실패:', error);
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });

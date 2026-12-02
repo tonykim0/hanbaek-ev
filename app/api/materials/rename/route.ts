@@ -9,7 +9,7 @@
  *
  * ★분류 옮기기도 같은 일이다 (2026-08-28).★ 둘 다 「경로를 바꾼다」이고, 분류를
  * 여섯으로 가르면서(materials-meta) 이미 올라간 30건을 다시 나눌 길이 필요해졌다.
- * 따로 라우트를 두면 비밀번호 확인·경로 검사·덮어쓰기 방지가 두 벌이 된다.
+ * 따로 라우트를 두면 경로 검사·덮어쓰기 방지가 두 벌이 된다.
  * 이름만 · 분류만 · 둘 다 — 무엇을 넘기든 안 넘긴 쪽은 그대로다.
  */
 import { NextResponse } from 'next/server';
@@ -28,28 +28,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '관리자만 사용할 수 있습니다.' }, { status: 403 });
   }
 
+    /*
+     * ★따로 쓰는 관리자 비밀번호는 걷었다★ (2026-12-03 사용자 「자료실 관리 비밀번호 없애」) — 포털 시절 로그인이
+     * 없던 때의 문이었다. 지금은 위 requireAdmin(콘솔 로그인 + 한백 관리자)이 문이고, 태양광 자료실과 같다.
+     */
   try {
-    const { password, url, newFileName, newCategory } = (await request.json()) as {
-      password?: string;
+    const { url, newFileName, newCategory } = (await request.json()) as {
       url?: string;
       newFileName?: string;
       newCategory?: string;
     };
-
-    const adminPassword = process.env.MATERIALS_ADMIN_PASSWORD;
-    if (!adminPassword) {
-      return NextResponse.json(
-        { error: '관리자 비밀번호가 설정되지 않았습니다.' },
-        { status: 500 }
-      );
-    }
-
-    if (!password || password !== adminPassword) {
-      return NextResponse.json(
-        { error: '비밀번호가 올바르지 않습니다.' },
-        { status: 401 }
-      );
-    }
 
     if (!url || (!newFileName?.trim() && !newCategory)) {
       return NextResponse.json(
