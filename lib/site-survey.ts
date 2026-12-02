@@ -20,10 +20,10 @@
  * 골랐다(「영업자는 어떤 시공팀 할건지 선택하게 해줘」) — 그 칩 · 영업사의 「바꾸기」는 걷었다. 공사 단가가 시공사마다 갈리니 누가 실사하는지를
  * 한백이 쥔다. 한백 관리자가 대신 요청하면 그 자리에서 골라도 비워도 된다.
  */
-import type { BizType, CpoName, PowerType } from '@/types/project';
+import type { BizType, CpoName, PowerType, SurveyCharge } from '@/types/project';
 import { BIZ_TYPES, CPO_NAMES, POWER_TYPES } from '@/types/project';
 import { isHanbaek, type Role } from '@/lib/roles';
-import { cleanCostLines, type CostLine } from '@/lib/site-survey-costs';
+import { cleanCostLines, linesTotal, type CostLine } from '@/lib/site-survey-costs';
 
 /* ── 값 ──────────────────────────────────────────────────────────────── */
 
@@ -394,6 +394,26 @@ export function cleanResult(raw: unknown): ResultInput {
     extraLines: refused ? [] : cleanCostLines(r.extraLines),
     materialLines: refused ? [] : cleanCostLines(r.materialLines),
   };
+}
+
+/**
+ * 정산이 보는 실사 비용 — 그 실사 결과의 추가공사비 · 자재비 합(원 · 부가세 별도). ★영업비에서 빼서 시공비로 넘긴다★
+ * (lib/settlement surveyShiftOf · 한백 2026-12-02). 계약으로 간 결과(설치 가능 · 조건부 가능)만 센다. 비용이 0 원이면 null.
+ * DB 의 줄은 저장할 때 다듬었으니(cleanResult) 여기서는 수량 · 단가만 읽는다 — cleanCostLines 는 줄 수가 넘치면 던져서,
+ * 현장 목록을 읽는 자리(store/shared recordsOf)에서 부르면 실사 하나가 보드 전체를 세운다.
+ */
+export function surveyChargeOf(s: {
+  id: string; result: string | null; extraLines: unknown; materialLines: unknown;
+}): SurveyCharge | null {
+  if (s.result !== '설치 가능' && s.result !== '조건부 가능') return null;
+  const totalOf = (raw: unknown) => {
+    if (!Array.isArray(raw)) return 0;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+    return linesTotal(raw.map((x) => ({ qty: num((x as Partial<CostLine>)?.qty), unit: num((x as Partial<CostLine>)?.unit) })));
+  };
+  const extra = totalOf(s.extraLines);
+  const material = totalOf(s.materialLines);
+  return extra + material > 0 ? { surveyId: s.id, extra, material } : null;
 }
 
 /* ── 번호 · 파일 자리 ────────────────────────────────────────────────── */

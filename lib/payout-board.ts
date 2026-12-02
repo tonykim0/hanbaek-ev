@@ -14,7 +14,7 @@ import type {
 } from '@/types/project';
 import {
   isPassThroughSite, isTurnkeySite, payoutMilestonesOf, payoutPrerequisiteBlockersOf, payoutReleaseOf,
-  payoutSidesOf, payoutStepsOf, payoutUnitOf,
+  payoutSidesOf, payoutStepsOf, payoutUnitOf, surveyShiftOf,
 } from '@/lib/settlement';
 import { today } from '@/lib/date';
 import { canWrite, isHanbaek, normalizeOrg, payeeOrgOf, type Role, type Visibility } from '@/lib/roles';
@@ -49,6 +49,8 @@ export function payoutsOfDetail(d: ProjectDetail, vis: Visibility): PayoutRowInp
     turnkey: isTurnkeySite(d.project) && !pass,
     salesPlan: pricedOf('영업비') ? planOf('영업비') : null,
     consPlan: pricedOf('시공비') ? planOf('시공비') : null,
+    /* 실사관리에서 이어 낸 현장 — 실사 결과의 추가공사비 · 자재비를 영업비에서 빼서 시공비로(한백 2026-12-02) */
+    surveyCost: surveyShiftOf(d.project, d.surveyCharge),
   });
 
   const build = (kind: PayoutKind): PayoutRowInput => {
@@ -79,6 +81,7 @@ export function payoutsOfDetail(d: ProjectDetail, vis: Visibility): PayoutRowInp
       step1EntryId: stepEntry(kind, '1차')?.id ?? null,
       step2EntryId: stepEntry(kind, '2차')?.id ?? null,
       crossOffset: side.offset,
+      surveyCost: side.survey,
     };
   };
 
@@ -233,10 +236,14 @@ export function workOf(p: PayoutRowInput): PayoutWork {
      */
     const over = p.confirmed - steps.due;
     if (over > 0) {
-      return {
-        ...p, ...stepFields, state: '초과', open: null,
-        blockers: [`초과 지급 ${over.toLocaleString('ko-KR')}원 — 회수·차감 필요`],
-      };
+      /*
+       * 실사 비용이 영업비보다 크면 나간 돈 없이도 넘친다 — 지급이 넘친 것이 아니라 영업사가 질 돈이 영업비를 넘은 것이다
+       * (lib/settlement surveyShiftOf). 할 일은 같고(되받거나 다른 현장에서 뺀다) 말만 가른다 — 「초과 지급」은 없는 지급을 말한다.
+       */
+      const reason = p.surveyCost < 0 && p.confirmed === 0
+        ? `실사 비용이 영업비를 ${over.toLocaleString('ko-KR')}원 넘음 — 회수·차감 필요`
+        : `초과 지급 ${over.toLocaleString('ko-KR')}원 — 회수·차감 필요`;
+      return { ...p, ...stepFields, state: '초과', open: null, blockers: [reason] };
     }
     return { ...p, ...stepFields, state: '지급 완료', blockers: [], open: null };
   }

@@ -12,7 +12,7 @@
 import type {
   ContractLineView, CpoName, DocStatus, NewPayoutEntry, PayoutCategory, PayoutEntry, PayoutKind, PayoutMilestones,
   PricingRule, ProcessInfo, ProcessStatus,
-  SettlementRule, SettlementStep, SettlementStepRule, StepBasis, StepState, Trigger,
+  SettlementRule, SettlementStep, SettlementStepRule, StepBasis, StepState, SurveyCharge, Trigger,
 } from '@/types/project';
 import { PAYOUT_CATEGORIES, PAYOUT_KINDS } from '@/types/project';
 import { normalizeOrg, payeeOf } from '@/lib/roles';
@@ -975,14 +975,44 @@ export function payoutSideOf(entries: PayoutEntry[], kind: PayoutKind): {
   };
 }
 
-/** 한 쪽(영업비/시공비)의 원장 합 — 턴키 상계가 얹힌 뒤의 값이다(payoutSidesOf) */
+/** 한 쪽(영업비/시공비)의 원장 합 — 실사 비용 · 턴키 상계가 얹힌 뒤의 값이다(payoutSidesOf) */
 export type PayoutSide = ReturnType<typeof payoutSideOf> & {
   /**
    * 턴키 상계로 이 쪽에 얹힌 금액 — 영업비는 +(더 나간 만큼 총액을 실제 나간 돈에 맞춘다), 시공비는 −(같은 금액을
    * 잔금에서 뺀다). 없으면 0. ★adjust · adjustBy 에 이미 들어 있다★ — 화면이 「사람이 적은 조정」과 가를 때만 쓴다.
    */
   offset: number;
+  /**
+   * 실사 비용으로 이 쪽에 얹힌 금액 — 영업비는 −(영업사가 진다), 시공비는 +(시공사가 받는다). 없으면 0.
+   * ★adjust · adjustBy(미귀속)에 이미 들어 있다★ — offset 과 같은 까닭으로 따로 둔다.
+   */
+  survey: number;
 };
+
+/**
+ * 실사 비용이 영업비에서 시공비로 넘어가는 금액 — ★실사 결과의 추가공사비 · 자재비는 영업비에서 빼서 시공비로 넘긴다★
+ * (한백 2026-12-02 「yes」 — 실사관리의 비용 내역을 정산에 잇는다).
+ *
+ * 규칙은 콘솔에 이미 있던 것이다: 「추가공사비는 영업비에서 빼서 시공비로 넘긴다」(한백 지시 2026-08-29 · adjustEntriesOf) —
+ * 영업사가 진 비용이고 그 공사(자재)는 시공사가 한다. 그때는 한백이 정산 탭에 두 줄을 손으로 적었다. 실사관리에서 이어 낸
+ * 현장은 그 금액이 실사 결과에 이미 있다 — ★원장에 다시 적지 않고 센다★(정본은 실사 결과 하나 · dual-write 금지 · 규칙으로
+ * 정해지는 금액은 사람이 적지 않는다). 에코일렉 앱의 「영업자 실지급 = 영업비 − 추가공사비 − 자재비」와 같은 셈이다.
+ *
+ * 0 인 때:
+ *   · 실사에서 온 현장이 아님 · 실사 비용 0원
+ *   · 영업사와 시공사가 같은 회사(턴키 · 패스스루 — 지급처로 견준다, isTurnkeySite) — 영업비에서 빼서 같은 회사의 시공비로
+ *     주면 회사 밖으로 오갈 돈이 없다(「턴키 업체는 영업비·시공비 안에서 해결」 — types PAYOUT_CATEGORIES 주석)
+ *
+ * 부가세 별도 금액이다 — 영업비 · 시공비도 공급가액이라 그대로 뺀다. 실사는 접수로 현장이 생기면 닫혀(lib/site-survey closed)
+ * 결과를 못 고치므로 이 금액은 그 뒤로 움직이지 않는다.
+ */
+export function surveyShiftOf(
+  p: { salesOrg: string | null; gcOrg: string | null },
+  charge: SurveyCharge | null | undefined,
+): number {
+  if (!charge || isTurnkeySite(p)) return 0;
+  return Math.max(charge.extra + charge.material, 0);
+}
 
 /**
  * 영업사와 시공사가 같은 회사인 현장 — 턴키 상계는 여기서만 선다(이름의 사소한 차이는 normalizeOrg 가 흡수한다).
@@ -994,20 +1024,25 @@ export function isTurnkeySite(p: { salesOrg: string | null; gcOrg: string | null
 }
 
 /**
- * 사람이 적은 조정만 — 턴키 상계를 뺀 adjust · adjustBy. 화면이 「조정 N 포함」과 「영업비 초과 상계」를 갈라 적는다.
- * 상계가 어느 칸에 얹히는지(영업비 미귀속 · 시공비 2차분)는 payoutSidesOf 가 정하고 여기만 그것을 안다.
+ * 사람이 적은 조정만 — 턴키 상계 · 실사 비용을 뺀 adjust · adjustBy. 화면이 「조정 N 포함」과 「영업비 초과 상계」 ·
+ * 「실사 비용」을 갈라 적는다. 둘이 어느 칸에 얹히는지(상계는 영업비 미귀속 · 시공비 2차분, 실사 비용은 두 쪽 다 미귀속)는
+ * payoutSidesOf 가 정하고 여기만 그것을 안다.
  */
 export function manualAdjustOf(p: {
-  kind: PayoutKind; adjust: number; adjustBy: readonly [number, number, number]; offset: number;
+  kind: PayoutKind; adjust: number; adjustBy: readonly [number, number, number]; offset: number; survey: number;
 }): { adjust: number; adjustBy: [number, number, number] } {
   const [a0, a1, a2] = p.adjustBy;
   return p.kind === '영업비'
-    ? { adjust: p.adjust - p.offset, adjustBy: [a0 - p.offset, a1, a2] }
-    : { adjust: p.adjust - p.offset, adjustBy: [a0, a1, a2 - p.offset] };
+    ? { adjust: p.adjust - p.offset - p.survey, adjustBy: [a0 - p.offset - p.survey, a1, a2] }
+    : { adjust: p.adjust - p.offset - p.survey, adjustBy: [a0 - p.survey, a1, a2 - p.offset] };
 }
 
 /**
- * 한 현장의 두 쪽 — ★턴키 현장의 영업비 초과는 시공비 잔금에서 뺀다★ (한백 지시 2026-11-10 「턴키업체일 경우, 영업비
+ * 한 현장의 두 쪽 — 원장에 적지 않고 콘솔이 세는 두 돈이 여기서 얹힌다: ★실사 비용★(실사관리에서 이어 낸 현장의 추가공사비 ·
+ * 자재비를 영업비에서 빼서 시공비로 — surveyShiftOf, 2026-12-02)과 ★턴키 상계★(아래). 실사 비용은 영업 · 시공이 다른 회사에만,
+ * 상계는 같은 회사에만 서서 한 현장에 둘이 같이 서지 않는다.
+ *
+ * ★턴키 현장의 영업비 초과는 시공비 잔금에서 뺀다★ (한백 지시 2026-11-10 「턴키업체일 경우, 영업비
  * 초과가 될 경우, 앞으로 시공비에서 차감해」).
  *
  * 영업사와 시공사가 같은 회사면 영업비로 더 나간 돈을 그 현장 시공비에서 빼도 회사 밖으로 오갈 돈이 없다. 사람이 원장에
@@ -1032,11 +1067,32 @@ export function manualAdjustOf(p: {
  */
 export function payoutSidesOf(
   entries: PayoutEntry[],
-  ctx: { turnkey: boolean; salesPlan: number | null; consPlan: number | null },
+  /** surveyCost — 실사 비용(surveyShiftOf). 부르는 쪽은 그 함수의 값을 그대로 넘긴다 */
+  ctx: { turnkey: boolean; salesPlan: number | null; consPlan: number | null; surveyCost: number },
 ): Record<PayoutKind, PayoutSide> {
-  const sales = payoutSideOf(entries, '영업비');
-  const cons = payoutSideOf(entries, '시공비');
-  const plain = { 영업비: { ...sales, offset: 0 }, 시공비: { ...cons, offset: 0 } };
+  /*
+   * ★실사 비용 — 영업비 −X · 시공비 +X, 두 쪽 다 미귀속★(surveyShiftOf). 미귀속이라 70/30 으로 갈린다 — 실사 비용을 뺀
+   * 금액의 70% 가 1차다(에코일렉 앱의 「비율은 실지급액에 건다」 · 실사 비용은 접수 전에 정해져 영업비 1차보다 늘 먼저 있다).
+   * 1차가 이미 나간 뒤에 붙으면 「나간 회차는 원장이 정본」이라 잔금이 다 받는다(payoutStepsOf).
+   * ★단가를 모르는 쪽에는 얹지 않는다★ — 계획이 0 으로 세어지는 동안 영업비에 −X 만 남으면 지급관리 표가 없는 「초과 X」를
+   * 빨갛게 적는다(그 쪽은 「단가 미지정」으로 막혀 있어 나갈 돈도 없다). 단가가 붙으면 그때 얹힌다.
+   * 턴키는 surveyShiftOf 가 0 을 주지만 여기서도 한 번 더 막는다 — 상계와 실사 비용이 한 현장에 같이 서지 않는다.
+   */
+  const cost = ctx.turnkey ? 0 : Math.max(ctx.surveyCost, 0);
+  const moved = (kind: PayoutKind, plan: number | null, amount: number) => {
+    const side = payoutSideOf(entries, kind);
+    if (plan === null || amount === 0) return { side, survey: 0 };
+    const adjustBy: [number, number, number] = [side.adjustBy[0] + amount, side.adjustBy[1], side.adjustBy[2]];
+    return { side: { ...side, adjust: side.adjust + amount, adjustBy }, survey: amount };
+  };
+  const s = moved('영업비', ctx.salesPlan, -cost);
+  const c = moved('시공비', ctx.consPlan, cost);
+  const sales = s.side;
+  const cons = c.side;
+  const plain = {
+    영업비: { ...sales, offset: 0, survey: s.survey },
+    시공비: { ...cons, offset: 0, survey: c.survey },
+  };
   if (!ctx.turnkey || ctx.salesPlan === null || ctx.consPlan === null) return plain;
   const over = sales.paid - (ctx.salesPlan + sales.adjust);
   if (over <= 0) return plain;
@@ -1049,12 +1105,12 @@ export function payoutSidesOf(
   if (offset <= 0) return plain;
   return {
     영업비: {
-      ...sales, offset,
+      ...sales, offset, survey: s.survey,
       adjust: sales.adjust + offset,
       adjustBy: [sales.adjustBy[0] + offset, sales.adjustBy[1], sales.adjustBy[2]],
     },
     시공비: {
-      ...cons, offset: -offset,
+      ...cons, offset: -offset, survey: c.survey,
       adjust: cons.adjust - offset,
       adjustBy: [cons.adjustBy[0], cons.adjustBy[1], cons.adjustBy[2] - offset],
     },

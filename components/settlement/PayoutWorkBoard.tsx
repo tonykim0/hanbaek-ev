@@ -434,8 +434,10 @@ export default function PayoutWorkBoard({
               /* 지급처가 바뀌는 자리에 굵은 선 — 어느 정렬에서도 「여기부터 다른 회사」가 맞다 */
               const newOrg = i > 0 && shown[i - 1].org !== p.org;
               const rule = i === 0 ? '' : newOrg ? 'border-t-2 border-t-slate-200' : 'border-t border-t-slate-100';
-              /* 사람이 적은 조정만 — 턴키 상계는 따로 한 줄로 말한다 */
-              const manual = manualAdjustOf({ kind: p.kind, adjust: p.adjust, adjustBy: p.adjustBy, offset: p.crossOffset });
+              /* 사람이 적은 조정만 — 턴키 상계 · 실사 비용은 따로 한 줄로 말한다 */
+              const manual = manualAdjustOf({
+                kind: p.kind, adjust: p.adjust, adjustBy: p.adjustBy, offset: p.crossOffset, survey: p.surveyCost,
+              });
               return (
               <tr
                 key={p.key}
@@ -517,9 +519,22 @@ export default function PayoutWorkBoard({
                       영업비 초과 −{won(-p.crossOffset)} · 잔금에서 뺌
                     </p>
                   )}
+                  {/* 실사 비용(한백 2026-12-02) — 실사 결과의 추가공사비 · 자재비를 영업비에서 빼서 시공비로(lib/settlement surveyShiftOf) */}
+                  {p.surveyCost < 0 && (
+                    <p className="whitespace-nowrap text-tiny font-semibold text-slate-500">
+                      실사 비용 −{won(-p.surveyCost)} → 시공비로
+                    </p>
+                  )}
+                  {p.surveyCost > 0 && (
+                    <p className="whitespace-nowrap text-tiny font-semibold text-slate-500">
+                      실사 비용 +{won(p.surveyCost)} · 영업비에서
+                    </p>
+                  )}
                   {p.confirmed > p.plan + p.adjust && (
                     <p className="whitespace-nowrap text-tiny font-black text-red-700">
-                      초과 {won(p.confirmed - p.plan - p.adjust)}
+                      {/* 나간 돈 없이 넘쳤으면 실사 비용이 영업비보다 큰 것이다(lib/payout-board workOf 와 같은 말) */}
+                      {p.surveyCost < 0 && p.confirmed === 0 ? '실사 비용이 영업비를 넘음 ' : '초과 '}
+                      {won(p.confirmed - p.plan - p.adjust)}
                     </p>
                   )}
                 </Td>

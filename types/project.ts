@@ -1268,6 +1268,25 @@ export interface PayoutPlanRow {
    * 갈라 적을 때만 쓴다.
    */
   crossOffset: number;
+  /**
+   * 실사 비용 — 실사 결과의 추가공사비 · 자재비를 영업비에서 빼서 시공비로 넘긴 금액(lib/settlement payoutSidesOf ·
+   * 한백 2026-12-02). 영업비 줄은 −, 시공비 줄은 +, 없으면 0. ★adjust · adjustBy 에 이미 들어 있다★ — crossOffset 과 같다.
+   */
+  surveyCost: number;
+}
+
+/**
+ * 실사관리에서 이어 낸 현장의 실사 비용 — 실사 결과의 추가공사비 · 자재비(원 · 부가세 별도).
+ * ★영업비에서 빼서 시공비로 넘긴다 — 원장에 적지 않고 콘솔이 센다★(lib/settlement surveyShiftOf · payoutSidesOf).
+ * 실사는 접수로 현장이 생기면 닫혀 결과를 못 고치므로 이 값은 그 뒤로 움직이지 않는다.
+ */
+export interface SurveyCharge {
+  /** 그 실사 번호(SV-…) */
+  surveyId: string;
+  /** 추가공사비 합 */
+  extra: number;
+  /** 자재비 합 */
+  material: number;
 }
 
 // ── 하도급사 지급 원장 ───────────────────────────────────────────
@@ -1987,6 +2006,11 @@ export interface ProjectDetail {
    * 협력사도 본다: 어긋난 서류를 고쳐 다시 내는 것이 협력사의 일이다. 금액이 없다.
    */
   parkingCheck?: ParkingCheck | null;
+  /**
+   * 실사관리에서 이어 낸 현장의 실사 비용(추가공사비 · 자재비) — 없으면 null. 지급을 세는 자리가 영업비에서 빼서
+   * 시공비로 넘긴다(lib/settlement surveyShiftOf). 협력사도 자기 쪽 돈이라 받는다 — 정산을 안 보는 계정에게는 안 간다(redactForViewer).
+   */
+  surveyCharge?: SurveyCharge | null;
 }
 
 // ── 접수 입력 ────────────────────────────────────────────────────

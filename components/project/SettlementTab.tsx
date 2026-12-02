@@ -14,12 +14,12 @@ import { Fragment, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import type {
   BatchFinal, CpoName, DocFile, DocStatus, PayoutCategory, PayoutEntry, PayoutKind, ProjectDetail, SettlementRule,
-  SettlementRuleChoice, SettlementStep,
+  SettlementRuleChoice, SettlementStep, SurveyCharge,
 } from '@/types/project';
 import { PAYOUT_CATEGORIES, replLabel } from '@/types/project';
 import {
   adjustEntriesOf, collectionRate, distributionUnit, entryTypeOf, manualAdjustOf, payoutSidesOf, payoutStepGapsOf,
-  payoutStepsOf, STEP_LABEL, STEP_TONE, triggerLabel, triggerSource, turnkeyUnit,
+  payoutStepsOf, STEP_LABEL, STEP_TONE, surveyShiftOf, triggerLabel, triggerSource, turnkeyUnit,
   claimMonthLabel, safetyFeeApplies, safetyFeeDue, safetyFeeReceiptState, safetyFeeStateOf,
 } from '@/lib/settlement';
 import { payeeOf, type Visibility } from '@/lib/roles';
@@ -114,6 +114,7 @@ export function SettlementTab({
         entries={detail.payoutEntries}
         salesOrg={detail.project.salesOrg}
         gcOrg={detail.project.gcOrg}
+        surveyCharge={detail.surveyCharge ?? null}
         vis={vis}
         canReview={canReview}
         batchFinals={batchFinals}
@@ -958,13 +959,15 @@ function PayConditions({
  */
 
 function PaymentSection({
-  projectId, lines, entries, salesOrg, gcOrg, vis, canReview, batchFinals,
+  projectId, lines, entries, salesOrg, gcOrg, surveyCharge, vis, canReview, batchFinals,
 }: {
   projectId: string;
   lines: ProjectDetail['lines'];
   entries: PayoutEntry[];
   salesOrg: string | null;
   gcOrg: string | null;
+  /** 실사관리에서 이어 낸 현장의 실사 비용 — 영업비에서 빼서 시공비로 넘긴다(lib/settlement surveyShiftOf) */
+  surveyCharge: SurveyCharge | null;
   vis: Visibility;
   canReview: boolean;
   batchFinals: BatchFinal[];
@@ -980,11 +983,15 @@ function PaymentSection({
   const planOf = (kind: PayoutKind) =>
     lines.reduce((s, l) => s + (payoutUnitOf(l.rule, kind, passThrough) ?? 0) * l.qty, 0);
   const pricedOf = (kind: PayoutKind) => lines.every((l) => payoutUnitOf(l.rule, kind, passThrough) !== null);
-  /* 지급관리 표 · 확정과 같은 셈이다 — 턴키 현장은 영업비 초과를 시공비 잔금에서 뺀다(lib/settlement payoutSidesOf) */
+  /*
+   * 지급관리 표 · 확정과 같은 셈이다 — 실사 비용은 영업비에서 시공비로, 턴키 현장은 영업비 초과를 시공비 잔금에서 뺀다
+   * (lib/settlement payoutSidesOf). 협력사에게는 남의 쪽 단가가 안 와서 그 쪽 계획이 null 이다 — 그 쪽은 그리지도 않는다.
+   */
   const sums = payoutSidesOf(entries, {
     turnkey: isTurnkeySite({ salesOrg, gcOrg }) && !passThrough,
     salesPlan: pricedOf('영업비') ? planOf('영업비') : null,
     consPlan: pricedOf('시공비') ? planOf('시공비') : null,
+    surveyCost: surveyShiftOf({ salesOrg, gcOrg }, surveyCharge),
   });
   const sides = ([
     { kind: '영업비' as PayoutKind, org: salesOrg, show: vis.sales, plan: planOf('영업비') },
@@ -1031,8 +1038,10 @@ function PaymentSection({
           const sideSum = sums[side.kind];
           const { adjust, paid } = sideSum;
           const steps = payoutStepsOf(side.plan, sideSum);
-          /* 사람이 적은 조정만 — 턴키 상계(offset)는 따로 한 줄로 말한다 */
-          const manual = manualAdjustOf({ kind: side.kind, adjust, adjustBy: sideSum.adjustBy, offset: sideSum.offset });
+          /* 사람이 적은 조정만 — 턴키 상계(offset) · 실사 비용(survey)은 따로 한 줄로 말한다 */
+          const manual = manualAdjustOf({
+            kind: side.kind, adjust, adjustBy: sideSum.adjustBy, offset: sideSum.offset, survey: sideSum.survey,
+          });
           const stepEntry = (cat: '1차' | '2차') =>
             entries.find((e) => e.kind === side.kind && e.category === cat) ?? null;
           /*
@@ -1081,6 +1090,8 @@ function PaymentSection({
             manualAdjust: manual.adjust,
             /** 턴키 상계 — 영업비 +(더 나간 만큼 시공비로 넘김) · 시공비 −(잔금에서 뺌) · 없으면 0 */
             offset: sideSum.offset,
+            /** 실사 비용 — 영업비 −(영업사가 진다) · 시공비 +(시공사가 받는다) · 없으면 0 */
+            survey: sideSum.survey,
             /*
              * ★계획보다 더 나간 돈.★ 표가 계획(계획+조정)과 회차 금액만 보여 줘서, 실제로
              * 얼마가 나갔는지는 어디에도 없었다 — 단가를 잘못 알고 더 준 현장이 「1차
@@ -1171,9 +1182,26 @@ function PaymentSection({
                         영업비 초과 −{won(-r.offset)} · 잔금에서 뺌
                       </span>
                     )}
+                    {/*
+                      * 실사 비용(한백 2026-12-02) — 실사 결과의 추가공사비 · 자재비. 원장 줄이 아니라 콘솔이 센 것이라 조정 내역에 없다.
+                      * 회차는 그것을 뺀(더한) 총액의 70/30 이다 — 회차 칸에 따로 적지 않는다.
+                      */}
+                    {r.survey < 0 && (
+                      <span className="mt-0.5 block text-tiny font-semibold text-slate-500">
+                        실사 추가공사비 · 자재비 −{won(-r.survey)} → 시공비로
+                      </span>
+                    )}
+                    {r.survey > 0 && (
+                      <span className="mt-0.5 block text-tiny font-semibold text-slate-500">
+                        실사 추가공사비 · 자재비 +{won(r.survey)} · 영업비에서
+                      </span>
+                    )}
                     {r.over > 0 && (
                       <span className="mt-0.5 block text-tiny font-black text-red-700">
-                        실지급 {won(r.paid)} · 초과 {won(r.over)}
+                        {/* 나간 돈 없이 넘쳤으면 실사 비용이 영업비보다 큰 것이다 — 「실지급 0 · 초과」는 없는 지급을 말한다 */}
+                        {r.survey < 0 && r.paid === 0
+                          ? <>실사 비용이 영업비를 {won(r.over)} 넘음</>
+                          : <>실지급 {won(r.paid)} · 초과 {won(r.over)}</>}
                       </span>
                     )}
                   </Td>

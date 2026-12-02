@@ -17,7 +17,7 @@ const e = (kind: PayoutKind, category: PayoutCategory, amount: number, step: 1 |
 
 /** 표가 줄을 세우는 모양 그대로 — 상계까지 얹은 두 쪽으로 workOf 를 부른다 */
 const rowsOf = (entries: PayoutEntry[], plan: { 영업비: number; 시공비: number }, turnkey = true) => {
-  const sides = payoutSidesOf(entries, { turnkey, salesPlan: plan.영업비, consPlan: plan.시공비 });
+  const sides = payoutSidesOf(entries, { turnkey, salesPlan: plan.영업비, consPlan: plan.시공비, surveyCost: 0 });
   const row = (kind: PayoutKind): PayoutRowInput => ({
     key: `p|${kind}`, projectId: 'p', projectName: '시험', cpo: 'SK일렉링크', kind, org: '엘앤에스',
     plan: plan[kind], adjust: sides[kind].adjust, adjustBy: sides[kind].adjustBy, confirmed: sides[kind].paid,
@@ -25,6 +25,7 @@ const rowsOf = (entries: PayoutEntry[], plan: { 영업비: number; 시공비: nu
     milestones: { contractSubmittedAt: '2026-05-27', installCompletedAt: '2026-09-18', completedAt: '2026-11-20' },
     payoutDocsMissing: [], docsRejected: 0,
     step1At: null, step2At: null, step1EntryId: null, step2EntryId: null, crossOffset: sides[kind].offset,
+    surveyCost: sides[kind].survey,
   });
   return { sides, sales: workOf(row('영업비')), cons: workOf(row('시공비')) };
 };
@@ -115,8 +116,8 @@ describe('payoutSidesOf — 턴키 영업비 초과를 시공비 잔금에서 �
 
   it('단가 미지정이면 빼지 않는다 — 계획을 모르면 초과도 모른다', () => {
     const entries = [e('영업비', '1차', 1_785_000, 1)];
-    expect(payoutSidesOf(entries, { turnkey: true, salesPlan: null, consPlan: 2_700_000 }).시공비.offset).toBe(0);
-    expect(payoutSidesOf(entries, { turnkey: true, salesPlan: 1_500_000, consPlan: null }).시공비.offset).toBe(0);
+    expect(payoutSidesOf(entries, { turnkey: true, salesPlan: null, consPlan: 2_700_000, surveyCost: 0 }).시공비.offset).toBe(0);
+    expect(payoutSidesOf(entries, { turnkey: true, salesPlan: 1_500_000, consPlan: null, surveyCost: 0 }).시공비.offset).toBe(0);
   });
 
   it('상계 전에 시공비가 잔금까지 다 나갔으면 뺄 돈이 없다 — 영업비는 「초과」로 남아 사람이 정한다', () => {
@@ -172,7 +173,7 @@ describe('payoutSidesOf — 턴키 영업비 초과를 시공비 잔금에서 �
 describe('manualAdjustOf — 화면은 사람이 적은 조정과 상계를 갈라 적는다', () => {
   it('영업비는 미귀속에서, 시공비는 2차분에서 상계를 걷어 낸다', () => {
     const entries = [e('영업비', '1차', 1_785_000, 1), e('시공비', '차감', -100_000, 1)];
-    const sides = payoutSidesOf(entries, { turnkey: true, salesPlan: 1_500_000, consPlan: 2_700_000 });
+    const sides = payoutSidesOf(entries, { turnkey: true, salesPlan: 1_500_000, consPlan: 2_700_000, surveyCost: 0 });
     expect(manualAdjustOf({ kind: '영업비', ...sides.영업비 })).toEqual({ adjust: 0, adjustBy: [0, 0, 0] });
     expect(manualAdjustOf({ kind: '시공비', ...sides.시공비 })).toEqual({ adjust: -100_000, adjustBy: [0, -100_000, 0] });
   });

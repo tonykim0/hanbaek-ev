@@ -17,8 +17,9 @@ export type TxLike = Parameters<Parameters<ReturnType<typeof getDb>['transaction
 import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import {
   contractLines, documents, payoutEntries, pricingRules, processDocuments, processes,
-  projectNotes, projects, settlementRules, settlements, auditLog
+  projectNotes, projects, settlementRules, settlements, siteSurveys, auditLog
 } from '@/lib/db/schema';
+import { surveyChargeOf } from '@/lib/site-survey';
 import { allSlots } from '../db-slot';
 import { dayOf } from '@/lib/date';
 import { PROCESS_DOCS } from '@/lib/doc-rules';
@@ -353,7 +354,7 @@ export async function recordsOf(rows: ProjectRow[]): Promise<ProjectRecord[]> {
   const db = getDb();
 
   // 여섯 방을 한꺼번에 던지면 풀보다 많아 큐가 막힌다 — 슬롯 안에서 돈다(db-slot)
-  const [lineRows, docRows, procRows, procDocRows, settlementRows, payoutRows, rejectRows] = await allSlots([
+  const [lineRows, docRows, procRows, procDocRows, settlementRows, payoutRows, rejectRows, surveyRows] = await allSlots([
     // 단 순서대로 — 순서 없이 읽으면 「n번째 묶음」 번호가 DB 가 돌려주는 대로 뒤바뀐다(묶음을 더하자마자 새 것이 1번째가 됐다)
     () => db.select().from(contractLines).where(inArray(contractLines.projectId, ids)).orderBy(contractLines.id),
     () => db.select().from(documents).where(inArray(documents.projectId, ids)),
@@ -378,8 +379,24 @@ export async function recordsOf(rows: ProjectRow[]): Promise<ProjectRecord[]> {
       .from(auditLog)
       .where(and(inArray(auditLog.projectId, ids), inArray(auditLog.action, REJECT_ACTIONS)))
       .groupBy(auditLog.projectId),
+    /*
+     * 실사관리에서 이어 낸 현장의 실사 비용 — 추가공사비 · 자재비를 영업비에서 빼서 시공비로 넘긴다(lib/settlement surveyShiftOf).
+     * 지급을 세는 자리(지급관리 표 · 확정 · 현장 상세 · 정산 요약)가 다 이 레코드를 거치므로 여기서 한 번 읽는다.
+     */
+    () => db
+      .select({
+        id: siteSurveys.id, projectId: siteSurveys.projectId, result: siteSurveys.result,
+        extraLines: siteSurveys.extraLines, materialLines: siteSurveys.materialLines,
+      })
+      .from(siteSurveys)
+      .where(inArray(siteSurveys.projectId, ids)),
   ] as const);
   const rejectedAtBy = new Map(rejectRows.map((r) => [r.projectId as string, r.at]));
+  /* 한 현장에 실사는 하나다(claimForIntake · linkProject) — 혹시 둘이면 먼저 읽힌 것 */
+  const surveyBy = new Map<string, ReturnType<typeof surveyChargeOf>>();
+  for (const r of surveyRows) {
+    if (r.projectId && !surveyBy.has(r.projectId)) surveyBy.set(r.projectId, surveyChargeOf(r));
+  }
 
   const group = <T extends { projectId: string }>(list: T[]): Map<string, T[]> => {
     const m = new Map<string, T[]>();
@@ -409,6 +426,7 @@ export async function recordsOf(rows: ProjectRow[]): Promise<ProjectRecord[]> {
       collected: toCollected(settlementRow),
       claimed: toClaimed(settlementRow),
       payoutEntries: (payoutsBy.get(row.id) ?? []).map(toPayoutEntry),
+      survey: surveyBy.get(row.id) ?? null,
       court: row.court as Court,
       lastProgressAt: row.lastProgressAt,
     };

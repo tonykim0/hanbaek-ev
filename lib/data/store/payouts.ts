@@ -21,7 +21,7 @@ import { asProcessStatus, stepsOf } from '@/lib/process';
 import {
   checkPayoutEntry, checkSafetyFee, entryTypeOf, isPassThroughSite, isTurnkeySite, payoutUnitOf,
   payoutPrerequisiteBlockersOf, payoutReleaseOf,
-  payoutSidesOf, payoutStepsOf, safetyFeeApplies, safetyFeeStateOf, siteRuleOf,
+  payoutSidesOf, payoutStepsOf, safetyFeeApplies, safetyFeeStateOf, siteRuleOf, surveyShiftOf,
   stepClaimBlock, stepCollectBlock,
 } from '@/lib/settlement';
 import {
@@ -1103,6 +1103,8 @@ function openStepFor(
     turnkey: isTurnkeySite(r.project),
     salesPlan: pricedOf('영업비') ? planOf('영업비') : null,
     consPlan: pricedOf('시공비') ? planOf('시공비') : null,
+    /* 실사 비용도 표와 같이 — 영업비 1차가 실사 비용을 뺀 금액의 70% 로 박힌다(lib/settlement surveyShiftOf) */
+    surveyCost: surveyShiftOf(r.project, r.survey),
   });
   const { open } = payoutStepsOf(planOf(kind), sides[kind]);
   if (!open) throw new Error(`${name} ${kind} — 확정할 회차가 없습니다 (잔액 0 이거나 이미 확정됐습니다).`);

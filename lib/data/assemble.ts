@@ -27,12 +27,13 @@ import type {
   PayoutKind,
   SettlementStep,
   SettlementSummary,
+  SurveyCharge,
 } from '@/types/project';
 import { bizTypeOfRepl } from '@/types/project';
 import { buildDocContext, DOC_KEYS, evaluateDocs, PROCESS_DOCS, submittedOnOf } from '@/lib/doc-rules';
 import {
   isPassThroughSite, isTurnkeySite, payoutMilestonesOf, payoutUnitOf,
-  entryTypeOf, payoutSidesOf, safetyFeeApplies, safetyFeeCollected, settlementForProject, siteRuleOf,
+  entryTypeOf, payoutSidesOf, safetyFeeApplies, safetyFeeCollected, settlementForProject, siteRuleOf, surveyShiftOf,
 } from '@/lib/settlement';
 import { contractStateOf, deriveStage, docsOutsideConsole, stalledDaysSince } from '@/lib/stage';
 import { canEnter, entryOkOf, gateContextOf, nextStatusOf, type GateContext } from '@/lib/process';
@@ -137,6 +138,8 @@ export interface ProjectRecord {
   notes?: ProjectNote[];
   /** 하도급사 지급 원장. 원장이 생기기 전의 파일에는 없다 — 빈 배열로 본다. */
   payoutEntries?: PayoutEntry[];
+  /** 실사관리에서 이어 낸 현장의 실사 비용(추가공사비 · 자재비) — 없으면 null · 파일 저장소에는 없다 */
+  survey?: SurveyCharge | null;
 }
 
 export const emptyProcess = (projectId: string): ProcessInfo => ({
@@ -290,6 +293,7 @@ export function toDetail(r: ProjectRecord, rules: RuleMap, settles: SettleMap): 
     lines,
     documents: r.documents,
     process: r.process,
+    surveyCharge: r.survey ?? null,
     // 협력사도 보는 것 — 메모뿐이다
     settlement: { projectId: settlement.projectId, payNote: settlement.payNote },
     // 한백 전용 — 협력사에게 나갈 때 redactForViewer 가 이 키를 통째로 뺀다
@@ -442,12 +446,13 @@ export function settlementSummaryOf(r: ProjectRecord, rules: RuleMap, settles: S
     safetyFeeClaimedAt: applies ? admin.safetyFeeClaimedAt : null,
     safetyFeeCollectedAt: applies ? admin.safetyFeeCollectedAt : null,
   };
-  /* 지급관리 표와 같은 셈이다 — 턴키 현장은 영업비 초과를 시공비 잔금에서 뺀다(lib/settlement payoutSidesOf) */
+  /* 지급관리 표와 같은 셈이다 — 실사 비용은 영업비에서 시공비로, 턴키 현장은 영업비 초과를 시공비 잔금에서 뺀다(lib/settlement payoutSidesOf) */
   const pricedOf = (kind: PayoutKind) => d.lines.every((l) => payoutUnitOf(l.rule, kind, pass) !== null);
   const { 영업비: sales, 시공비: cons } = payoutSidesOf(d.payoutEntries, {
     turnkey: isTurnkeySite(d.project) && !pass,
     salesPlan: pricedOf('영업비') ? planOf('영업비') : null,
     consPlan: pricedOf('시공비') ? planOf('시공비') : null,
+    surveyCost: surveyShiftOf(d.project, d.surveyCharge),
   });
   return {
     id: d.project.id,
@@ -665,6 +670,11 @@ export function redactForViewer(detail: ProjectDetail, vis: Visibility): Project
     payoutEntries: detail.payoutEntries.filter(
       (e) => (e.kind === '영업비' ? vis.sales : vis.cons)
     ),
+    /*
+     * 실사 비용은 두 쪽에 같은 금액으로 얹힌다(영업비 − · 시공비 +) — 어느 한 쪽이라도 보면 그 쪽을 세는 데 필요하고, 실사의
+     * 비용 내역은 영업사 · 시공팀이 원래 보는 값이다. 정산을 안 보는 계정(영업비도 시공비도 못 봄)에게는 보내지 않는다.
+     */
+    surveyCharge: vis.sales || vis.cons ? detail.surveyCharge ?? null : null,
     /* 현장 대당 금액을 따로 적었다는 것과 그 사유는 한백의 사정이다 — 협력사는 적용된 대당 금액만 본다(아래 rule) */
     project: vis.cost
       ? detail.project
