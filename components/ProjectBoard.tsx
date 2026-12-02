@@ -12,7 +12,7 @@
  * 끌어 옮기지 않는다 — 스치는 끌기에 단계가 바뀐다(한백 확인). 대신 카드가 다음 걸음을
  * 민다: 조건이 차면 카드에 「다음 단계로 넘기기」가 뜨고, 안 찼으면 막는 것이 적힌다.
  */
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ProcessStatus, ProjectSummary } from '@/types/project';
 import { bizLabel, PROCESS_STATUSES } from '@/types/project';
@@ -185,6 +185,7 @@ export default function ProjectBoard({
                             busy={busyId === p.id}
                             canMove={canMove}
                             partner={partner}
+                            hanbaek={isHanbaek(role)}
                             onMove={onMove}
                             tab={tab}
                             column={col.key}
@@ -214,13 +215,15 @@ export default function ProjectBoard({
  * 키보드로도 들어갈 수 있게 role·tabIndex·Enter 를 둔다.
  */
 function Card({
-  p, busy, canMove, partner, onMove, tab, column,
+  p, busy, canMove, partner, hanbaek, onMove, tab, column,
 }: {
   p: ProjectSummary;
   busy: boolean;
   canMove: boolean;
   /** 손이 있는 협력사 계정인가 — 그 현장의 「기후부 승인 → 행위신고」 하나는 협력사도 민다(lib/process partnerMayMove) */
   partner: boolean;
+  /** 보는 사람이 한백인가 — 소속(영업사) 이름은 한백에게만 적는다. 협력사의 보드는 제 현장만이라 늘 제 이름이었다 */
+  hanbaek: boolean;
   onMove: (p: ProjectSummary, status: ProcessStatus) => void;
   /** 상세를 열 때 먼저 보일 탭 — 이 보드의 국면을 따라간다 */
   tab: 'intake' | 'construction';
@@ -229,9 +232,16 @@ function Card({
 }) {
   const router = useRouter();
   const qty = p.lines.reduce((sum, l) => sum + l.qty, 0);
-  const org = p.salesOrg ?? p.gcOrg;
+  const org = hanbaek ? p.salesOrg ?? p.gcOrg : null;
   // 계약연수는 라인마다 다를 수 있다 — 「7·10년」처럼 둘 다 적는다
   const terms = [...new Set(p.lines.map((l) => l.termYears))].sort((a, b) => a - b);
+  const facts: ReactNode[] = [
+    p.cpo,
+    <b key="biz" className="font-bold text-slate-700">{bizLabel(p.bizType) ?? '사업구분 미지정'}</b>,
+    p.powerType ?? '전력인입 미지정',
+    `${qty}대${terms.length ? `·${terms.join('·')}년` : ''}`,
+    ...(org ? [org] : []),
+  ];
   /*
    * 다음 걸음을 카드가 민다 — 준비되면 여기서 바로 넘기고, 안 됐으면 무엇이 막는지
    * 카드에 적힌다(막는 문구는 게이트의 need 그대로). 계약 유도 단계(접수·검토·보완)와
@@ -288,7 +298,15 @@ function Card({
    * 남는 것은 둘이다. 기다리는 대상(운영사 접수 대기 중)과, 아직 안 찬 조건
    * (다음: 환경부 승인일 · 행위신고 대상 여부) — 뒤엣것은 대개 그쪽이 할 일이다.
    */
-  const hint = waiting ?? (next && !next.ready ? `다음: ${next.need}` : null);
+  const needs = next && !next.ready && next.need ? next.need.split(' · ') : [];
+  /*
+   * ★조건은 첫 하나 + 「외 N」이다★ (2026-12-02 사용자 「칸반에서 안에 너무 많은 정보들이 텍스트로 되어있는데 … 효율적으로」) —
+   * 「다음: 착공일 · 설치완료 사진 · 설치 완료 선언」이 178px 카드에서 세 줄이었다. 남은 것이 몇 개인지와 가장 앞의
+   * 하나면 카드에서 할 판단(누구 차례 · 얼마나 남았나)이 된다. 전부는 손을 얹으면(title) · 상세에서.
+   */
+  const hint = waiting ?? (needs.length > 0
+    ? `다음: ${needs[0]}${needs.length > 1 ? ` 외 ${needs.length - 1}` : ''}`
+    : null);
 
   /*
    * ★반려·검토 요청 이후 며칠★ (한백 지시 2026-09-10). 옆의 정체일(stalledDays)과 다른
@@ -312,49 +330,21 @@ function Card({
       }}
       className={`cursor-pointer rounded-box border border-slate-200 bg-white p-2.5 text-left transition hover:border-brand-300 hover:bg-brand-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${busy ? 'opacity-50' : ''}`}
     >
-      <p className="break-keep text-lead font-bold leading-snug text-slate-900">{p.name}</p>
-      <p className="mt-1 text-tiny leading-snug text-slate-500">
-        {p.cpo}
-        {/*
-          사업구분 — 카드마다 적는다 (한백 지시 2026-09-30). 환경부 사업과 자체투자는 서류·기성·
-          조사가 다 갈리는데, 카드에서는 열어 보기 전까지 어느 쪽인지 알 수 없었다.
+      {/*
+        * ★카드는 네 줄이다★ (2026-12-02 사용자 「칸반에서 안에 너무 많은 정보들이 텍스트로 되어있는데 이걸 조금 더 효율적으로
+        * 디자인 할 수 없을까」) — 이름(+ 멈춘 날) · 사실 · 꼬리표 · 할 일. 그전에는 사실이 178px 칸에서 낱말 가운데로 접혀
+        * (「6 / 대」) 두 줄 반, 소속이 한 줄, 날이 둘(「반려 104일째」 · 「51일」), 「다음:」이 세 줄, 되돌리기 · 중단이 한 줄씩이었다.
         */}
-        {' · '}<span className="font-bold text-slate-700">{bizLabel(p.bizType) ?? '사업구분 미지정'}</span>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 break-keep text-lead font-bold leading-snug text-slate-900">{p.name}</p>
         {/*
-          전력인입(수전방식)도 카드마다 (한백 지시 2026-11-06 「보드랑 필터표에 전력인입도 넣어줘. 모자분리랑 한전불입」) —
-          한전불입이면 시공 뒤 외선공사 · 계량기 부설까지 가는 현장이라 열기 전에 갈라 보인다. 빈 값도 자리를 지킨다(규칙 6).
-        */}
-        {' · '}{p.powerType ?? '전력인입 미지정'}
-        {' · '}{qty}대{terms.length ? ` · ${terms.join('·')}년` : ''}
-      </p>
-      {org && <p className="text-tiny leading-snug text-slate-500">{org}</p>}
-
-      <div className="mt-2 flex flex-wrap items-center gap-1">
-        {p.rejectedDocs > 0 && (
-          <Tag tone="stop">반려 {p.rejectedDocs}</Tag>
-        )}
-        {/*
+          * 멈춘 날(마지막 진척 후) — 14일부터만 뜨는 경고. ★날은 카드에 하나다★: 반려 · 검토 요청을 기다린 날이 있으면 그것이
+          * 꼬리표에 서고 이것은 안 적는다. 둘이 같이 서면(「반려 104일째」 · 「51일」) 어느 쪽이 무엇의 날인지 읽히지 않았다 —
+          * 기다린 날은 그 판정부터 세니 멈춘 날보다 늘 길다.
           */}
-        {!p.priced && (
-          <Tag>단가 미지정</Tag>
-        )}
-        {p.holdState && (
-          <Tag tone="hold">{p.holdState}</Tag>
-        )}
-        {/*
-          * 기다린 날은 ★늘 적는다★ — 며칠이 됐든 「그 칸에 언제부터 있었나」가 이 카드에서
-          * 가장 먼저 알아야 하는 값이다. 정체일(오른쪽)은 14일부터만 뜨는 경고라 성격이
-          * 다르다: 저것은 「너무 오래됐다」고 말하고, 이것은 「언제부터인가」를 말한다.
-          * 색은 열흘을 넘으면 짙어진다 — 숫자만으로는 급한지 아닌지 안 읽힌다.
-          */}
-        {waited && (
-          <Tag tone={waited.days >= 10 ? 'stop' : undefined}>
-            {waited.label} {waited.days}일째
-          </Tag>
-        )}
-        {p.stalledDays >= 14 && (
+        {!waited && p.stalledDays >= 14 && (
           <span
-            className={`ml-auto text-tiny font-black tabular-nums ${
+            className={`shrink-0 pt-0.5 text-tiny font-black tabular-nums ${
               p.stalledDays >= 30 ? 'text-red-700' : 'text-amber-700'
             }`}
             title="마지막 진척 후 경과일"
@@ -363,68 +353,93 @@ function Card({
           </span>
         )}
       </div>
-
-      {next && (
-        pushes ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={(e) => {
-              e.stopPropagation(); // 카드 자체는 상세로 가는 링크다 — 넘기기가 그걸 삼키면 안 된다
-              onMove(p, next.status);
-            }}
-            className="mt-2 w-full rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:opacity-50"
-          >
-            {columnLabelOf(next.status)} 로 넘기기 →
-          </button>
-        ) : (
-          /*
-           * 협력사에게는 조작 이름 대신 기다리는 대상을 적는다 — 「다음: 제출 체크」는
-           * 한백이 누를 것의 이름이라, 협력사는 자기가 체크해야 하는 줄 읽는다
-           * (한백 지시 2026-08-24). 판정은 lib/board 가 한다.
-           */
-          hint && (
-            <p className={`mt-2 text-tiny font-semibold ${
-              waiting ? 'text-slate-500' : 'text-amber-700'
-            }`}>
-              {hint}
-            </p>
-          )
-        )
-      )}
+      {/*
+        * 사실 한 줄 — 운영사 · 사업구분 · 전력인입 · 대수·연수 · 소속. ★낱말 안에서 접지 않는다★ — 칸이 좁아 「6」과 「대」가
+        * 두 줄로 갈렸다. 접히면 낱말 사이에서, 가운뎃점은 앞 낱말 끝에 붙여 줄머리에 「·」가 오지 않게.
+        *
+        * 사업구분은 카드마다 굵게 (한백 지시 2026-09-30 — 환경부 사업과 자체투자는 서류 · 기성 · 조사가 다 갈린다).
+        * 전력인입도 카드마다 (한백 지시 2026-11-06 — 한전불입이면 시공 뒤 외선공사 · 계량기 부설까지 간다). 빈 값도 자리를 지킨다(규칙 6).
+        * 소속은 한백에게만 — 협력사의 보드는 제 현장이라 제 이름이 카드마다 한 줄씩 서 있었다.
+        */}
+      <p className="mt-1 text-tiny leading-snug text-slate-500">
+        {facts.map((f, i) => (
+          <span key={i}>
+            <span className="whitespace-nowrap">{f}{i < facts.length - 1 && ' ·'}</span>
+            {i < facts.length - 1 && ' '}
+          </span>
+        ))}
+      </p>
 
       {/*
-        되돌리기는 넘기기와 같은 줄에 두지 않는다 — 반대쪽 끝이다(화면 규칙 8).
-
-        ★밑줄 글자(undo)에서 고스트 칩(quiet)으로 올렸다★ (한백 지적 2026-08-31
-        「계약확인 완료 후 운영사제출로 넘어가면 다시 계약확인 완료로 못 돌아가네」).
-        길은 있었는데 회색 밑줄 글자 11px 라, 바로 위 초록 「넘기기 →」 옆에서 배경으로
-        읽혔다 — 없는 것과 같았다. 같은 실수를 이미 한 번 했다(보완요청 단추가 안 보여
-        kind="warn" 을 만든 자리). 각지면 누르는 것이다(화면 규칙 11).
-        빨강은 쓰지 않는다 — 되돌아가는 것은 되돌릴 수 있는 일이다(화면 규칙 12).
-      */}
-      {canMove && back && (
-        <div className="mt-1.5 flex" onClick={(e) => e.stopPropagation()}>
-          <Btn
-            kind="quiet"
-            size="sm"
-            busy={busy}
-            busyLabel="되돌리는 중…"
-            className="ml-auto break-keep text-left"
-            onClick={() => onMove(p, back)}
-          >
-            ← {columnLabelOf(back)} 로 되돌리기
-          </Btn>
+        * 꼬리표 — ★반려는 건수와 기다린 날이 한 꼬리표다★(「반려 2 · 104일」). 따로 두 개였을 때 같은 반려를 두 번 읽었다.
+        * 기다린 날은 늘 적는다(한백 지시 2026-09-10 — 「그 칸에 언제부터 있었나」) · 열흘을 넘으면 짙게.
+        */}
+      {(p.rejectedDocs > 0 || !p.priced || p.holdState || waited) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          {p.rejectedDocs > 0 && (
+            <Tag tone="stop">
+              반려 {p.rejectedDocs}{waited?.label === '반려' && ` · ${waited.days}일`}
+            </Tag>
+          )}
+          {waited && waited.label !== '반려' && (
+            <Tag tone={waited.days >= 10 ? 'stop' : undefined}>
+              {waited.label} {waited.days}일
+            </Tag>
+          )}
+          {!p.priced && <Tag>단가 미지정</Tag>}
+          {p.holdState && <Tag tone="hold">{p.holdState}</Tag>}
         </div>
       )}
 
       {/*
-        * 멈춤·재개 — 한백만. 계약 국면 카드에서 계약중단(맨 끝 칸)으로 보낼 수 있어야 한다.
-        * 멈춘 카드에는 재개가 선다. 컨트롤이 카드 클릭(상세 이동)을 삼키지 않게 막는다.
+        * 할 일 한 줄 — 넘기기(또는 막는 조건) 가 왼쪽, 되돌리기가 같은 줄 반대쪽 끝(화면 규칙 8).
+        *
+        * ★되돌리기는 「←」 칩이다★ — 이름(「← 충전기 수령 로 되돌리기」)이 카드마다 한 줄을 썼다. 어느 칸으로 가는지는 손을 얹으면
+        * (title) · 화면 읽기(aria-label)가 말하고, 가는 곳은 바로 왼쪽 칸이다. 칩은 테두리가 있는 누르는 모양 그대로다 —
+        * 회색 밑줄 글자였을 때 없는 것과 같았다(한백 지적 2026-08-31). 빨강은 쓰지 않는다(되돌릴 수 있는 일 — 규칙 12).
+        *
+        * 협력사에게는 조작 이름 대신 기다리는 대상을 적는다 — 「다음: 제출 체크」는 한백이 누를 것의 이름이라 협력사는 자기가
+        * 체크해야 하는 줄 읽는다(한백 지시 2026-08-24). 판정은 lib/board 가 한다.
+        *
+        * ★「중단」은 카드에서 걷었다★ (2026-12-02) — 접수 칸 카드마다 한 줄씩 섰는데 드물게 쓰고 사유를 적어야 하는 일이라,
+        * 같은 단추가 있는 현장 상세 머리말에서 한다. 멈춘 카드의 「재개」는 그 칸의 할 일이라 남긴다.
         */}
-      {canMove && (p.holdState || p.stage === 'intake') && (
-        <div className="mt-2" onClick={(e) => e.stopPropagation()}>
-          <StopControl projectId={p.id} held={p.holdState} />
+      {((next && (pushes || hint)) || (canMove && back) || (canMove && p.holdState)) && (
+        <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+          {next && pushes ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onMove(p, next.status)}
+              className="min-w-0 flex-1 rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:opacity-50"
+            >
+              {columnLabelOf(next.status)} 로 넘기기 →
+            </button>
+          ) : next && hint ? (
+            <p
+              className={`min-w-0 flex-1 text-tiny font-semibold leading-snug ${waiting ? 'text-slate-500' : 'text-amber-700'}`}
+              title={needs.length > 1 ? `다음: ${needs.join(' · ')}` : undefined}
+            >
+              {hint}
+            </p>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {canMove && back && (
+            <Btn
+              kind="quiet"
+              size="sm"
+              busy={busy}
+              busyLabel="…"
+              aria-label={`${columnLabelOf(back)} 로 되돌리기`}
+              title={`${columnLabelOf(back)} 로 되돌리기`}
+              className="shrink-0"
+              onClick={() => onMove(p, back)}
+            >
+              ←
+            </Btn>
+          )}
+          {canMove && p.holdState && <StopControl projectId={p.id} held={p.holdState} />}
         </div>
       )}
     </article>
