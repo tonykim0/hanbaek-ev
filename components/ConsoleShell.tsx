@@ -573,11 +573,13 @@ export default function ConsoleShell({
                           <>
                             <span className="truncate">{it.label}</span>
                             {/*
-                              * 실제 처리 화면별 할 일 건수 — 노랑은 있음, 회색은 0건. 상단 바의 안 읽은 수와 같은 모양이고 크기만 한 단계 크다(ui.tsx Count size menu).
+                              * 실제 처리 화면별 할 일 건수 — 있을 때만 노랑으로 단다. 상단 바의 안 읽은 수와 같은 모양이고 크기만 한 단계 크다(ui.tsx Count size menu).
+                              * ★0 은 달지 않는다★(2026-12-02 사용자 「응」 — 전체 UI 개선 #3). 회색 「0」이 메뉴마다 서서 수가 있는 줄을 가렸다 —
+                              * 상단 바의 안 읽은 수처럼 없으면 비운다(Primer CounterLabel). 「세었고 없음」은 그 화면을 열면 「0건」이다.
                               * 줄 오른쪽이 비어 있어 정확한 수를 싣는다(max) — 할 일은 몇 건인지가 곧 일의 양이다.
                               */}
-                            {todoCount !== null && (
-                              <Count n={todoCount} tone={todoCount > 0 ? 'warn' : 'mute'} what="할 일" max={999} className="ml-auto" />
+                            {todoCount !== null && todoCount > 0 && (
+                              <Count n={todoCount} tone="warn" what="할 일" max={999} className="ml-auto" />
                             )}
                             {it.external && (
                               <span aria-hidden className="ml-auto text-tiny text-slate-300">

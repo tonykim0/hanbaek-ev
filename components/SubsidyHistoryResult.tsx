@@ -126,8 +126,8 @@ function Empty({
       <p className="text-tiny font-bold tracking-[0.14em] text-slate-500">DB2 조회 결과</p>
       <h2 className="mt-1 text-lg font-black tracking-[-0.03em] text-slate-900">
         {isMismatch
-          ? '입력한 시 · 군에는 신청 기록이 없습니다'
-          : '보조금 신청 기록이 없습니다'}
+          ? '입력한 시 · 군의 신청 기록 0건'
+          : '보조금 신청 기록 0건'}
       </h2>
       <p className="mt-2 text-sm leading-6 text-slate-600">
         {isMismatch

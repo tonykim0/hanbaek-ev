@@ -23,7 +23,7 @@ import { NOTIFICATIONS_CHANGED } from '@/lib/notify-events';
 import { NoticeTalk } from '@/components/NoticeTalk';
 import { useAction } from '@/lib/use-action';
 import { formatSize } from '@/lib/materials-meta';
-import { Btn, Confirm, Empty, Err, FIELD, Tag } from '@/components/ui';
+import { Blank, Btn, Confirm, Err, FIELD, Tag } from '@/components/ui';
 import { fileHref } from '@/lib/blob/path';
 
 const day = (iso: string) => {
@@ -90,7 +90,7 @@ export default function NoticeBoard({ biz, items, canWrite, messages, freshIds, 
       )}
 
       {items.length === 0 ? (
-        <Empty kind="wait" label="공지 없음" />
+        <Blank>공지 0건</Blank>
       ) : (
         <div className="flex flex-col gap-5">
           {byDay(items).map(([date, group]) => (

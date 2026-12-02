@@ -262,9 +262,6 @@ export default function DesignPage() {
             <span className="inline-flex items-center gap-2 text-base font-semibold text-slate-600">
               계약관리 <Count n={3} tone="warn" what="할 일" />
             </span>
-            <span className="inline-flex items-center gap-2 text-base font-semibold text-slate-600">
-              기성관리 <Count n={0} tone="mute" what="할 일" />
-            </span>
             {BIZES.map((b) => (
               <span
                 key={b}
@@ -331,7 +328,7 @@ export default function DesignPage() {
           </Part>
 
           <Part label="빈 목록">
-            <Blank>조건에 맞는 현장이 0건</Blank>
+            <Blank>조건에 맞는 현장 0건</Blank>
           </Part>
 
           <Part label="나누는 선">

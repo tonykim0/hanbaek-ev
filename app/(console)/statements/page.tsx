@@ -82,7 +82,11 @@ export default async function StatementsPage() {
         </p>
       </div>
 
-      <PayChart months={series} thisMonth={thisMonth} />
+      {/*
+        지급이 한 건도 없으면 그래프를 세우지 않는다(2026-12-02 전체 UI 개선 #3) — 0원이 찍힌 열두 달이 서 있었다.
+        「없음」은 밑의 배치 목록이 「0건」으로 말한다.
+      */}
+      {series.length > 0 && <PayChart months={series} thisMonth={thisMonth} />}
 
       <StatementsBoard
         history={history}

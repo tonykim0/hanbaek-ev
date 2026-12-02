@@ -308,7 +308,7 @@ export default function ProjectTable({
   const scroll = useRef<HTMLDivElement>(null);
   usePageScroll(rail, scroll, rows.length > 0);
 
-  if (rows.length === 0) return <Blank>조건에 맞는 현장이 없습니다.</Blank>;
+  if (rows.length === 0) return <Blank>조건에 맞는 현장 0건</Blank>;
 
   return (
     // 레일 — 표의 온 높이만큼 페이지에 자리를 잡는다(usePageScroll). overflow 를 주지 않는다: 주면 그것이 스크롤 상자가 되어 안의 상자가 화면에 못 붙는다.

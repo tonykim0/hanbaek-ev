@@ -192,7 +192,7 @@ export default function ProjectBoard({
                         ))}
                         {list.length === 0 && (
                           <p className="flex h-full items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-500">
-                            없음
+                            0건
                           </p>
                         )}
                       </div>

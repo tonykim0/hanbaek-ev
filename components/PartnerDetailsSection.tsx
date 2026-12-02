@@ -78,7 +78,7 @@ export default function PartnerDetailsSection({
       )}
 
       {accounts.length === 0 ? (
-        <Blank>협력사 계정이 없습니다 — 위에서 계정을 먼저 만듭니다.</Blank>
+        <Blank>협력사 계정 0건</Blank>
       ) : (
         <div className="flex flex-col gap-3">
           {accounts.map((a) => (

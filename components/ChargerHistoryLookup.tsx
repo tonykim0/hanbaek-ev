@@ -247,7 +247,7 @@ function EmptyResult({
     <div className="rounded-2xl border border-slate-200 bg-white p-5">
       <p className="text-tiny font-bold tracking-[0.14em] text-brand-700">DB1 조회 결과</p>
       <h2 className="mt-1 text-xl font-black tracking-[-0.03em] text-slate-900">
-        {isMismatch ? '입력한 시 · 군에는 기록이 없습니다' : '등록된 충전기 기록이 없습니다'}
+        {isMismatch ? '입력한 시 · 군의 기록 0건' : '등록된 충전기 기록 0건'}
       </h2>
       {isMismatch ? (
         <p className="mt-2 text-sm leading-6 text-slate-600">

@@ -348,7 +348,7 @@ export default function MaterialsAdmin({ groups }: { groups: MaterialGroup[] }) 
         </p>
 
         {groups.length === 0 ? (
-          <p className="text-sm text-gray-500">아직 올라간 자료가 없습니다.</p>
+          <p className="text-sm text-gray-500">올라간 자료 0건</p>
         ) : (
           <div className="flex flex-col gap-5">
             {groups.map((g) => (
