@@ -180,7 +180,7 @@ export default function ProjectBoard({
                         </span>
                       </header>
 
-                      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                      <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto">
                         {list.map((p) => (
                           <Card
                             key={p.id}
@@ -333,6 +333,8 @@ function Card({
    * 어느 칸에서 무엇을 세는지는 lib/board 가 정한다.
    */
   const waited = waitingSinceOf(column, p);
+  /* 멈춘 날(마지막 진척 후) — 14일부터만 뜨는 경고. ★날은 카드에 하나다★: 반려 · 검토 요청을 기다린 날이 있으면 그것이 선다 */
+  const stalled = !waited && p.stalledDays >= 14 ? p.stalledDays : null;
 
   return (
     <article
@@ -346,7 +348,7 @@ function Card({
           router.push(`/projects/${p.id}?tab=${tab}`);
         }
       }}
-      className={`cursor-pointer rounded-box border border-slate-200 bg-white p-2.5 text-left transition hover:border-brand-300 hover:bg-brand-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${busy ? 'opacity-50' : ''}`}
+      className={`cursor-pointer rounded-box border border-slate-200 bg-white p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${busy ? 'opacity-50' : ''}`}
     >
       {/*
         * ★카드는 줄글이 아니라 아이콘이 붙은 칸이다★ (2026-12-02 사용자 「칸반에서 안에 너무 많은 정보들이 텍스트로 되어있는데 이걸
@@ -354,23 +356,23 @@ function Card({
         * 차례: 이름(+ 멈춘 날) → 칸(운영사 · 사업구분 / 전력인입 · 대수 · 연수 / 영업사) → 꼬리표 → 할 일. 그전에는 사실이 한 문장으로
         * 이어져 178px 칸에서 낱말 가운데로 접혔고(「6 / 대」), 날이 둘(「반려 104일째」 · 「51일」), 「다음:」이 세 줄이었다.
         * 아이콘은 글자 앞의 표지다 — 글자를 대신하지 않는다(components/icons).
+        *
+        * ★띠 사이에 숨 쉴 자리를 둔다★ (같은 날 사용자 「카드 안이 좀 답답해 보이는데」) — 안쪽 10 → 12px · 카드 사이 8 → 10px ·
+        * 칸 줄 사이 2 → 4px · 띠 사이 6 → 8~10px · 할 일 위에 얇은 선(누르는 줄과 읽는 줄을 가른다).
+        * 멈춘 날은 이름 줄 오른쪽 그대로다 — 꼬리표 띠로 옮겨 봤더니 띠가 두 줄로 접혀(「27일 · 반려 2 / 단가 미지정」) 카드만 길어졌다.
         */}
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 break-keep text-lead font-bold leading-snug text-slate-900">{p.name}</p>
-        {/*
-          * 멈춘 날(마지막 진척 후) — 14일부터만 뜨는 경고. ★날은 카드에 하나다★: 반려 · 검토 요청을 기다린 날이 있으면 그것이
-          * 꼬리표에 서고 이것은 안 적는다. 둘이 같이 서면(「반려 104일째」 · 「51일」) 어느 쪽이 무엇의 날인지 읽히지 않았다 —
-          * 기다린 날은 그 판정부터 세니 멈춘 날보다 늘 길다.
-          */}
-        {!waited && p.stalledDays >= 14 && (
+        {stalled !== null && (
           <span
             className={`inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-tiny font-black tabular-nums ${
-              p.stalledDays >= 30 ? 'text-red-700' : 'text-amber-700'
+              stalled >= 30 ? 'text-red-700' : 'text-amber-700'
             }`}
             title="마지막 진척 후 경과일"
           >
             <IcClock />
-            {p.stalledDays}일
+            <span className="sr-only">멈춘 지 </span>
+            {stalled}일
           </span>
         )}
       </div>
@@ -381,13 +383,13 @@ function Card({
         *   👥 영업사 — 한백에게만. 협력사의 보드는 제 현장이라 제 이름이 카드마다 서 있었다.
         * 빈 값은 「… 미지정」 노랑으로 자리를 지킨다(규칙 6 · 10). 낱말 안에서 접지 않는다(「6 / 대」).
         */}
-      <div className="mt-1.5 flex flex-col gap-0.5 text-tiny leading-snug text-slate-600">
+      <div className="mt-2 flex flex-col gap-1 text-tiny leading-snug text-slate-600">
         <Fact icon={<IcBuilding />} label="운영사 · 사업구분">
           {p.cpo}
           <span aria-hidden className="text-slate-300"> · </span>
           {biz ? <b className="font-bold text-slate-800">{biz}</b> : <Unset>사업구분 미지정</Unset>}
         </Fact>
-        <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
           <Fact icon={<IcZap />} label="전력인입">
             {p.powerType ?? <Unset>전력인입 미지정</Unset>}
           </Fact>
@@ -401,9 +403,11 @@ function Card({
       {/*
         * 꼬리표 — ★반려는 건수와 기다린 날이 한 꼬리표다★(「반려 2 · 104일」). 따로 두 개였을 때 같은 반려를 두 번 읽었다.
         * 기다린 날은 늘 적는다(한백 지시 2026-09-10 — 「그 칸에 언제부터 있었나」) · 열흘을 넘으면 짙게.
+        * ★날은 카드에 하나다★ — 기다린 날이 있으면 이름 줄의 멈춘 날은 서지 않는다. 둘이 같이 서면(「반려 104일째」 · 「51일」)
+        * 어느 쪽이 무엇의 날인지 읽히지 않았다 — 기다린 날은 그 판정부터 세니 멈춘 날보다 늘 길다.
         */}
       {(p.rejectedDocs > 0 || !p.priced || p.holdState || waited) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1">
           {p.rejectedDocs > 0 && (
             <Tag tone="stop">
               <IcFileX className={TAG_IC} />
@@ -445,7 +449,7 @@ function Card({
         * 같은 단추가 있는 현장 상세 머리말에서 한다. 멈춘 카드의 「재개」는 그 칸의 할 일이라 남긴다.
         */}
       {((next && (pushes || hint)) || (canMove && back) || (canMove && p.holdState)) && (
-        <div className="mt-2 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+        <div className="mt-2.5 flex items-center gap-1.5 border-t border-slate-100 pt-2.5" onClick={(e) => e.stopPropagation()}>
           {next && pushes ? (
             <button
               type="button"
