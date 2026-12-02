@@ -801,7 +801,7 @@ function ActAsExit() {
         if (res.ok) window.location.reload();
         else setBusy(false);
       }}
-      className="ml-auto rounded-ctl border border-amber-300 bg-white px-2.5 py-1 text-tiny font-bold text-amber-900 transition hover:border-amber-400 disabled:opacity-40"
+      className="ml-auto rounded-ctl border border-amber-300 bg-white px-2.5 py-1 text-tiny font-bold text-amber-900 transition hover:border-amber-400 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
     >
       {busy ? '돌아가는 중…' : '관리자로 돌아가기'}
     </button>

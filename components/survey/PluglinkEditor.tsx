@@ -40,7 +40,7 @@ function Text({ label, value, onChange, placeholder, wide, req }: {
 }) {
   return (
     <label className={`block ${wide ? 'sm:col-span-2' : ''}`}>
-      <span className="mb-1 block text-sm font-medium text-gray-700">{label}{req && <span className="ml-1 text-red-500">*</span>}</span>
+      <span className="mb-1 block text-small font-bold text-slate-600">{label}{req && <span className="ml-1 text-red-700">*</span>}</span>
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={contractInputClass} />
     </label>
   );
@@ -51,10 +51,10 @@ function Num({ label, value, onChange, unit, placeholder }: {
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>
+      <span className="mb-1 block text-small font-bold text-slate-600">{label}</span>
       <span className="flex items-center gap-2">
         <input inputMode="numeric" value={value ?? ''} onChange={(e) => onChange(num(e.target.value))} placeholder={placeholder ?? '0'} className={`${contractInputClass} !w-28 text-right`} />
-        {unit && <span className="text-sm text-gray-500">{unit}</span>}
+        {unit && <span className="text-small text-slate-500">{unit}</span>}
       </span>
     </label>
   );
@@ -65,7 +65,7 @@ function SizePick({ label, value, sizes, unit, onChange }: {
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-gray-700">{label}</span>
+      <span className="mb-1 block text-small font-bold text-slate-600">{label}</span>
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} className={`${contractInputClass} !w-28`}>
         <option value="">선택</option>
         {sizes.map((s) => <option key={s} value={s}>{s}{unit}</option>)}
@@ -345,7 +345,7 @@ export default function PluglinkEditor() {
           <Grid>
             <Text label="현장명" req wide value={f.siteName} onChange={(v) => set({ siteName: v })} placeholder="창동서울가든아파트" />
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">실사일</span>
+              <span className="mb-1 block text-small font-bold text-slate-600">실사일</span>
               <input type="date" value={f.surveyDate} onChange={(e) => set({ surveyDate: e.target.value })} className={contractInputClass} />
             </label>
             <Text label="현장 연락처" value={f.siteTel} onChange={(v) => set({ siteTel: v })} placeholder="02-000-0000" />
@@ -370,7 +370,7 @@ export default function PluglinkEditor() {
           </div>
           {f.plan && (zooming > 0 || zoomErr || f.spots.some((s) => s.zoomCrop)) && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-gray-700">거점별 도면 확대도</span>
+              <span className="text-small font-bold text-slate-600">거점별 도면 확대도</span>
               {zooming > 0 ? (
                 <span className="text-small font-bold text-brand-700">만드는 중…</span>
               ) : (
@@ -400,7 +400,7 @@ export default function PluglinkEditor() {
           <div className="flex flex-col gap-5">
             {/* 사진이 먼저 — 분전반·전주 사진이 아래 분전반 이름·전주번호 칸을 채운다(한백 2026-10-02) */}
             <div>
-              <span className="mb-2 block text-sm font-medium text-gray-700">사진대지</span>
+              <span className="mb-2 block text-small font-bold text-slate-600">사진대지</span>
               <PhotoSlots
                 slots={PL_PHOTO_SLOTS}
                 photos={s.photos}
@@ -417,7 +417,7 @@ export default function PluglinkEditor() {
               <Num label="신규" unit="기" value={s.qty} onChange={(v) => setSpot(s.id, { qty: v })} />
               <Num label="교체" unit="기" value={s.replQty} onChange={(v) => setSpot(s.id, { replQty: v })} />
               <div>
-                <span className="mb-1.5 block text-sm font-medium text-gray-700">인입</span>
+                <span className="mb-1.5 block text-small font-bold text-slate-600">인입</span>
                 <div className="flex gap-1.5">
                   <Choice on={s.inlet === '분전반'} onClick={() => setSpot(s.id, { inlet: '분전반' })}>분전반</Choice>
                   <Choice on={s.inlet === '한전인입'} onClick={() => setSpot(s.id, { inlet: '한전인입' })}>한전인입</Choice>
@@ -484,15 +484,15 @@ export default function PluglinkEditor() {
             <Num label="땅파기 단가" unit="원/m" value={f.digPrice} onChange={(v) => set({ digPrice: v })} placeholder="20000" />
           </Grid>
           <div>
-            <span className="mb-1.5 block text-sm font-medium text-gray-700">기타비용</span>
+            <span className="mb-1.5 block text-small font-bold text-slate-600">기타비용</span>
             <div className="flex flex-col gap-2">
               {f.etc.map((e, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-2">
                   <input value={e.spec} onChange={(ev) => setEtc(i, { spec: ev.target.value })} placeholder="항목(고소작업 등)" className={`${contractInputClass} !w-48`} />
                   <input inputMode="numeric" value={e.qty ?? ''} onChange={(ev) => setEtc(i, { qty: num(ev.target.value) })} placeholder="수량" className={`${contractInputClass} !w-20 text-right`} />
-                  <span className="text-sm text-gray-500">×</span>
+                  <span className="text-small text-slate-500">×</span>
                   <input inputMode="numeric" value={e.price ?? ''} onChange={(ev) => setEtc(i, { price: num(ev.target.value) })} placeholder="단가" className={`${contractInputClass} !w-32 text-right`} />
-                  <span className="text-sm text-gray-500">원</span>
+                  <span className="text-small text-slate-500">원</span>
                   {f.etc.length > 1 && (
                     <button type="button" onClick={() => set({ etc: f.etc.filter((_, k) => k !== i) })} className="text-xs font-bold text-slate-500 hover:text-red-700">빼기</button>
                   )}
@@ -517,7 +517,7 @@ export default function PluglinkEditor() {
           </div>
           {f.spots.some((s) => s.inlet === '한전인입') && (
             <div>
-              <span className="mb-1.5 block text-sm font-medium text-gray-700">계통타입</span>
+              <span className="mb-1.5 block text-small font-bold text-slate-600">계통타입</span>
               <div className="flex gap-1.5">
                 <Choice on={f.gridType === '공중공급'} onClick={() => set({ gridType: '공중공급' })}>공중공급</Choice>
                 <Choice on={f.gridType === '지중공급'} onClick={() => set({ gridType: '지중공급' })}>지중공급</Choice>
@@ -525,7 +525,7 @@ export default function PluglinkEditor() {
             </div>
           )}
           <div>
-            <span className="mb-1.5 block text-sm font-medium text-gray-700">전기안전점검 수수료</span>
+            <span className="mb-1.5 block text-small font-bold text-slate-600">전기안전점검 수수료</span>
             <div className="flex gap-1.5">
               <Choice on={f.safetyCheck} onClick={() => set({ safetyCheck: true })}>포함</Choice>
               <Choice on={!f.safetyCheck} onClick={() => set({ safetyCheck: false })}>미포함</Choice>

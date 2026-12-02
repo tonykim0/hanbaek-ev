@@ -1,5 +1,6 @@
 'use client';
 
+import { Btn, Err } from '@/components/ui';
 import { useCallback, useState } from 'react';
 import { normalizeRoadAddress } from '@/lib/address';
 
@@ -125,15 +126,11 @@ export default function AddressSearchButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={open}
-        disabled={loading}
-        className="flex-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-700 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-50"
-      >
-        {loading ? '여는 중…' : label}
-      </button>
-      {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+      {/* 여는 동안은 이름이 「여는 중…」 — 흐리게만 두지 않는다(화면 규칙 9) */}
+      <Btn kind="side" onClick={open} busy={loading} busyLabel="여는 중…" className="flex-none whitespace-nowrap">
+        {label}
+      </Btn>
+      {error && <Err className="mt-1 block">{error}</Err>}
     </>
   );
 }

@@ -439,7 +439,7 @@ export function ConstructionTab({ detail, edit }: { detail: ProjectDetail; edit:
                       type="button"
                       disabled={busyKey === 'status'}
                       onClick={() => (selEntry.ok ? moveStatus(selected) : setForcing(selected))}
-                      className={`rounded-ctl border px-3 py-1 text-small font-bold transition disabled:opacity-50 ${
+                      className={`rounded-ctl border px-3 py-1 text-small font-bold transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500 ${
                         selState === 'past'
                           ? 'border-slate-300 bg-white text-slate-600 hover:border-slate-400'
                           : 'border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100'

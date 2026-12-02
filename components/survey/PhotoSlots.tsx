@@ -345,9 +345,9 @@ export function PhotoBox({ slot, file, onFiles, onClear, marks = NO_MARKS, onMar
         {inputEl}
       </div>
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 text-sm font-bold text-gray-800">
+        <span className="min-w-0 flex-1 text-base font-bold text-slate-800">
           {slot.label}
-          {slot.hint && <span className="ml-1 text-xs font-normal text-gray-500">{slot.hint}</span>}
+          {slot.hint && <span className="ml-1 text-small font-normal text-slate-500">{slot.hint}</span>}
         </span>
         {file && (
           <>
@@ -387,7 +387,7 @@ function Strip({ draw, onClick, count, children }: { draw: boolean; onClick: () 
       type="button"
       onClick={onClick}
       className={`flex items-center justify-center gap-1.5 px-3 py-2 text-small font-bold transition ${
-        draw ? 'bg-brand-600 text-white hover:bg-brand-700' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700'
+        draw ? 'bg-brand-fill text-brand-on-fill hover:bg-brand-fill-hover' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700'
       }`}
     >
       {draw ? <PenIcon /> : <PlusIcon />}

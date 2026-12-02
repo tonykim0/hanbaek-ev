@@ -10,6 +10,7 @@ import type {
   UseFormWatch,
 } from 'react-hook-form';
 import AddressSearchButton from '@/components/contracts/AddressSearchButton';
+import { TEXT } from '@/components/ui';
 import {
   ChoiceGroup,
   contractInputClass,
@@ -315,7 +316,7 @@ export function ContractInfoSection<TFieldValues extends CommonContractFields>({
               </option>
             ))}
           </select>
-          <span className="text-gray-700">년</span>
+          <span className="text-base text-slate-600">년</span>
           <input
             {...register('contractMonth' as Path<TFieldValues>)}
             className={`${inputCls} w-20`}
@@ -324,7 +325,7 @@ export function ContractInfoSection<TFieldValues extends CommonContractFields>({
             max="12"
             placeholder=""
           />
-          <span className="text-gray-700">월</span>
+          <span className="text-base text-slate-600">월</span>
           <input
             {...register('contractDay' as Path<TFieldValues>)}
             className={`${inputCls} w-20`}
@@ -333,7 +334,7 @@ export function ContractInfoSection<TFieldValues extends CommonContractFields>({
             max="31"
             placeholder=""
           />
-          <span className="text-gray-700">일</span>
+          <span className="text-base text-slate-600">일</span>
         </div>
       </Field>
     </Section>
@@ -395,8 +396,8 @@ export function ConsultingSection<TFieldValues extends CommonContractFields>({
           <dl className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {([['외주모집대행사', only.company], ['담당자명', only.name], ['연락처', only.tel]] as const).map(([label, value]) => (
               <div key={label}>
-                <dt className="text-sm font-medium text-gray-700 mb-1.5">{label}</dt>
-                <dd className="text-sm font-semibold text-gray-900">{value}</dd>
+                <dt className={`mb-1.5 ${TEXT.label}`}>{label}</dt>
+                <dd className={`${TEXT.body} font-bold`}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -429,12 +430,8 @@ export function ConsultingSection<TFieldValues extends CommonContractFields>({
           />
         </Field>
 
-        <ChoiceGroup
-          label="건물형태"
-          required
-          hint="해당사항 없을 경우 직접 입력"
-          hintTone="danger"
-        >
+        {/* 「해당사항 없을 경우 직접 입력」 빨간 설명 줄은 걷었다 — 「기타 (직접 입력)」 칩이 그 말이다(화면 규칙 2) */}
+        <ChoiceGroup label="건물형태" required>
           <PillRadio name={'buildingType' as Path<TFieldValues>} value="apartment" register={register} label="공동주택" />
           <PillRadio name={'buildingType' as Path<TFieldValues>} value="yeonlip" register={register} label="연립주택" />
           <PillRadio name={'buildingType' as Path<TFieldValues>} value="sangga" register={register} label="상가" />
@@ -476,17 +473,17 @@ export function ConsultingSection<TFieldValues extends CommonContractFields>({
       </SubGroup>
 
       <SubGroup label="설치 조건">
-        <ChoiceGroup label="설치위치" hint="중복 선택 가능" inline>
+        <ChoiceGroup label="설치위치" inline>
           <PillCheckbox register={register} name={'installLocIndoor' as Path<TFieldValues>} label="실내·지하" />
           <PillCheckbox register={register} name={'installLocOutdoor' as Path<TFieldValues>} label="실외, 노상" />
         </ChoiceGroup>
 
-        <ChoiceGroup label="전력인입" hint="중복 선택 가능" inline>
+        <ChoiceGroup label="전력인입" inline>
           <PillCheckbox register={register} name={'powerMoja' as Path<TFieldValues>} label="모자분할" />
           <PillCheckbox register={register} name={'powerHanjeon' as Path<TFieldValues>} label="한전불입" />
         </ChoiceGroup>
 
-        <ChoiceGroup label="설치타입" hint="중복 선택 가능" inline>
+        <ChoiceGroup label="설치타입" inline>
           <PillCheckbox register={register} name={'installTypeWall' as Path<TFieldValues>} label="벽부형" />
           <PillCheckbox register={register} name={'installTypeStand' as Path<TFieldValues>} label="스탠드" />
         </ChoiceGroup>

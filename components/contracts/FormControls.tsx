@@ -3,10 +3,23 @@
 import type { ReactNode } from 'react';
 import type { FieldValues, Path, UseFormRegister } from 'react-hook-form';
 import { formatKoreanPhone } from '@/lib/contract-form';
-import { FIELD } from '@/components/ui';
+import { FIELD, FIELD_CELL_BASE, Note, PANEL, SectionHead, TEXT } from '@/components/ui';
+
+/*
+ * ★계약서 작성 폼은 콘솔 옷을 입는다★ (2026-12-03 사용자 「응 진행」 — 전체 UI 개선 ③ 옛 포털 화면 다시 입히기).
+ * 포털(hanbaek-form)에서 들여온 모양이 남아 있었다: 구역마다 회색 머리 띠 + 초록 번호 원(상자 안의 상자 — 화면 규칙 1),
+ * 동글게 채운 초록 알약의 고르는 칸(동글면 못 누르는 상태다 — 규칙 11), 초록 작은 글자의 묶음 제목, 「중복 선택 가능」 같은
+ * 설명 줄(규칙 2). 모양은 components/ui 의 것을 가져다 쓴다 — 구역은 PANEL + SectionHead, 묶음은 TEXT.group,
+ * 고르는 칸은 Choice 와 같은 각진 칩.
+ */
 
 /* 계약서 폼의 입력칸 — 모양은 부품이 쥔다(ui.tsx FIELD). 이름만 여기 남긴다 */
 export const contractInputClass = FIELD;
+
+/** 칸 이름 옆의 필수 표시 */
+function Req() {
+  return <span className="ml-1 text-red-700">*</span>;
+}
 
 /**
  * 한국 전화번호 입력 — 숫자 입력 시 하이픈(-)을 자동 삽입한다.
@@ -40,6 +53,10 @@ export function PhoneInput<TFieldValues extends FieldValues>({
   );
 }
 
+/**
+ * 구역 하나 — 한 겹의 상자에 구역 제목(SectionHead). 「1. 고객사 정보」처럼 번호로 시작하면 그 번호가 걸음 표지가 된다.
+ * 머리 띠(회색 바탕 + 아래 선)를 두지 않는다 — 상자 안에 또 한 층이었다.
+ */
 export function Section({
   title,
   children,
@@ -48,21 +65,12 @@ export function Section({
   children: ReactNode;
 }) {
   const match = title ? title.match(/^\s*(\d+)\.\s*(.*)$/) : null;
-  const num = match ? match[1] : null;
+  const step = match ? Number(match[1]) : undefined;
   const heading = match ? match[2] : title;
   return (
-    <section className="rounded-xl border border-gray-200 bg-white shadow-sm">
-      {title && (
-        <div className="flex items-center gap-2.5 px-4 sm:px-5 py-3 border-b border-gray-100 bg-gray-50/60 rounded-t-xl">
-          {num && (
-            <span className="flex-none inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold">
-              {num}
-            </span>
-          )}
-          <h2 className="text-base font-semibold text-gray-900">{heading}</h2>
-        </div>
-      )}
-      <div className="p-4 sm:p-5 space-y-3">{children}</div>
+    <section className={`${PANEL} p-4 sm:p-5`}>
+      {title && <SectionHead step={step} title={heading} />}
+      <div className={`${title ? 'mt-4 ' : ''}space-y-4`}>{children}</div>
     </section>
   );
 }
@@ -82,59 +90,38 @@ export function Field({
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
+      <label className={`mb-1.5 block ${TEXT.label}`}>
         {label}
-        {required && <span className="text-red-500 ml-1">*</span>}
+        {required && <Req />}
       </label>
       {children}
-      {error && <p className="text-sm text-red-600 mt-1">{error}</p>}
-      {!error && warning && (
-        <p className="text-sm text-amber-600 mt-1">{warning}</p>
-      )}
+      {error && <p className="mt-1 text-small font-bold text-red-700">{error}</p>}
+      {!error && warning && <p className="mt-1 text-small font-semibold text-amber-800">{warning}</p>}
     </div>
   );
 }
 
+/** 하나를 고르는 묶음 — 고르는 칸은 Radio(각진 칩)다. 설명 줄(hint)은 두지 않는다(화면 규칙 2) */
 export function RadioField({
   label,
   required,
-  hint,
   children,
 }: {
   label: string;
   required?: boolean;
-  hint?: string;
   children: ReactNode;
 }) {
-  return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label}
-        {required && <span className="text-red-500 ml-1">*</span>}
-      </label>
-      {hint && <p className="text-xs text-gray-500 mb-1">{hint}</p>}
-      <div className="flex flex-wrap gap-x-4 gap-y-1">{children}</div>
-    </div>
-  );
+  return <ChoiceGroup label={label} required={required}>{children}</ChoiceGroup>;
 }
 
-export function Radio<TFieldValues extends FieldValues>({
-  name,
-  value,
-  register,
-  label,
-}: {
+/** 하나 고르기 — PillRadio 와 같은 칩이다(예전에는 브라우저 기본 동그라미였다) */
+export function Radio<TFieldValues extends FieldValues>(props: {
   name: Path<TFieldValues>;
   value: string;
   register: UseFormRegister<TFieldValues>;
   label: string;
 }) {
-  return (
-    <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer">
-      <input type="radio" value={value} {...register(name)} className="h-4 w-4 accent-brand-600" />
-      {label}
-    </label>
-  );
+  return <PillRadio {...props} />;
 }
 
 export function Checkbox<TFieldValues extends FieldValues>({
@@ -147,21 +134,24 @@ export function Checkbox<TFieldValues extends FieldValues>({
   label: string;
 }) {
   return (
-    <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer">
-      <input type="checkbox" {...register(name)} className="h-4 w-4 accent-brand-600 rounded" />
+    <label className="flex cursor-pointer items-center gap-1.5 text-base text-slate-700">
+      <input type="checkbox" {...register(name)} className="h-4 w-4 rounded accent-brand-600" />
       {label}
     </label>
   );
 }
 
-/** 라디오/체크박스를 선택형 pill(칩) 버튼으로 표시하기 위한 공통 스타일 */
-const pillClass =
-  'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm cursor-pointer select-none transition ' +
-  'border-gray-300 text-gray-700 bg-white hover:border-brand-400 hover:bg-brand-50 ' +
-  'peer-checked:border-brand-600 peer-checked:bg-brand-600 peer-checked:text-white peer-checked:font-medium ' +
-  'peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500 peer-focus-visible:ring-offset-1';
+/*
+ * 고르는 칸 — ui.tsx Choice 와 같은 옷(각진 · 고르면 사업 색으로 채움). Choice 는 <button> 이라 react-hook-form 의
+ * register 를 못 받아서, 숨긴 input 뒤의 span 에 같은 모양을 peer-checked 로 입힌다.
+ */
+const chipClass =
+  'inline-flex cursor-pointer select-none items-center gap-1 rounded-ctl border px-2.5 py-1.5 text-small font-bold transition ' +
+  'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800 ' +
+  'peer-checked:border-brand-500 peer-checked:bg-brand-fill peer-checked:text-brand-on-fill ' +
+  'peer-focus-visible:ring-2 peer-focus-visible:ring-brand-300 peer-focus-visible:ring-offset-1';
 
-/** 단일 선택 pill (라디오) */
+/** 단일 선택 칩 (라디오) */
 export function PillRadio<TFieldValues extends FieldValues>({
   name,
   value,
@@ -176,12 +166,15 @@ export function PillRadio<TFieldValues extends FieldValues>({
   return (
     <label className="cursor-pointer">
       <input type="radio" value={value} {...register(name)} className="peer sr-only" />
-      <span className={pillClass}>{label}</span>
+      <span className={chipClass}>{label}</span>
     </label>
   );
 }
 
-/** 다중 선택 pill (체크박스) — 선택 시 체크 표시 */
+/**
+ * 다중 선택 칩 (체크박스) — ★고르면 앞에 ✓ 가 선다★. 「중복 선택 가능」 설명 줄을 걷은 대신, 여럿을 켤 수 있는 칸은
+ * 켜진 칩마다 표시가 붙어 하나만 고르는 칸(라디오)과 갈린다.
+ */
 export function PillCheckbox<TFieldValues extends FieldValues>({
   register,
   name,
@@ -194,74 +187,57 @@ export function PillCheckbox<TFieldValues extends FieldValues>({
   return (
     <label className="cursor-pointer">
       <input type="checkbox" {...register(name)} className="peer sr-only" />
-      <span className={pillClass}>{label}</span>
+      <span className={`${chipClass} [&>i]:hidden peer-checked:[&>i]:inline`}>
+        <i aria-hidden className="not-italic">✓</i>
+        {label}
+      </span>
     </label>
   );
 }
 
 /**
- * 라벨 + pill 묶음. 라디오/체크박스 pill 그룹을 감싼다.
- * inline=true 이면 라벨을 왼쪽 고정폭에 두고 pill을 같은 줄에 정렬한다
+ * 이름 + 칩 묶음. 라디오/체크박스 칩 그룹을 감싼다.
+ * inline=true 이면 이름을 왼쪽 고정폭에 두고 칩을 같은 줄에 정렬한다
  * (옵션 수가 적은 그룹에서 표처럼 읽혀 스캔이 빠르다). 모바일에선 자동으로 쌓인다.
  */
 export function ChoiceGroup({
   label,
   required,
-  hint,
-  /** hint 색상 — 기본 brand(초록), 'danger'는 적색 강조 */
-  hintTone = 'brand',
   inline,
   children,
 }: {
   label: string;
   required?: boolean;
-  hint?: string;
-  hintTone?: 'brand' | 'danger';
   inline?: boolean;
   children: ReactNode;
 }) {
-  const hintCls =
-    hintTone === 'danger'
-      ? 'text-xs font-semibold text-red-600'
-      : 'text-xs text-brand-600';
+  const name = (
+    <span className={TEXT.label}>
+      {label}
+      {required && <Req />}
+    </span>
+  );
   if (inline) {
     return (
       <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <div className="flex-none sm:w-28">
-          <span className="text-sm font-medium text-gray-700">
-            {label}
-            {required && <span className="text-red-500 ml-1">*</span>}
-          </span>
-          {hint && <span className={`block ${hintCls}`}>{hint}</span>}
-        </div>
-        <div className="flex flex-wrap gap-2">{children}</div>
+        <div className="flex-none sm:w-28">{name}</div>
+        <div className="flex flex-wrap gap-1.5">{children}</div>
       </div>
     );
   }
   return (
     <div>
-      <div className="flex items-baseline gap-2 mb-1.5">
-        <span className="text-sm font-medium text-gray-700">
-          {label}
-          {required && <span className="text-red-500 ml-1">*</span>}
-        </span>
-        {hint && <span className={hintCls}>{hint}</span>}
-      </div>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div className="mb-1.5">{name}</div>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
 }
 
-/** 카드 내부의 소그룹 구분 헤더 */
+/** 구역 안의 묶음 — 묶음 제목(TEXT.group). 앞 묶음과는 얇은 선으로 가른다(초록 작은 글자 + 선이었다) */
 export function SubGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-brand-700">
-          {label}
-        </span>
-        <span className="flex-1 h-px bg-gray-100" />
-      </div>
+    <div className="space-y-3 border-t border-slate-100 pt-4 first:border-t-0 first:pt-0">
+      <h3 className={TEXT.group}>{label}</h3>
       {children}
     </div>
   );
@@ -285,24 +261,20 @@ export function DupRow<TFieldValues extends FieldValues>({
   return (
     // hint가 붙는 행은 좁은 화면에서 줄바꿈되어야 가로 넘침이 없습니다
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <input
-        type="checkbox"
-        {...register(checkboxName)}
-        className="h-4 w-4 accent-brand-600 rounded"
-      />
-      <span className="text-sm text-gray-700 w-32">{label}</span>
+      <label className="flex w-40 cursor-pointer items-center gap-2 text-base text-slate-700">
+        <input type="checkbox" {...register(checkboxName)} className="h-4 w-4 rounded accent-brand-600" />
+        {label}
+      </label>
       <input
         type="number"
         min="0"
         {...register(qtyName)}
         disabled={!qtyEnabled}
         placeholder={qtyEnabled ? '수량' : '—'}
-        className={`border border-gray-300 rounded px-2 py-1 w-24 text-sm ${
-          !qtyEnabled ? 'bg-gray-100 text-gray-500' : ''
-        }`}
+        className={`${FIELD_CELL_BASE} w-24 tabular-nums`}
       />
-      <span className="text-sm text-gray-500">기</span>
-      {hint && <span className="text-xs text-amber-700 leading-snug">{hint}</span>}
+      <span className="text-small text-slate-500">기</span>
+      {hint && <span className="text-small font-semibold leading-snug text-amber-800">{hint}</span>}
     </div>
   );
 }
@@ -333,27 +305,18 @@ export function DuplicateInstallFieldset<TFieldValues extends DuplicateInstallFi
   dupOutlet: boolean;
 }) {
   return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-2">
-        중복설치 여부{' '}
-        <span className="text-gray-500 font-normal">
-          (미체크 시 &quot;해당사항 없음&quot; 자동 체크)
-        </span>
-      </label>
-      <div className="space-y-2 border border-gray-200 rounded p-3 bg-gray-50">
-        {/*
-          이 칸은 별지7호 6번 「중복설치 여부」 = 컨설팅결과서의 중복 수량입니다.
-          기설치 이력 엑셀의 최종 기설치 수량과 어긋나면 반려 사유가 됩니다.
-        */}
-        <div className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2">
-          <p className="text-sm font-semibold text-amber-800">
-            기설치 이력 엑셀과 숫자가 정확히 일치해야 합니다
-          </p>
-          <p className="text-xs leading-relaxed text-amber-700 mt-0.5">
-            한 기라도 다르면 반려됩니다. 엑셀의 <b>최종 기설치 수량</b>을 그대로
-            옮겨 적어주세요.
-          </p>
-        </div>
+    <div className="space-y-2">
+      {/*
+        이 칸은 별지7호 6번 「중복설치 여부」 = 컨설팅결과서의 중복 수량입니다. 아무것도 안 고르면 서류의 「해당사항 없음」에
+        체크됩니다(lib 의 생성기). 기설치 이력 엑셀의 최종 기설치 수량과 어긋나면 반려 사유가 됩니다 — 그 경고는 반려를 막는
+        규칙이라 남긴다(설명이 아니다). 회색 상자 안의 노란 상자였던 것을 띠 한 겹(Note)으로.
+      */}
+      <span className={TEXT.label}>중복설치 여부</span>
+      <Note tone="warn" className="!py-2 text-small">
+        <b>기설치 이력 엑셀과 숫자가 정확히 일치해야 합니다</b> — 한 기라도 다르면 반려됩니다. 엑셀의{' '}
+        <b>최종 기설치 수량</b>을 그대로 옮겨 적어주세요.
+      </Note>
+      <div className="space-y-2 pt-1">
         <DupRow
           register={register}
           checkboxName={'dupFast' as Path<TFieldValues>}
@@ -387,15 +350,14 @@ export function DuplicateInstallFieldset<TFieldValues extends DuplicateInstallFi
             </>
           }
         />
-        <div className="flex items-center gap-2 pt-1">
+        <label className="flex w-40 cursor-pointer items-center gap-2 text-base text-slate-700">
           <input
             type="checkbox"
             {...register('dupKiosk' as Path<TFieldValues>)}
-            className="h-4 w-4 accent-brand-600 rounded"
+            className="h-4 w-4 rounded accent-brand-600"
           />
-          <span className="text-sm text-gray-700">키오스크</span>
-          <span className="text-xs text-gray-500">(수량란 없음)</span>
-        </div>
+          키오스크
+        </label>
       </div>
     </div>
   );

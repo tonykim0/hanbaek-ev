@@ -1,5 +1,5 @@
 'use client';
-import { FIELD } from '@/components/ui';
+import { Btn, Err, FIELD, PANEL, TEXT } from '@/components/ui';
 
 import { useCallback, useRef, useState } from 'react';
 import { useAddressSearch } from '@/components/contracts/AddressSearchButton';
@@ -55,7 +55,7 @@ export function useShardLoader<R>(base: string) {
 function SourceHeading({ tag, className }: { tag: string; className: string }) {
   return (
     <div className="px-1 pt-1">
-      <span className={`rounded px-1.5 py-0.5 text-tiny leading-tight font-black tracking-wide ${className}`}>
+      <span className={`rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-black ${className}`}>
         {tag}
       </span>
     </div>
@@ -74,19 +74,16 @@ function Stat({
   tone?: 'plain' | 'warn';
 }) {
   return (
-    <div
-      className={`rounded-xl border p-3 ${
-        tone === 'warn' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white'
-      }`}
-    >
-      <p className="text-tiny font-semibold text-slate-500">{label}</p>
+    /* 카드 안의 칸이라 테두리 대신 바탕색 한 층이다(화면 규칙 1 — 테두리 안에 테두리를 넣지 않는다) */
+    <div className={`rounded-box p-3 ${tone === 'warn' ? 'bg-amber-50' : 'bg-slate-50'}`}>
+      <p className={TEXT.meta}>{label}</p>
       <p
-        className={`mt-1 text-2xl font-black tabular-nums tracking-[-0.03em] ${
+        className={`mt-1 text-h1 font-black tabular-nums ${
           tone === 'warn' ? 'text-amber-800' : 'text-slate-900'
         }`}
       >
         {value.toLocaleString('ko-KR')}
-        <span className="ml-0.5 text-xs font-bold text-slate-500">{unit}</span>
+        <span className="ml-0.5 text-small font-bold text-slate-500">{unit}</span>
       </p>
     </div>
   );
@@ -104,9 +101,9 @@ function splitApplyNo(applyNo: string): { year: string; no: string } {
 function HistoryTable({ summary }: { summary: Summary }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[34rem] text-center text-sm">
+      <table className="w-full min-w-[34rem] text-center text-base">
         <thead>
-          <tr className="border-b border-slate-200 text-tiny font-bold tracking-wide text-slate-500">
+          <tr className="border-b border-slate-200 text-small font-bold text-slate-500">
             <th className="whitespace-nowrap py-2 pr-3 font-bold">설치시기</th>
             <th className="whitespace-nowrap py-2 pr-3 font-bold">대수</th>
             <th className="whitespace-nowrap py-2 pr-3 font-bold">구분</th>
@@ -132,7 +129,7 @@ function HistoryTable({ summary }: { summary: Summary }) {
               </td>
               <td className="py-2 pr-3">
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-tiny font-semibold ${
+                  className={`rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-bold ${
                     code === 'N' || code === 'U'
                       ? 'bg-slate-100 text-slate-600'
                       : 'bg-amber-100 text-amber-800'
@@ -161,31 +158,31 @@ function MatchedResult({ result }: { result: Extract<LookupResult, { status: '�
   const verdict = VERDICT_TEXT[summary.verdict];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div className={`overflow-hidden ${PANEL}`}>
       <div
         className={`px-5 py-4 ${
           verdict.tone === 'warn' ? 'bg-amber-50' : 'bg-brand-50'
         }`}
       >
         <p
-          className={`text-tiny font-bold tracking-[0.14em] ${
+          className={`text-tiny font-bold ${
             verdict.tone === 'warn' ? 'text-amber-700' : 'text-brand-700'
           }`}
         >
           DB1 조회 결과
         </p>
         <h2
-          className={`mt-1 text-xl font-black tracking-[-0.03em] ${
+          className={`mt-1 text-h2 font-black ${
             verdict.tone === 'warn' ? 'text-amber-900' : 'text-brand-800'
           }`}
         >
           {verdict.label}
         </h2>
-        <p className="mt-2 text-sm text-slate-600">
+        <p className="mt-2 text-base text-slate-600">
           {record.nm.length > 0 ? record.nm.join(' · ') : '(충전소명 없음)'}
           {record.kd && <span className="text-slate-500"> · {record.kd}</span>}
         </p>
-        <p className="mt-0.5 text-xs text-slate-500">
+        <p className="mt-0.5 text-small text-slate-500">
           {record.ad} · {regionText(result.regionKey)}
         </p>
       </div>
@@ -201,15 +198,15 @@ function MatchedResult({ result }: { result: Extract<LookupResult, { status: '�
         <Stat label="자부담 설치" value={summary.ownFunded} />
       </div>
 
-      <dl className="grid gap-3 border-t border-slate-100 px-5 py-4 text-sm sm:grid-cols-2">
+      <dl className="grid gap-3 border-t border-slate-100 px-5 py-4 text-base sm:grid-cols-2">
         <div>
-          <dt className="text-tiny font-bold tracking-wide text-slate-500">보조금 사업연도</dt>
+          <dt className={TEXT.label}>보조금 사업연도</dt>
           <dd className="mt-1 font-semibold tabular-nums text-slate-900">
             {summary.applyYears.length > 0 ? summary.applyYears.join(', ') : '없음'}
           </dd>
         </div>
         <div>
-          <dt className="text-tiny font-bold tracking-wide text-slate-500">운영기관</dt>
+          <dt className={TEXT.label}>운영기관</dt>
           <dd className="mt-1 text-slate-900">
             {summary.operators.map((o) => `${o.name}(${o.qty})`).join(' · ') || '—'}
           </dd>
@@ -217,19 +214,19 @@ function MatchedResult({ result }: { result: Extract<LookupResult, { status: '�
       </dl>
 
       <div className="border-t border-slate-100 px-5 py-4">
-        <p className="mb-2 text-tiny font-bold tracking-wide text-slate-500">설치 이력</p>
+        <p className={`mb-2 ${TEXT.group}`}>설치 이력</p>
         <HistoryTable summary={summary} />
       </div>
 
       {result.by !== '도로명' && (
-        <p className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-xs text-slate-500">
+        <p className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-small text-slate-600">
           {result.by === '지번'
             ? '도로명으로는 기록이 없어 지번으로 찾은 결과입니다 — 현장명이 맞는지 확인해주세요.'
             : '원본의 시군구 표기가 달라 보정해 찾은 결과입니다 — 현장명이 맞는지 확인해주세요.'}
         </p>
       )}
       {result.otherRegions.length > 0 && (
-        <p className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-xs text-slate-500">
+        <p className="border-t border-slate-100 bg-slate-50 px-5 py-3 text-small text-slate-600">
           같은 도로명 · 번호가 {result.otherRegions.map(regionText).join(', ')}에도 있습니다.
         </p>
       )}
@@ -244,24 +241,24 @@ function EmptyResult({
 }) {
   const isMismatch = result.status === '시군구불일치';
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5">
-      <p className="text-tiny font-bold tracking-[0.14em] text-brand-700">DB1 조회 결과</p>
-      <h2 className="mt-1 text-xl font-black tracking-[-0.03em] text-slate-900">
+    <div className={`${PANEL} p-5`}>
+      <p className="text-tiny font-bold text-brand-700">DB1 조회 결과</p>
+      <h2 className="mt-1 text-h2 font-black text-slate-900">
         {isMismatch ? '입력한 시 · 군의 기록 0건' : '등록된 충전기 기록 0건'}
       </h2>
       {isMismatch ? (
-        <p className="mt-2 text-sm leading-6 text-slate-600">
+        <p className="mt-2 text-base leading-6 text-slate-600">
           같은 도로명 · 번호가 {result.candidates.map(regionText).join(', ')}에 있습니다. 주소의
           시 · 군을 다시 확인해주세요.
         </p>
       ) : (
-        <p className="mt-2 text-sm leading-6 text-slate-600">
+        <p className="mt-2 text-base leading-6 text-slate-600">
           이 주소에는 등록된 충전기도, 보조금 이력도 없습니다. 신규 현장이거나 원본의 주소 표기가
           다를 수 있으니 현장명으로도 한 번 확인해주세요.
         </p>
       )}
       {result.parsed && (
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 text-small text-slate-500">
           조회한 키 — {result.parsed.sido || '(시·도 미상)'} {result.parsed.sgg} ·{' '}
           {result.parsed.road} {result.parsed.num}
         </p>
@@ -320,15 +317,16 @@ export default function ChargerHistoryLookup({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <label htmlFor="charger-history-address" className="text-sm font-bold text-slate-900">
+      {/*
+        「주소를 검색해 고르면 바로 조회합니다 · 직접 입력할 때는 도로명주소로」 설명 줄은 걷었다(화면 규칙 2) — 고르면 바로
+        도는 것은 동작이 보여 주고, 도로명은 칸 안의 예시가 말한다.
+      */}
+      <div className={`${PANEL} p-5`}>
+        <label htmlFor="charger-history-address" className={TEXT.group}>
           현장 주소
         </label>
-        <p className="mt-1 text-xs text-slate-500">
-          주소를 검색해 고르면 바로 조회합니다. 직접 입력할 때는 도로명주소로 적어주세요.
-        </p>
 
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <input
             id="charger-history-address"
             value={road}
@@ -342,30 +340,22 @@ export default function ChargerHistoryLookup({
             placeholder="예) 광주광역시 광산구 비아로 23"
             className={`${FIELD} min-w-0 flex-1`}
           />
-          <button
-            type="button"
-            onClick={open}
-            disabled={loading}
-            className="flex-none rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-50"
-          >
-            {loading ? '여는 중…' : '주소 검색'}
-          </button>
-          <button
-            type="button"
+          <Btn kind="side" onClick={open} busy={loading} busyLabel="여는 중…" className="flex-none whitespace-nowrap">
+            주소 검색
+          </Btn>
+          <Btn
             onClick={() => void run({ road, jibun })}
-            disabled={busy || !road.trim()}
-            className="flex-none rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-800 disabled:opacity-40"
+            busy={busy}
+            busyLabel="조회 중…"
+            disabled={!road.trim()}
+            className="flex-none whitespace-nowrap"
           >
-            {busy ? '조회 중…' : '이력 조회'}
-          </button>
+            {road.trim() ? '이력 조회' : '주소 없음 — 조회 불가'}
+          </Btn>
         </div>
 
-        {jibun && (
-          <p className="mt-2 text-xs text-slate-500">지번주소 {jibun}</p>
-        )}
-        {(error || searchError) && (
-          <p className="mt-2 text-sm font-semibold text-red-600">{error ?? searchError}</p>
-        )}
+        {jibun && <p className={`mt-2 ${TEXT.meta}`}>지번주소 {jibun}</p>}
+        <Err className="mt-2 block">{error ?? searchError}</Err>
       </div>
 
       <LookupResults charger={result} subsidy={subsidy} meta={meta} subsidyMeta={subsidyMeta} />
@@ -403,7 +393,7 @@ export function LookupResults({ charger, subsidy, meta, subsidyMeta, side = fals
           ) : (
             <EmptyResult result={charger} />
           )}
-          <p className="px-1 text-xs leading-5 text-slate-500">
+          <p className="px-1 text-small leading-5 text-slate-500">
             기준일 {meta.asOf} · 충전기 {meta.rows.toLocaleString('ko-KR')}기 ·{' '}
             {meta.addresses.toLocaleString('ko-KR')}개 주소. 원본을 그대로 집계한 값이므로, 원본에
             등록되지 않은 설치분은 나오지 않습니다.

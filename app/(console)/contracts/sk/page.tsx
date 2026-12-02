@@ -114,7 +114,7 @@ export default function SkPage() {
   if (internalMode === null) {
     return (
       <ContractPageShell title="SK일렉링크">
-        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center text-sm font-semibold text-slate-500">
+        <div className="rounded-panel border border-slate-200 bg-white px-5 py-8 text-center text-base font-semibold text-slate-500">
           화면을 불러오는 중입니다...
         </div>
       </ContractPageShell>
@@ -136,7 +136,7 @@ export default function SkPage() {
           className="space-y-4 pb-2"
         >
           <Section title="사업구분">
-            <RadioField label="계약 유형" hint="선택에 따라 생성되는 계약서 양식이 달라집니다 (입력 항목은 동일)">
+            <RadioField label="계약 유형">
               <Radio name="businessType" value="subsidy" register={register} label="보조금사업" />
               <Radio name="businessType" value="invest" register={register} label="자체투자" />
             </RadioField>

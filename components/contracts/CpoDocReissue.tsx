@@ -14,6 +14,7 @@
  * 그 표에서 원본을 따르는 것은 조사일뿐이다(toCommonFormData 주석).
  */
 
+import { Btn, Note, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { useState } from 'react';
 import { useFileDragging } from '@/components/DocFiles';
 import { buildContractFilename, DEFAULT_YEAR, SALES_DEFAULT } from '@/lib/contract-form';
@@ -227,17 +228,11 @@ function DocReissueCard({
     : [];
 
   return (
-    <section className="rounded-2xl border border-brand-200 bg-white text-left shadow-sm">
-      <div className="border-b border-brand-100 bg-brand-50 px-5 py-3.5">
-        <p className="text-xs font-black tracking-[0.12em] text-brand-700">
-          {config.shortName} · {doc.formNo}
-        </p>
-        <h2 className="mt-1 text-lg font-black tracking-[-0.03em] text-slate-900">
-          {doc.label} 재발행
-        </h2>
-      </div>
+    /* 한 겹의 상자 — 머리 띠(초록 바탕 + 아래 선)와 그림자를 걷었다(화면 규칙 1 · ③ 옛 포털 화면 다시 입히기 2026-12-03) */
+    <section className={`${PANEL} p-5 text-left`}>
+      <SectionHead title={`${doc.label} 재발행`} meta={`${config.shortName} · ${doc.formNo}`} />
 
-      <div className="space-y-3 p-5">
+      <div className="mt-4 space-y-3">
         <FileSlot
           description={`기존 ${doc.formNo} ${doc.label} PDF`}
           file={file}
@@ -245,39 +240,33 @@ function DocReissueCard({
           onPick={pick}
         />
 
-        <button
-          type="button"
-          onClick={run}
-          disabled={!file || busy}
-          className="rounded-xl bg-brand-700 px-5 py-3 text-left text-sm font-bold text-white transition hover:bg-brand-800 disabled:cursor-not-allowed disabled:bg-slate-300"
-        >
+        <Btn onClick={run} disabled={!file || busy}>
           {/* 못 누르는 이유를 단추 이름에 적는다 (화면 규칙 3번) */}
           {phase
             ? phaseText(phase, config.operatorName)
             : file
               ? `${doc.label} 판독 후 최신 DOCX 다운로드`
-              : `${doc.formNo} PDF 를 먼저 넣으세요`}
-        </button>
+              : `${doc.formNo} PDF 없음 — 재발행 불가`}
+        </Btn>
 
-        {error && (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
-            {error}
-          </p>
-        )}
+        {error && <Note tone="stop">{error}</Note>}
 
         {filename && result && (
-          <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-            <p className="text-sm font-bold text-emerald-800">다운로드 완료 — {filename}</p>
+          /* 결과는 띠 하나씩 나란히 — 초록 상자 안에 노랑 · 빨강 상자가 들어 있었다(상자 안의 상자) */
+          <div className="space-y-2">
+            <Note tone="ok">
+              <b>다운로드 완료 — {filename}</b>
             {/*
               ★몇 쪽을 안 봤는지도 적는다★ (2026-09-23) — 큰 PDF 는 들어가는 만큼만 앞에서
               잘라 보낸다(claude-import fitToBudget). 「30페이지를 판독했습니다」만 적으면
               뒤쪽에 있던 값이 왜 안 채워졌는지 화면 어디에도 없다.
             */}
-            <p className="text-xs text-emerald-700">
-              {result.analyzedPages}페이지를 판독했습니다.
-              {result.totalPages > result.analyzedPages
-                && ` (전체 ${result.totalPages}페이지 중 앞 ${result.analyzedPages}페이지만 — 뒤쪽 값은 직접 확인해주세요)`}
-            </p>
+              <span className="mt-0.5 block text-small">
+                {result.analyzedPages}페이지를 판독했습니다.
+                {result.totalPages > result.analyzedPages
+                  && ` (전체 ${result.totalPages}페이지 중 앞 ${result.analyzedPages}페이지만 — 뒤쪽 값은 직접 확인해주세요)`}
+              </span>
+            </Note>
             {result.issues.length > 0 && (
               <Notice title="서류에서 감지한 확인사항" tone="amber">
                 <ul className="ml-4 list-disc space-y-1">
@@ -354,7 +343,7 @@ function FileSlot({
     <label
       {...catchFile}
       aria-disabled={busy}
-      className={`block rounded-xl border-2 border-dashed p-4 text-left transition ${
+      className={`block rounded-box border-2 border-dashed p-4 text-left transition ${
         busy
           ? 'cursor-not-allowed border-slate-300 bg-slate-50 opacity-70'
           : over
@@ -379,16 +368,16 @@ function FileSlot({
           onPick(picked);
         }}
       />
-      <span className="block text-xs text-slate-500">{description}</span>
+      <span className={`block ${TEXT.meta}`}>{description}</span>
       {file ? (
-        <span className="mt-2 block break-all text-sm font-semibold text-brand-700">
+        <span className="mt-2 block break-all text-lead font-bold text-brand-800">
           {file.name}
-          <span className="mt-1 block text-xs font-normal text-slate-500">
+          <span className="mt-1 block text-small font-normal text-slate-500">
             {(file.size / 1024 / 1024).toFixed(1)}MB · 끌어다 놓거나 눌러서 교체
           </span>
         </span>
       ) : (
-        <span className="mt-2 block text-sm font-semibold text-slate-600">
+        <span className="mt-2 block text-lead font-bold text-slate-600">
           {over ? '여기에 놓기' : 'PDF 를 끌어다 놓거나 눌러서 선택'}
         </span>
       )}
@@ -405,14 +394,11 @@ function Notice({
   tone: 'amber' | 'red';
   children: React.ReactNode;
 }) {
-  const colors = tone === 'red'
-    ? 'border-red-200 bg-red-50 text-red-800'
-    : 'border-amber-200 bg-amber-50 text-amber-900';
   return (
-    <div className={`rounded-lg border px-3 py-2 text-left text-xs ${colors}`}>
+    <Note tone={tone === 'red' ? 'stop' : 'warn'} className="text-small">
       <p className="mb-1 font-bold">{title}</p>
       {children}
-    </div>
+    </Note>
   );
 }
 

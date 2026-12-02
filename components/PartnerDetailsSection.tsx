@@ -227,7 +227,7 @@ function PartnerCard({
             type="button"
             disabled={!dbReady}
             onClick={openEdit}
-            className="ml-auto rounded-ctl border border-slate-200 px-2.5 py-1 text-tiny font-bold text-slate-600 transition hover:border-brand-300 hover:text-brand-800 disabled:opacity-40"
+            className="ml-auto rounded-ctl border border-slate-200 px-2.5 py-1 text-tiny font-bold text-slate-600 transition hover:border-brand-300 hover:text-brand-800 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
           >
             수정
           </button>
@@ -501,7 +501,7 @@ function FileFact({
   }
 
   const actionBtn =
-    'rounded-ctl border border-slate-200 px-2 py-1 text-tiny font-bold text-slate-600 transition hover:border-brand-300 disabled:opacity-40';
+    'rounded-ctl border border-slate-200 px-2 py-1 text-tiny font-bold text-slate-600 transition hover:border-brand-300 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500';
 
   /*
    * 열람 전용(재무팀)은 「보기」만 — 파일 고르는 칸도 두지 않는다. 눌리지 않는 단추를
@@ -571,7 +571,7 @@ function FileFact({
                 },
                 '삭제하지 못했습니다.'
               )}
-              className="text-tiny font-bold text-slate-500 transition hover:text-red-700 disabled:opacity-40"
+              className="text-tiny font-bold text-slate-500 transition hover:text-red-700 disabled:cursor-not-allowed disabled:text-slate-500 disabled:hover:text-slate-500"
             >
               삭제
             </button>

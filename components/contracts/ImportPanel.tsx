@@ -1,5 +1,6 @@
 'use client';
 
+import { Btn, Err, Note, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { useRef, useState } from 'react';
 import {
   CRITICAL_KEYS,
@@ -70,22 +71,14 @@ export default function ImportPanel({
     outcome?.missing.filter((key) => CRITICAL_KEYS.includes(key)) ?? [];
 
   return (
-    <section className="rounded-xl border border-brand-200 bg-brand-50/40 shadow-sm">
-      <div className="flex flex-wrap items-center gap-2 px-4 sm:px-5 py-3 border-b border-brand-100">
-        <h2 className="text-base font-semibold text-gray-900">
-          협력사 서류로 자동 채우기
-        </h2>
-        <span className="text-xs font-medium text-brand-700 bg-white border border-brand-200 rounded-full px-2 py-0.5">
-          선택
-        </span>
-      </div>
+    /*
+     * 한 겹의 상자 — 머리 띠 · 그림자 · 「선택」 알약과 설명 줄(「협력사가 작성해 보내온 … 채운 값은 반드시 검수한 뒤 생성하세요」)을
+     * 걷었다(③ 2026-12-03 · 화면 규칙 1 · 2). 이 칸은 계약서 · 별지5호 설치신청서 · 별지7호 결과서를 읽어 아래 폼을 채운다.
+     */
+    <section className={`${PANEL} p-4 sm:p-5`}>
+      <SectionHead title="협력사 서류로 자동 채우기" meta="선택" />
 
-      <div className="p-4 sm:p-5 space-y-3">
-        <p className="text-xs text-gray-600">
-          협력사가 작성해 보내온 계약서류 스캔 PDF를 올리면 계약서 · 별지5호 설치신청서 ·
-          별지7호 사전현장컨설팅 결과서를 읽어 아래 입력폼을 채웁니다. 채운 값은 반드시
-          검수한 뒤 생성하세요.
-        </p>
+      <div className="mt-4 space-y-3">
 
         <div
           role="button"
@@ -116,12 +109,12 @@ export default function ImportPanel({
             setDragging(false);
             if (!busy) pickFile([...e.dataTransfer.files]);
           }}
-          className={`rounded-lg border-2 border-dashed px-4 py-6 text-center transition-colors ${
+          className={`rounded-box border-2 border-dashed px-4 py-6 text-center transition-colors ${
             busy
-              ? 'cursor-not-allowed border-gray-200 bg-gray-50'
+              ? 'cursor-not-allowed border-slate-200 bg-slate-50'
               : dragging
                 ? 'cursor-pointer border-brand-500 bg-brand-50'
-                : 'cursor-pointer border-gray-300 bg-white hover:border-gray-400'
+                : 'cursor-pointer border-slate-300 bg-slate-50 hover:border-brand-400 hover:bg-brand-50'
           }`}
         >
           <input
@@ -141,32 +134,27 @@ export default function ImportPanel({
           />
           {file ? (
             <div className="space-y-1">
-              <p className="text-sm font-medium text-gray-800 break-all">{file.name}</p>
-              <p className="text-xs text-gray-500">
+              <p className="break-all text-lead font-bold text-brand-800">{file.name}</p>
+              <p className="text-small text-slate-500">
                 {(file.size / 1024 / 1024).toFixed(1)}MB · 다시 클릭하면 파일을 바꿉니다
               </p>
             </div>
           ) : (
             <div className="space-y-1">
-              <p className="text-sm font-medium text-gray-700">
-                스캔 PDF를 드래그하거나 클릭해서 선택
+              <p className="text-lead font-bold text-slate-600">
+                스캔 PDF를 끌어다 놓거나 눌러서 선택
               </p>
-              <p className="text-xs text-gray-500">계약서류 묶음 그대로 올려도 됩니다</p>
+              <p className="text-small text-slate-500">계약서류 묶음 그대로</p>
             </div>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={run}
-            disabled={!file || busy}
-            className="flex-none bg-brand-600 hover:bg-brand-700 disabled:bg-gray-400 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition"
-          >
-            {busy ? '판독 중...' : '판독해서 폼 채우기'}
-          </button>
+          <Btn onClick={run} disabled={!file} busy={busy} busyLabel="판독 중…" className="flex-none">
+            {file ? '판독해서 폼 채우기' : '스캔 PDF 없음 — 판독 불가'}
+          </Btn>
           {phase && (
-            <p className="text-sm text-gray-600">
+            <p className="text-base text-slate-600">
               {phase.kind === 'uploading'
                 ? `업로드 중... ${phase.percentage}%`
                 : 'AI가 서류를 읽고 있습니다 — 페이지가 많으면 1~3분 걸립니다'}
@@ -174,17 +162,16 @@ export default function ImportPanel({
           )}
         </div>
 
-        {error && (
-          <p className="text-sm text-red-600 font-medium">⚠️ {error}</p>
-        )}
+        {error && <Err className="block">{error}</Err>}
 
         {result && outcome && (
-          <div className="space-y-3 rounded-lg border border-gray-200 bg-white p-3 sm:p-4">
+          /* 결과는 구분선 아래 한 겹으로 — 흰 상자 안에 다시 상자가 있었다 */
+          <div className="space-y-3 border-t border-slate-100 pt-3">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-sm font-semibold text-green-700">
-                ✅ {outcome.applied.length}개 항목을 폼에 채웠습니다
+              <p className="text-base font-bold text-ok-800">
+                {outcome.applied.length}개 항목을 폼에 채웠습니다
               </p>
-              <p className="text-xs text-gray-500">
+              <p className={TEXT.meta}>
                 {result.analyzedPages}페이지 판독
                 {result.totalPages > result.analyzedPages &&
                   ` (전체 ${result.totalPages}페이지 중 앞 ${result.analyzedPages}페이지만)`}
@@ -204,7 +191,7 @@ export default function ImportPanel({
                 {result.detectedDocs.map((doc) => (
                   <span
                     key={`${doc.name}-${doc.pages.join(',')}`}
-                    className="text-xs text-gray-700 bg-gray-100 border border-gray-200 rounded px-2 py-0.5"
+                    className="rounded-tag bg-slate-100 px-1.5 py-0.5 text-tiny font-bold text-slate-600"
                   >
                     {doc.name}
                     {doc.pages.length > 0 && ` p.${formatPages(doc.pages)}`}
@@ -253,15 +240,11 @@ function Callout({
   title?: string;
   children: React.ReactNode;
 }) {
-  const cls =
-    tone === 'red'
-      ? 'border-red-200 bg-red-50 text-red-900'
-      : 'border-amber-200 bg-amber-50 text-amber-900';
   return (
-    <div className={`rounded border px-3 py-2 text-xs ${cls}`}>
-      {title && <p className="font-semibold mb-1">{title}</p>}
+    <Note tone={tone === 'red' ? 'stop' : 'warn'} className="text-small">
+      {title && <p className="mb-1 font-bold">{title}</p>}
       {children}
-    </div>
+    </Note>
   );
 }
 
@@ -272,14 +255,10 @@ function FieldChips({
   keys: readonly (keyof typeof FIELD_LABELS)[];
   tone: 'red' | 'amber';
 }) {
-  const cls =
-    tone === 'red'
-      ? 'bg-white border-red-200 text-red-800'
-      : 'bg-white border-amber-200 text-amber-800';
   return (
     <div className="flex flex-wrap gap-1.5">
       {keys.map((key) => (
-        <span key={key} className={`rounded border px-2 py-0.5 ${cls}`}>
+        <span key={key} className={`rounded-tag bg-white px-1.5 py-0.5 text-tiny font-bold ${tone === 'red' ? 'text-red-800' : 'text-amber-900'}`}>
           {FIELD_LABELS[key]}
         </span>
       ))}

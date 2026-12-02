@@ -455,7 +455,7 @@ function Card({
               type="button"
               disabled={busy}
               onClick={() => onMove(p, next.status)}
-              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:opacity-50"
+              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-500"
             >
               {columnLabelOf(next.status)} 로 넘기기
               <IcArrowRight />

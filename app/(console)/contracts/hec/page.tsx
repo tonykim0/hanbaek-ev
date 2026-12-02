@@ -15,6 +15,7 @@ import {
   Section,
 } from '@/components/contracts/FormControls';
 import type { Path, UseFormRegister } from 'react-hook-form';
+import { FIELD_CELL_BASE, TEXT } from '@/components/ui';
 import CpoDocReissue from '@/components/contracts/CpoDocReissue';
 import {
   ContractPageShell,
@@ -83,24 +84,24 @@ function QtyPair({
 }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <span className="w-32 text-sm font-medium text-gray-700">{label}</span>
-      <span className="text-xs text-gray-500">완속</span>
+      <span className={`w-32 ${TEXT.label}`}>{label}</span>
+      <span className="text-small text-slate-500">완속</span>
       <input
         {...register(slowName)}
         type="number"
         min="0"
         placeholder="0"
-        className="border border-gray-300 rounded px-2 py-1 w-20 text-sm"
+        className={`${FIELD_CELL_BASE} w-20 tabular-nums`}
       />
-      <span className="text-xs text-gray-500 ml-1">급속</span>
+      <span className="ml-1 text-small text-slate-500">급속</span>
       <input
         {...register(fastName)}
         type="number"
         min="0"
         placeholder="0"
-        className="border border-gray-300 rounded px-2 py-1 w-20 text-sm"
+        className={`${FIELD_CELL_BASE} w-20 tabular-nums`}
       />
-      <span className="text-xs text-gray-500">기</span>
+      <span className="text-small text-slate-500">기</span>
     </div>
   );
 }
@@ -156,7 +157,7 @@ export default function HecPage() {
   if (internalMode === null) {
     return (
       <ContractPageShell title="현대엔지니어링">
-        <div className="rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center text-sm font-semibold text-slate-500">
+        <div className="rounded-panel border border-slate-200 bg-white px-5 py-8 text-center text-base font-semibold text-slate-500">
           화면을 불러오는 중입니다...
         </div>
       </ContractPageShell>
@@ -178,7 +179,7 @@ export default function HecPage() {
           className="space-y-4 pb-2"
         >
           <Section title="사업구분">
-            <RadioField label="계약 유형" hint="선택에 따라 생성되는 계약서 양식이 달라집니다 (입력 항목은 동일)">
+            <RadioField label="계약 유형">
               <Radio name="businessType" value="subsidy" register={register} label="보조금사업" />
               <Radio name="businessType" value="invest" register={register} label="자체투자" />
             </RadioField>
@@ -241,13 +242,11 @@ export default function HecPage() {
           />
 
           <Section title="4. 사전 체크리스트 설치대수 (별지2)">
-            <p className="text-xs text-gray-500 -mt-1">
-              충전시설 총 설치대수를 입력하면 사전 체크리스트([별지2]) 헤더에 자동 반영됩니다.
-              조사일·현장명은 위 입력값이 자동 사용됩니다. (사진대지[별지1]는 Word에서 직접 작성)
-            </p>
-            <div className="space-y-3">
-              <QtyPair label="충전시설 총 설치대수" slowName="siteTotalSlow" fastName="siteTotalFast" register={register} />
-            </div>
+            {/*
+              이 칸은 사전 체크리스트([별지2]) 머리에 들어간다 · 조사일 · 현장명은 위 값을 쓴다 · 사진대지([별지1])는 워드에서
+              손으로 — 설명 줄로 적던 것을 여기로(화면 규칙 2).
+            */}
+            <QtyPair label="충전시설 총 설치대수" slowName="siteTotalSlow" fastName="siteTotalFast" register={register} />
           </Section>
 
           <FormActions

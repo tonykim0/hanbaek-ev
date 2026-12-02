@@ -176,16 +176,16 @@ export default function SurveyEditor({ cpo, slots, variant, build, fileName }: S
       <Section title="1. 현장">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-gray-700">현장명<span className="ml-1 text-red-500">*</span></span>
+            <span className="mb-1 block text-small font-bold text-slate-600">현장명<span className="ml-1 text-red-700">*</span></span>
             <input value={siteName} onChange={(e) => set({ siteName: e.target.value })} placeholder="광주 북구 각화센트럴파크서희스타힐스" className={contractInputClass} />
           </label>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-gray-700">조사일</span>
+            <span className="mb-1 block text-small font-bold text-slate-600">조사일</span>
             <input type="date" value={surveyDate} onChange={(e) => set({ surveyDate: e.target.value })} className={contractInputClass} />
           </label>
           {variant === 'ledger' && (
             <label className="block sm:col-span-2">
-              <span className="mb-1 block text-sm font-medium text-gray-700">설치장소(주소)</span>
+              <span className="mb-1 block text-small font-bold text-slate-600">설치장소(주소)</span>
               <input value={address} onChange={(e) => set({ address: e.target.value })} placeholder="경기도 수원시 영통구 삼성로 268번길 30" className={contractInputClass} />
             </label>
           )}
@@ -237,7 +237,7 @@ function SpotCard({
   const unchecked = Object.values(spot.checks).filter((c) => !c.ok).length;
   const qtyCell = (key: 'wallSlow' | 'wallFast' | 'standSlow' | 'standFast', label: string) => (
     <label className="flex items-center gap-2">
-      <span className="w-10 text-sm text-gray-600">{label}</span>
+      <span className="w-10 text-base text-slate-600">{label}</span>
       <input
         inputMode="numeric"
         value={spot[key] ?? ''}
@@ -245,7 +245,7 @@ function SpotCard({
         className={`${contractInputClass} !w-20 text-right`}
         placeholder="0"
       />
-      <span className="text-sm text-gray-500">기</span>
+      <span className="text-small text-slate-500">기</span>
     </label>
   );
 
@@ -274,17 +274,17 @@ function SpotCard({
         {photos(0, 2)}
         {variant === 'ledger' ? (
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-gray-700">전력인입점 — 판넬·차단기<span className="font-bold text-brand-700">{plateNote('panelNote')}</span></span>
+            <span className="mb-1 block text-small font-bold text-slate-600">전력인입점 — 판넬·차단기<span className="font-bold text-brand-700">{plateNote('panelNote')}</span></span>
             <input value={spot.panelNote} onChange={(e) => onChange({ panelNote: e.target.value })} placeholder="사진을 넣으면 자동 입력 · 예) 지하1층 PK1-B1A 판넬 (메인 225A / 75A 차단기 신규설치)" className={contractInputClass} />
           </label>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">원경 — 전주번호 또는 차단기 스펙<span className="font-bold text-brand-700">{plateNote('farSpec')}</span></span>
+              <span className="mb-1 block text-small font-bold text-slate-600">원경 — 전주번호 또는 차단기 스펙<span className="font-bold text-brand-700">{plateNote('farSpec')}</span></span>
               <input value={spot.farSpec} onChange={(e) => onChange({ farSpec: e.target.value })} placeholder="사진을 넣으면 자동 입력 · 예) 104동 공용분전반 350A" className={contractInputClass} />
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">근경 — 전주번호 또는 차단기 스펙<span className="font-bold text-brand-700">{plateNote('nearSpec')}</span></span>
+              <span className="mb-1 block text-small font-bold text-slate-600">근경 — 전주번호 또는 차단기 스펙<span className="font-bold text-brand-700">{plateNote('nearSpec')}</span></span>
               <input value={spot.nearSpec} onChange={(e) => onChange({ nearSpec: e.target.value })} placeholder="사진을 넣으면 자동 입력" className={contractInputClass} />
             </label>
           </div>
@@ -293,37 +293,37 @@ function SpotCard({
         {variant === 'ledger' ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">설치기수</span>
+              <span className="mb-1 block text-small font-bold text-slate-600">설치기수</span>
               <span className="flex items-center gap-2">
                 <input inputMode="numeric" value={spot.qty ?? ''} onChange={(e) => onChange({ qty: num(e.target.value) })} placeholder="0" className={`${contractInputClass} !w-24 text-right`} />
-                <span className="text-sm text-gray-500">기</span>
+                <span className="text-small text-slate-500">기</span>
               </span>
             </label>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-gray-700">설치 위치</span>
+              <span className="mb-1 block text-small font-bold text-slate-600">설치 위치</span>
               <input value={spot.location} onChange={(e) => onChange({ location: e.target.value })} placeholder="지하1층 15번 기둥 반대편" className={contractInputClass} />
             </label>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block sm:col-span-2">
-              <span className="mb-1 block text-sm font-medium text-gray-700">상세 위치</span>
+              <span className="mb-1 block text-small font-bold text-slate-600">상세 위치</span>
               <input value={spot.location} onChange={(e) => onChange({ location: e.target.value })} placeholder="103동 앞 지상주차장" className={contractInputClass} />
             </label>
             <div>
-              <span className="mb-1.5 block text-sm font-medium text-gray-700">전원 공급방식</span>
+              <span className="mb-1.5 block text-small font-bold text-slate-600">전원 공급방식</span>
               <div className="flex gap-1.5">
                 <Choice on={spot.powerType === '한전'} onClick={() => onChange({ powerType: '한전' })}>한전 별도수전</Choice>
                 <Choice on={spot.powerType === '모자분리'} onClick={() => onChange({ powerType: '모자분리' })}>모자분리</Choice>
               </div>
             </div>
             <div>
-              <span className="mb-1.5 block text-sm font-medium text-gray-700">충전기 설치 대수</span>
+              <span className="mb-1.5 block text-small font-bold text-slate-600">충전기 설치 대수</span>
               <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                <span className="col-span-2 text-xs font-bold text-gray-500">벽부형</span>
+                <span className="col-span-2 text-small font-black text-slate-700">벽부형</span>
                 {qtyCell('wallSlow', '완속')}
                 {qtyCell('wallFast', '급속')}
-                <span className="col-span-2 mt-1 text-xs font-bold text-gray-500">스탠드형</span>
+                <span className="col-span-2 mt-1 text-small font-black text-slate-700">스탠드형</span>
                 {qtyCell('standSlow', '완속')}
                 {qtyCell('standFast', '급속')}
               </div>
@@ -334,7 +334,7 @@ function SpotCard({
         {variant === 'hec' && (
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-gray-700">사전체크리스트</span>
+              <span className="text-small font-bold text-slate-600">사전체크리스트</span>
               <span className={`text-sm font-bold ${unchecked ? 'text-amber-700' : 'text-brand-700'}`}>
                 {unchecked ? `미확인(X) ${unchecked}항목` : '모두 확인(O)'}
               </span>
@@ -346,7 +346,7 @@ function SpotCard({
               <div className="mt-2 flex flex-col gap-3">
                 {HEC_CHECKS.map((g) => (
                   <div key={g.group}>
-                    <p className="mb-1 text-xs font-bold text-gray-500">{g.group}</p>
+                    <p className="mb-1 text-small font-black text-slate-700">{g.group}</p>
                     <ul className="flex flex-col divide-y divide-slate-100 rounded-box border border-slate-200">
                       {g.items.map((it) => {
                         const v = spot.checks[it.key];
@@ -354,7 +354,7 @@ function SpotCard({
                           onChange({ checks: { ...spot.checks, [it.key]: { ...v, ...p } } });
                         return (
                           <li key={it.key} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                            <span className="min-w-0 flex-1 text-sm text-gray-700">{it.label}</span>
+                            <span className="min-w-0 flex-1 text-base text-slate-700">{it.label}</span>
                             <Choice on={v.ok} onClick={() => set({ ok: true })}>확인 O</Choice>
                             <Choice on={!v.ok} onClick={() => set({ ok: false })}>미확인 X</Choice>
                             <input

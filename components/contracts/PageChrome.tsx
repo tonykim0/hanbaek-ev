@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { Btn, Err } from '@/components/ui';
 
 export interface SubmitStatus {
   kind: 'success' | 'error';
@@ -86,58 +87,52 @@ export function FormActions({
   submittingLabel?: string;
   docScope?: DocScopeActionProps;
 }) {
+  /*
+   * 아래에 떠 있는 띠 — 떠 있는 것이라 그림자를 둔다(/design 「그림자는 떠 있는 것에만」). 모양은 콘솔 단추(Btn)다.
+   * 결과는 누른 단추 옆에 선다(화면 규칙 9) — 「입력을 마치면 아래 버튼으로 계약서를 생성하세요」 기본 줄은 걷었다(규칙 2).
+   */
   return (
-    <div className="sticky bottom-4 z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-gray-200 bg-white/95 backdrop-blur px-4 sm:px-5 py-3 shadow-lg">
-      <div className="text-sm min-w-0">
-        {status ? (
-          <p
-            className={
-              status.kind === 'success'
-                ? 'text-green-700'
-                : 'text-red-600 font-medium'
-            }
-          >
-            {status.kind === 'success' ? '✅ ' : '⚠️ '}
-            {status.msg}
-          </p>
-        ) : (
-          <p className="text-gray-500">입력을 마치면 아래 버튼으로 계약서를 생성하세요</p>
-        )}
+    <div className="sticky bottom-4 z-20 flex flex-col gap-3 rounded-panel border border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="min-w-0 text-base">
+        {status?.kind === 'success' && <p className="font-bold text-ok-800">{status.msg}</p>}
+        {status?.kind === 'error' && <Err>{status.msg}</Err>}
       </div>
       <div className="flex flex-none flex-col gap-2 sm:flex-row sm:items-center">
         {docScope && (
           <>
             {docScope.showAttachmentToggle && (
-              <label className="flex items-center gap-1.5 text-xs text-gray-600 whitespace-nowrap">
+              <label className="flex items-center gap-1.5 whitespace-nowrap text-small text-slate-600">
                 <input
                   type="checkbox"
                   checked={docScope.includeAttachments}
                   onChange={(e) =>
                     docScope.onIncludeAttachmentsChange(e.target.checked)
                   }
-                  className="rounded-ctl border-slate-300 text-brand-600 focus:ring-brand-100"
+                  className="h-4 w-4 rounded accent-brand-600"
                 />
                 사진대지 · 체크리스트 포함
               </label>
             )}
-            <button
+            <Btn
+              kind="side"
               type="submit"
               onClick={docScope.onSelectConsulting}
               disabled={isSubmitting}
-              className="flex-none border border-brand-600 text-brand-700 hover:bg-brand-50 disabled:border-gray-300 disabled:text-gray-500 font-semibold px-4 py-3 rounded-lg transition whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               컨설팅결과서만
-            </button>
+            </Btn>
           </>
         )}
-        <button
+        <Btn
           type="submit"
           onClick={docScope?.onSelectAll}
-          disabled={isSubmitting}
-          className="flex-none bg-brand-600 hover:bg-brand-700 disabled:bg-gray-400 text-white font-semibold px-6 py-3 rounded-lg shadow-sm transition whitespace-nowrap"
+          busy={isSubmitting}
+          busyLabel={submittingLabel}
+          className="whitespace-nowrap"
         >
-          {isSubmitting ? submittingLabel : submitLabel}
-        </button>
+          {submitLabel}
+        </Btn>
       </div>
     </div>
   );
