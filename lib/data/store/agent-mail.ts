@@ -20,7 +20,7 @@
  * 저절로(할 일 · 대화 한 줄 · 서류가 없으면 알림까지), 한백이 다시 요청하면 초안만. 그 양식의 메일이 나가면 finishAgentMail 이
  * 그 현장 · 양식의 할 일을 닫는다.
  */
-import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
 import {
@@ -41,7 +41,7 @@ import type { AgentFile, AgentMail, AgentMailStatus, AgentMessageMeta, MailAccou
 import { AGENT_MAIL_STATUSES, agentAuditKey } from '@/types/agents';
 import { asBiz, type Biz } from '@/lib/biz';
 import type { ProjectRepository, SiteMailResult } from '../repository';
-import { assertAdmin } from './shared';
+import { assertAdmin, type TxLike } from './shared';
 import { notifyAgentAlarm, retractAgentAlarm } from './notifications';
 import { blobPathOf } from '@/lib/blob/path';
 
@@ -144,6 +144,27 @@ function letterOf(input: { to: unknown; cc?: unknown; subject: string; body: str
 const letterLine = (m: { subject: string; to: string[]; cc: string[] }) =>
   `${m.subject} → ${m.to.join(', ')}${m.cc.length ? ` (참조 ${m.cc.join(', ')})` : ''}`.slice(0, 2000);
 
+/**
+ * 현장 양식 메일의 새 초안이 이어 쓸 받는 사람 · 참조 — 같은 양식으로 마지막에 보낸 메일의 것, 아직 보낸 적이 없으면 받는 사람을
+ * 넣어 둔 가장 최근 초안(승인 대기 · 보내지 못함 · 예약)의 것. 둘 다 없으면 null(빈 채로 — 카드의 「고치기」로 넣는다).
+ * 보낸 것이 먼저인 것은 한 통에만 고쳐 넣은 주소가 보내기 전부터 다른 현장으로 번지지 않게다.
+ * 초안을 보는 것은 2026-12-02 — 운영에서 나이스 계약서 초안 메일을 한 번도 안 보낸 채 초안만 쌓여, 한백이 준 주소를 초안에 넣어
+ * 두어도 다음 초안은 빈 채로 섰다(한백 「받는 사람과 참조가 없네?」).
+ */
+async function recipientsOf(tx: TxLike, kind: string): Promise<{ to: string[]; cc: string[] } | null> {
+  const [sent] = await tx.select({ to: agentMails.to, cc: agentMails.cc }).from(agentMails)
+    .where(and(eq(agentMails.kind, kind), eq(agentMails.status, 'sent')))
+    .orderBy(desc(agentMails.sentAt)).limit(1);
+  if (sent) return sent;
+  const [kept] = await tx.select({ to: agentMails.to, cc: agentMails.cc }).from(agentMails)
+    .where(and(
+      eq(agentMails.kind, kind), inArray(agentMails.status, ['draft', 'failed', 'scheduled']),
+      sql`jsonb_array_length(${agentMails.to}) > 0`,
+    ))
+    .orderBy(desc(agentMails.updatedAt)).limit(1);
+  return kept ?? null;
+}
+
 export const agentMailStore: Pick<
   ProjectRepository,
   | 'getMailAccount' | 'saveMailAccount' | 'deleteMailAccount' | 'mailCredential'
@@ -154,7 +175,8 @@ export const agentMailStore: Pick<
    * 현장 양식 메일 (lib/site-mail) — 지금 서류로 쓴 초안(letter)을 그 담당의 초안으로 둔다. 한 트랜잭션 · 그 현장 줄을 잡고 본다
    * (같은 현장 · 양식의 초안을 동시에 둘 만들지 않게).
    * 무엇을 할지는 planSiteDraft 다: 보내지 않은 초안이 같으면 그대로 · 다르면 버리고 새로(받는 사람은 이어받는다) · 같은 서류로
-   * 이미 보냈으면 저절로 돌 때는 그만 · 아니면 새로(받는 사람은 같은 양식으로 마지막에 보낸 메일의 것 — 처음이면 비어 있다).
+   * 이미 보냈으면 저절로 돌 때는 그만 · 아니면 새로(받는 사람 · 참조는 같은 양식으로 마지막에 보낸 메일의 것 — 보낸 적이 없으면 받는
+   * 사람을 넣어 둔 초안의 것, 그것도 없으면 비어 있다 · recipientsOf).
    *
    * intake(계약서 접수 때 저절로 — lib/site-mail-run)면 더 한다: 할 일(같은 현장 · 양식의 열린 것이 없을 때) · 대화 한 줄(말의 종류
    * auto — 새로 한 것이 있을 때만, 같은 접수가 두 번 불려도 한 줄) · 서류가 없으면 한백 관리자 알림. intake 가 아니면(한백의 요청)
@@ -216,12 +238,13 @@ export const agentMailStore: Pick<
       let mailId: string | null = plan === 'keep' && open ? open.id : null;
       let to: string[] = plan === 'keep' && open ? open.to ?? [] : [];
       if ((plan === 'create' || plan === 'replace') && letterIn) {
-        /* 받는 사람 — 버린 초안의 것(한백이 넣은 주소를 잃지 않게), 아니면 같은 양식으로 마지막에 보낸 메일의 것 */
-        const [last] = open
-          ? [{ to: open.to ?? [], cc: open.cc ?? [] }]
-          : await tx.select({ to: agentMails.to, cc: agentMails.cc }).from(agentMails)
-            .where(and(eq(agentMails.kind, spec.kind), eq(agentMails.status, 'sent')))
-            .orderBy(desc(agentMails.sentAt)).limit(1);
+        /*
+         * 받는 사람 · 참조 — 버린 초안의 것(한백이 넣은 주소를 잃지 않게), 그 초안의 받는 사람이 비었으면 같은 양식의 것(recipientsOf —
+         * 보낸 메일 · 아직 없으면 넣어 둔 초안)
+         */
+        const last = open && (open.to ?? []).length > 0
+          ? { to: open.to ?? [], cc: open.cc ?? [] }
+          : await recipientsOf(tx, spec.kind);
         const letter = letterOf({ to: last?.to ?? [], cc: last?.cc ?? [], subject: letterIn.subject, body: letterIn.body }, { emptyTo: true });
         mailId = crypto.randomUUID();
         to = letter.to;

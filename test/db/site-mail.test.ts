@@ -284,6 +284,54 @@ describe('나이스인프라 계약서 초안 메일', () => {
       }
     }, NICE);
   });
+
+  // 2026-12-02 운영 — 나이스 메일을 한 번도 안 보낸 채 초안만 쌓여, 주소를 넣어 둔 초안이 있어도 다음 초안은 빈 채로 섰다
+  it('보낸 적이 없으면 받는 사람 · 참조를 넣어 둔 초안에서 이어 쓴다 — 비어 있던 초안을 다시 지어도 찬다 · 보낸 메일이 생기면 그것이 먼저', async () => {
+    const to = `nice-to-${RUN}@example.com`;
+    const cc = [`nice-cc1-${RUN}@example.com`, `nice-cc2-${RUN}@example.com`];
+    const intake = async (id: string, doc: string) => {
+      await putDoc(id, 'contractDraft', doc);
+      await submit(id);
+      return (await runSiteMailIntake(id))!;
+    };
+    await withProject(async (a) => withProject(async (b) => withProject(async (c) => {
+      try {
+        // 아직 어디에도 주소가 없다 — 빈 채로
+        const first = await intake(a, '계약서초안-a.docx');
+        const empty = await intake(b, '계약서초안-b.docx');
+        expect([first.mail!.to, empty.mail!.to]).toEqual([[], []]);
+
+        // 한 초안에만 받는 사람 · 참조를 넣는다 — 보내지는 않는다
+        await signIn(USERS.admin);
+        expect((await call(patchMail, {
+          method: 'PATCH', params: { id: 'op-nice', mailId: first.mail!.id },
+          body: { action: 'edit', to, cc: cc.join(', '), subject: first.mail!.subject, body: first.mail!.body },
+        })).status).toBe(200);
+
+        // 다음 현장의 초안은 그 주소로 선다
+        const next = await intake(c, '계약서초안-c.docx');
+        expect(next.plan).toBe('create');
+        expect([next.mail!.to, next.mail!.cc]).toEqual([[to], cc]);
+
+        // 받는 사람이 빈 채로 있던 초안도 서류가 바뀌어 다시 지으면 찬다
+        await putDoc(b, 'contractDraft', '계약서초안-b-고침.docx');
+        const redo = (await runSiteMailIntake(b))!;
+        expect(redo.plan).toBe('replace');
+        expect([redo.mail!.to, redo.mail!.cc]).toEqual([[to], cc]);
+
+        // 한 통을 다른 주소로 보내면 그다음부터는 보낸 것이 먼저다(한 통에만 고쳐 넣은 주소가 보내기 전에 번지지 않게)
+        const other = `nice-sent-${RUN}@example.com`;
+        await approveAndSend('op-nice', next.mail!, other);
+        const asked = await requestSiteMail(c, admin);
+        expect(asked.plan).toBe('create');
+        expect([asked.mail!.to, asked.mail!.cc]).toEqual([[other], []]);
+      } finally {
+        await clean(a);
+        await clean(b);
+        await clean(c);
+      }
+    }, NICE), NICE), NICE);
+  });
 });
 
 describe('하지 않을 때', () => {
