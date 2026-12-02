@@ -104,6 +104,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, pathname: nextPath });
   } catch (error) {
+    if ((error as Error)?.name === 'BlobNotFoundError') {
+      return NextResponse.json({ error: '이미 옮겨졌거나 지워진 자료입니다 — 화면을 새로 고쳐 주세요.' }, { status: 404 });
+    }
     console.error('[materials/rename] 이름 변경 실패:', error);
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

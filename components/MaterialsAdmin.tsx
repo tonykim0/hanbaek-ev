@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import {
   UPLOAD_CATEGORY_KEYS,
   DEFAULT_UPLOAD_GROUP,
@@ -52,13 +52,26 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
 
   /** 손대는 중인 줄(주소) — 그 줄의 단추만 「…중」이 되고 나머지 줄은 잠긴다 */
   const [rowBusy, setRowBusy] = useState<string | null>(null);
-  const [rowResult, setRowResult] = useState<{ url: string; kind: 'ok' | 'err'; text: string } | null>(null);
+  /*
+   * 줄의 결과 — ★경로(pathname)로 짝짓는다★: 이름을 바꾸거나 분류를 옮기면 그 줄의 주소가 바뀌므로, 옛 주소로 짝지으면 새 목록에서
+   * 결과가 사라졌다(라우트가 돌려준 새 경로로 짝짓는다).
+   */
+  const [rowResult, setRowResult] = useState<{ key: string; kind: 'ok' | 'err'; text: string } | null>(null);
   /** 이름을 고치는 중인 줄 — 평소엔 글자, 고칠 때만 입력칸(화면 규칙 4) */
   const [renaming, setRenaming] = useState<{ url: string; value: string } | null>(null);
+  /** 지운 결과 — 지운 줄은 목록에서 사라지므로 그 줄 밑이 아니라 「올라간 자료」 머리에 선다(화면 규칙 9) */
+  const [gone, setGone] = useState<string | null>(null);
   /** 지울지 묻는 중인 자료 — null 이면 안 묻는 중 */
-  const [asking, setAsking] = useState<{ url: string; title: string } | null>(null);
+  const [asking, setAsking] = useState<{ url: string; pathname: string; title: string } | null>(null);
 
-  const locked = uploading || rowBusy !== null;
+  /*
+   * ★목록을 새로 받는 동안도 잠근다★ (2026-12-03 끝까지 눌러 보다 찾음) — 옮기거나 이름을 바꾼 뒤 router.refresh() 가
+   * 새 목록을 그리기 전에는 줄이 옛 주소를 쥐고 있다. 그 사이 「삭제」를 누르면 없는 파일을 지우려다 실패했다.
+   * transition 안의 refresh 는 새 목록이 그려질 때까지 pending 이다.
+   */
+  const [refreshing, startRefresh] = useTransition();
+  const refresh = () => startRefresh(() => router.refresh());
+  const locked = uploading || rowBusy !== null || refreshing;
 
   async function upload(files: File[]) {
     if (files.length === 0) return;
@@ -66,6 +79,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
     setUploadDone(null);
     setUploadError(null);
     setRowResult(null);
+    setGone(null);
     setProgress(files.map((f) => ({ fileName: f.name, percentage: 0, done: false })));
 
     let replaced = 0;
@@ -114,28 +128,29 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
       setUploadError(`${sent ? `${sent}건 올리고 멈춤 · ` : ''}${(error as Error).message}`);
     } finally {
       setUploading(false);
-      if (sent) router.refresh();
+      if (sent) refresh();
     }
   }
 
   /** 이름 · 분류 바꾸기와 삭제가 같이 쓰는 줄 단위 요청 — 결과는 그 줄 밑에 선다(화면 규칙 9) */
-  async function rowCall(url: string, endpoint: string, body: object, ok: string, fail: string) {
+  async function rowCall(url: string, pathname: string, endpoint: string, body: object, ok: string, fail: string) {
     setRowBusy(url);
     setRowResult(null);
     setUploadDone(null);
+    setGone(null);
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url, ...body }),
       });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      const data = (await res.json().catch(() => null)) as { error?: string; pathname?: string } | null;
       if (!res.ok) throw new Error(data?.error ?? fail);
-      setRowResult({ url, kind: 'ok', text: ok });
-      router.refresh();
+      setRowResult({ key: data?.pathname ?? pathname, kind: 'ok', text: ok });
+      refresh();
       return true;
     } catch (error) {
-      setRowResult({ url, kind: 'err', text: (error as Error).message });
+      setRowResult({ key: pathname, kind: 'err', text: (error as Error).message });
       return false;
     } finally {
       setRowBusy(null);
@@ -147,20 +162,24 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
    * 되묻지 않는다: 고른 값이 곧 그 일이고, 잘못 골랐으면 다시 고르면 된다.
    * 되돌릴 수 없는 것(삭제)만 확정을 묻는다(화면 규칙 12).
    */
-  function move(url: string, newCategory: string) {
-    void rowCall(url, '/api/materials/rename', { newCategory }, `「${categoryLabel(newCategory)}」로 옮김`, '옮기지 못했습니다.');
+  function move(url: string, pathname: string, newCategory: string) {
+    void rowCall(url, pathname, '/api/materials/rename', { newCategory }, `「${categoryLabel(newCategory)}」로 옮김`, '옮기지 못했습니다.');
   }
 
-  async function rename(url: string, fileName: string) {
+  async function rename(url: string, pathname: string, fileName: string) {
     const next = renaming?.value.trim() ?? '';
     if (!next || next === fileName) { setRenaming(null); return; }
-    if (await rowCall(url, '/api/materials/rename', { newFileName: next }, '이름 바꿈', '이름을 바꾸지 못했습니다.')) {
+    if (await rowCall(url, pathname, '/api/materials/rename', { newFileName: next }, '이름 바꿈', '이름을 바꾸지 못했습니다.')) {
       setRenaming(null);
     }
   }
 
-  async function remove(url: string, title: string) {
-    if (await rowCall(url, '/api/materials/delete', {}, `「${title}」 삭제함`, '삭제하지 못했습니다.')) setAsking(null);
+  async function remove(url: string, pathname: string, title: string) {
+    if (await rowCall(url, pathname, '/api/materials/delete', {}, '', '삭제하지 못했습니다.')) {
+      setRowResult(null);
+      setGone(`「${title}」 삭제함`);
+      setAsking(null);
+    }
   }
 
   const fileCount = groups.reduce((n, g) => n + g.fileCount, 0);
@@ -174,7 +193,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
         confirmLabel="예, 삭제합니다"
         busy={asking !== null && rowBusy === asking.url}
         busyLabel="삭제 중…"
-        onConfirm={() => { if (asking) void remove(asking.url, asking.title); }}
+        onConfirm={() => { if (asking) void remove(asking.url, asking.pathname, asking.title); }}
         onCancel={() => setAsking(null)}
       />
 
@@ -203,7 +222,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
           <Btn
             busy={uploading}
             busyLabel="올리는 중…"
-            disabled={rowBusy !== null || storageMissing}
+            disabled={rowBusy !== null || refreshing || storageMissing}
             onClick={() => picker.current?.click()}
           >
             {storageMissing ? '저장소 연결 전 — 올릴 수 없음' : '파일 골라 올리기'}
@@ -243,7 +262,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
       </section>
 
       <section className={`${PANEL} grid gap-5 p-5`}>
-        <SectionHead title="올라간 자료" meta={`${fileCount}건`} />
+        <SectionHead title="올라간 자료" meta={`${fileCount}건`}>{gone && <Saved>{gone}</Saved>}</SectionHead>
 
         {groups.length === 0 ? (
           <p className={TEXT.body}>0건</p>
@@ -258,7 +277,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
                     {c.files.map((f) => {
                       const here = rowBusy === f.url;
                       const editing = renaming?.url === f.url;
-                      const result = rowResult?.url === f.url ? rowResult : null;
+                      const result = rowResult?.key === f.pathname ? rowResult : null;
                       return (
                         <li key={f.pathname} className="grid gap-1.5 py-2.5">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -266,7 +285,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
                               {editing ? (
                                 <form
                                   className="flex flex-wrap items-center gap-1.5"
-                                  onSubmit={(e) => { e.preventDefault(); void rename(f.url, f.fileName); }}
+                                  onSubmit={(e) => { e.preventDefault(); void rename(f.url, f.pathname, f.fileName); }}
                                 >
                                   <input
                                     autoFocus
@@ -310,7 +329,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
                                   aria-label="분류 옮기기"
                                   value={c.key}
                                   disabled={locked}
-                                  onChange={(e) => move(f.url, e.target.value)}
+                                  onChange={(e) => move(f.url, f.pathname, e.target.value)}
                                   className={`${FIELD_BASE} w-32 bg-white`}
                                 >
                                   {/* 옛 분류에 있는 파일 — 지금 자리를 보여주되 되돌아갈 수는 없다 */}
@@ -330,7 +349,7 @@ export default function MaterialsAdmin({ groups, storageMissing = false }: {
                                   이름 바꾸기
                                 </Btn>
                                 {/* 되돌리기 어려운 것은 자주 누르는 것과 떨어뜨린다(화면 규칙 8) · 여는 자리는 글자만(규칙 12) */}
-                                <Btn size="sm" kind="undo" className="ml-2" disabled={locked} onClick={() => setAsking({ url: f.url, title: f.title })}>
+                                <Btn size="sm" kind="undo" className="ml-2" disabled={locked} onClick={() => setAsking({ url: f.url, pathname: f.pathname, title: f.title })}>
                                   삭제
                                 </Btn>
                               </div>
