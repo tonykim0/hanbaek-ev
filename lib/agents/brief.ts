@@ -7,7 +7,7 @@
  *
  * 화면 카드의 한 줄(headlineOf)도 여기서 같이 만든다 — 카드와 에이전트가 다른 수를 세지 않게.
  */
-import { BOARD_COLUMNS, bandOfColumn, boardColumnOf, courtOfColumn, type BoardColumn } from '@/lib/board';
+import { BOARD_COLUMNS, bandOfColumn, boardColumnOf, columnLabelOf, courtOfColumn, type BoardColumn } from '@/lib/board';
 import { batchKey, batchStateOf, type Batch, type BatchState } from '@/lib/payout-board';
 import { OVERDUE_DAYS, whatOf, type TodoItem } from '@/lib/todo-types';
 import { won } from '@/lib/format';
@@ -110,9 +110,10 @@ export const SITE_LIMIT = 120;
 function operatorBrief(data: ScopeData, cpo: CpoName): string {
   const { live, counts } = siteLinesOf(data.projects, cpo);
   const total = [...counts.values()].reduce((a, b) => a + b, 0);
-  const byColumn = COLUMN_ORDER.filter((c) => counts.get(c)).map((c) => `${c} ${counts.get(c)}`).join(' · ');
+  // 칸은 화면과 같은 이름으로 부른다(lib/board columnLabelOf — 「계약완료」는 「계약 확인 완료」) — 담당이 한백과 같은 말을 쓰게
+  const byColumn = COLUMN_ORDER.filter((c) => counts.get(c)).map((c) => `${columnLabelOf(c)} ${counts.get(c)}`).join(' · ');
   const lines = live.slice(0, SITE_LIMIT).map((s) => [
-    s.no, s.name, s.column, `차례 ${s.turn}`,
+    s.no, s.name, columnLabelOf(s.column), `차례 ${s.turn}`,
     s.stalledDays > 0 ? `${s.stalledDays}일 정체` : '오늘 움직임',
     s.what !== s.column ? s.what : null,
     `${s.units}대`,

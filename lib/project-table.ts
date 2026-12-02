@@ -7,7 +7,7 @@
  */
 import type { ProjectSummary } from '@/types/project';
 import { bizLabel, subsidized } from '@/types/project';
-import { BOARD_COLUMNS, boardColumnOf, constructionLabelOf } from '@/lib/board';
+import { BOARD_COLUMNS, boardColumnOf, columnLabelOf, constructionLabelOf } from '@/lib/board';
 import type { AttrKey } from '@/lib/project-filter';
 import { hasKepcoWork, stepsOf } from '@/lib/process';
 import type { ProcessStatus } from '@/types/project';
@@ -171,10 +171,13 @@ export function sortProjects(projects: ProjectSummary[], sort: SortKey, desc: bo
   });
 }
 
-/** 단계 이름 — 시공관리에서는 맞물리는 칸을 보드와 같은 이름(「기후부 승인 대기」)으로 부른다(lib/board) */
+/**
+ * 단계 이름 — 보드와 같은 말(lib/board columnLabelOf · 「계약완료」는 「계약 확인 완료」). 시공관리에서는 맞물리는 칸을 「기후부 승인 대기」로
+ * 부른다(constructionLabelOf). 표 · 엑셀이 같이 쓴다 — 줄 세우기 · 거르기는 저장값이다.
+ */
 export function stageLabelOf(p: ProjectSummary, tab: TableTab): string {
   const col = boardColumnOf(p);
-  return tab === 'construction' ? constructionLabelOf(col as ProcessStatus) : col;
+  return tab === 'construction' ? constructionLabelOf(col as ProcessStatus) : columnLabelOf(col);
 }
 
 /** 이 현장이 충전기 발주·수령을 지나는가 — 기설치 연동은 안 지난다(lib/process stepsOf) */

@@ -27,7 +27,7 @@ import { isHanbaekOnlyProcessField, partnerMayMove, processEditOf, type ProcessE
 import { canWrite, isHanbaek, type Role } from '@/lib/roles';
 import { DatePicker } from '@/components/DatePicker';
 import {
-  BAND_TONE, bandOfColumn, boardColumnOf, constructionLabelOf, type BoardColumn,
+  BAND_TONE, bandOfColumn, boardColumnOf, columnLabelOf, constructionLabelOf, type BoardColumn,
 } from '@/lib/board';
 import { restStartOf, valueLabelOf, type AttrFilters, type AttrKey } from '@/lib/project-filter';
 import {
@@ -713,7 +713,7 @@ function StageCell({
    */
   construction?: boolean;
 }) {
-  const name = (s: string) => (construction ? constructionLabelOf(s as ProcessStatus) : s);
+  const name = (s: string) => (construction ? constructionLabelOf(s as ProcessStatus) : columnLabelOf(s as BoardColumn));
   /* 협력사는 그 한 걸음만 고른다 — 조건(entryOk)이 찬 것만 올리는 것은 한백과 같다 */
   const partnerTo: ProcessStatus | null =
     !canMove && partner && partnerMayMove(p.status, '행위신고') && p.entryOk.includes('행위신고') ? '행위신고' : null;

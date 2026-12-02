@@ -2,8 +2,8 @@
  * 실사관리의 문 (2026-12-01 — 「영업자가 실사요청, 시공팀이 일정잡고 결과 올리기. 실사 완료 뒤 계약완료단계로 되고,
  * 계약접수하기로 넘어갈 수 있게」).
  *
- * 누가 요청하나(영업 · 턴키 · 한백 관리자) · 시공팀은 누구인가(★한백이 배정한다★ — 영업 쪽이 보내도 안 본다 · 턴키도 비어 들어온다 ·
- * 한백이 대신 요청하면 골라도 비워도 된다) · 공사 단가(공통 · 시공사마다 따로) ·
+ * 누가 요청하나(영업 · 한백 관리자 — ★턴키는 요청이 없다★) · 시공팀은 누구인가(★한백이 배정한다★ — 영업 쪽이 보내도 안 본다 ·
+ * 한백이 대신 요청하면 골라도 비워도 된다) · ★배정할 요청은 한백의 할 일이다★(사이드바 「실사관리」의 수) · 공사 단가(공통 · 시공사마다 따로) ·
  * 누가 보나(영업사 · 시공팀 소속만) · 차례마다 누가 하나(일정 · 결과는 시공팀, 체결 · 접수는 영업사) ·
  * ★접수로 이으면 현장의 영업사 · 시공사가 실사의 것이다(보낸 값이 아니다) · 한 실사에서 현장은 하나다★.
  * 업체 이름은 개발 시드 계정의 것, 금액은 지어낸 것이다.
@@ -12,6 +12,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { eq, inArray } from 'drizzle-orm';
 import { POST } from '@/app/api/site-surveys/route';
 import { DELETE, PATCH } from '@/app/api/site-surveys/[id]/route';
+import { GET as TODOS } from '@/app/api/todos/route';
 import { POST as FILES } from '@/app/api/site-surveys/[id]/files/route';
 import { DELETE as COSTS_DROP, PUT as COSTS } from '@/app/api/survey-costs/route';
 import { POST as INTAKE } from '@/app/api/projects/route';
@@ -96,10 +97,10 @@ describe('실사 요청 — 누가 · 시공팀', () => {
     expect((await siteSurveyStore.get(id, viewerOf(USERS.ecoelec)))?.id).toBe(id);
   });
 
-  it('턴키도 제 소속이 저절로 들지 않는다 — 한백 배정 전', async () => {
+  it('★턴키는 요청이 없다★(422) — 한백이 시공팀으로 배정한 실사를 맡는다', async () => {
     const r = await create(USERS.ecoelec, { gcOrg: '에코일렉' });
-    expect(r.status).toBe(200);
-    expect(await get(String(r.json?.id))).toMatchObject({ salesOrg: '에코일렉', gcOrg: null });
+    expect(r.status).toBe(422);
+    expect(r.json?.error).toBe('실사는 영업사가 요청합니다.');
   });
 
   it('시공만 하는 협력사는 요청 못 한다(422) · 열람 전용은 쓰기가 없다(403) · 빈 칸은 그 말로(422)', async () => {
@@ -113,6 +114,8 @@ describe('실사 요청 — 누가 · 시공팀', () => {
   it('한백이 대신 요청하면 영업사를 고른다 — 영업 계정이 없는 소속 · 시공 계정이 없는 시공팀은 거절', async () => {
     expect((await create(USERS.admin)).json?.error).toBe('영업사를 골라 주세요.');
     expect((await create(USERS.admin, { salesOrg: '없는협력사' })).status).toBe(422);
+    // 턴키 계정만 있는 소속은 영업사로 못 고른다(턴키는 요청이 없다)
+    expect((await create(USERS.admin, { salesOrg: '에코일렉' })).json?.error).toBe('에코일렉 은(는) 영업 계정이 있는 협력사가 아닙니다.');
     expect((await create(USERS.admin, { salesOrg: '네이비인프라', gcOrg: '네이비인프라' })).status).toBe(422);
     const r = await create(USERS.admin, { salesOrg: '네이비인프라', gcOrg: '에코일렉' });
     expect(r.status).toBe(200);
@@ -245,15 +248,50 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
   });
 });
 
+describe('★배정할 요청은 한백의 할 일이다★ — 사이드바 「실사관리」의 수(2026-12-02)', () => {
+  const todoIds = async (user: (typeof USERS)[keyof typeof USERS]) => {
+    await signIn(user);
+    const r = await call(TODOS, { method: 'GET' });
+    expect(r.status).toBe(200);
+    return (r.json?.items as Array<{ id: string; group: string; kind: string; href: string }>);
+  };
+
+  it('요청이 들어오면 「실사 · 시공팀 지정」으로 서고 · 배정하면 빠진다 · 협력사는 세지 않는다', async () => {
+    const id = String((await create(USERS.navy)).json?.id);
+    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).toContain(id);
+    // 남의 실사를 세지 않는다 — 협력사에게는 빈 목록
+    expect(await siteSurveyStore.awaitingGc(viewerOf(USERS.navy))).toEqual([]);
+
+    const mine = (await todoIds(USERS.admin)).find((t) => t.id === `survey|${id}`);
+    expect(mine).toMatchObject({ group: '실사', kind: '시공팀 지정', href: `/site-surveys/${id}` });
+    // 열람 전용도 한백의 할 일을 본다(COURTS_OF_ROLE) · 협력사의 할 일에는 실사가 없다
+    expect((await todoIds(USERS.viewer)).some((t) => t.id === `survey|${id}`)).toBe(true);
+    for (const u of [USERS.navy, USERS.ecoelec]) expect((await todoIds(u)).some((t) => t.group === '실사'), u.id).toBe(false);
+
+    expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
+    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).not.toContain(id);
+    expect((await todoIds(USERS.admin)).some((t) => t.id === `survey|${id}`)).toBe(false);
+  });
+
+  it('닫힌 실사(계약 실패)는 세지 않는다 · 다시 진행하면 다시 선다', async () => {
+    const id = String((await create(USERS.navy)).json?.id);
+    expect((await patch(USERS.navy, id, { op: 'fail', reason: '입대의 부결' })).status).toBe(200);
+    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).not.toContain(id);
+    expect((await patch(USERS.navy, id, { op: 'reopen' })).status).toBe(200);
+    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).toContain(id);
+  });
+});
+
 describe('실사 거부 · 계약 실패 · 지우기', () => {
   it('실사 거부 → 재실사 일정이면 결과가 걷히고 실사 예정으로', async () => {
-    const id = await assigned(USERS.ecoelec);
+    const id = await assigned(USERS.navy);
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-11' })).status).toBe(200);
     expect((await patch(USERS.ecoelec, id, { op: 'result', result: '실사 거부', extraWork: '관리사무소 거부', extraLines: [{ id: 'x', name: '', qty: 0, unit: 0 }] })).status).toBe(200);
     let s = (await get(id))!;
     expect(stageOf(s)).toBe('실사 완료');
     expect(s.extraLines).toEqual([]);
-    expect((await patch(USERS.ecoelec, id, { op: 'contract' })).status).toBe(422);
+    // 거부된 실사는 요청한 영업사도 체결을 못 알린다
+    expect((await patch(USERS.navy, id, { op: 'contract' })).status).toBe(422);
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-18' })).status).toBe(200);
     s = (await get(id))!;
     expect(stageOf(s)).toBe('실사 예정');
@@ -270,9 +308,9 @@ describe('실사 거부 · 계약 실패 · 지우기', () => {
   });
 
   it('요청한 영업사는 일정 전까지만 지운다 · 한백은 접수 전까지', async () => {
-    const id = await assigned(USERS.ecoelec);
+    const id = await assigned(USERS.navy);
     expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-12' })).status).toBe(200);
-    await signIn(USERS.ecoelec);
+    await signIn(USERS.navy);
     expect((await call(DELETE, { method: 'DELETE', params: { id } })).json?.error).toBe('실사 일정이 잡힌 뒤에는 한백만 지웁니다.');
     await signIn(USERS.admin);
     expect((await call(DELETE, { method: 'DELETE', params: { id } })).status).toBe(200);

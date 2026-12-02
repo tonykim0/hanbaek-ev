@@ -113,9 +113,28 @@ const CONSTRUCTION_LABEL: Partial<Record<ProcessStatus, string>> = {
   '계약서 제출': '기후부 승인 대기',
 };
 
-/** 시공 화면에서 부르는 칸 이름 — 스테퍼도 보드도 같은 말을 쓴다 */
+/**
+ * 화면에서 부르는 칸 이름 — ★저장값은 그대로 두고 이름만 바꾼 칸이다★. 거르는 열쇠 · 주소 · 저장한 필터 · 감사기록 · 판정은
+ * 저장값(「계약완료」)을 그대로 본다.
+ *
+ * 「계약완료」 → 「계약 확인 완료」(한백 2026-12-02 「계약관리에 있는건 계약 확인 완료」 — 실사관리의 「계약 체결 완료」(아파트와 계약을
+ * 맺었다는 영업사의 알림 · lib/site-survey)와 가르려고. 한백이 서류를 보고 누르는 단추 이름과 같은 말이다). 저장값을 옮기지 않은 것은
+ * 공정 단계의 기본값(lib/db/schema) · 게이트 · 차례 · 할 일 · 시험 · 마이그레이션 쉰 곳 넘게가 그 글자를 보기 때문이다
+ * (「기후부」 표기와 같은 길 — types/project bizLabel).
+ * ★칸 이름을 화면에 날것으로 찍지 않는다★ — 이것을, 시공 쪽은 constructionLabelOf 를 거친다.
+ */
+const COLUMN_LABEL: Partial<Record<BoardColumn, string>> = {
+  '계약완료': '계약 확인 완료',
+};
+
+/** 계약관리 · 현장 머리말 · 표 · 필터 · 엑셀 · 단추에서 부르는 칸 이름 */
+export function columnLabelOf(key: BoardColumn): string {
+  return COLUMN_LABEL[key] ?? key;
+}
+
+/** 시공 화면에서 부르는 칸 이름 — 스테퍼도 보드도 같은 말을 쓴다(따로 부르는 이름이 없는 칸은 columnLabelOf 그대로) */
 export function constructionLabelOf(status: ProcessStatus): string {
-  return CONSTRUCTION_LABEL[status] ?? status;
+  return CONSTRUCTION_LABEL[status] ?? columnLabelOf(status);
 }
 
 /**
@@ -164,7 +183,7 @@ export const BOARD_COLUMNS: BoardColumnDef[] = [
   },
   ...PROCESS_STATUSES.map((s): BoardColumnDef => ({
     key: s,
-    label: s,
+    label: columnLabelOf(s),
     band: BAND_OF_STATUS[s],
     droppable: true,
     ...(HANDOFF_STATUSES.includes(s)

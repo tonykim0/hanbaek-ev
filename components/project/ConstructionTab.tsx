@@ -23,7 +23,7 @@ import { PROCESS_STATUSES } from '@/types/project';
 import {
   PROCESS_DOCS, processDocsFor,
 } from '@/lib/doc-rules';
-import { constructionLabelOf, HANDOFF_STATUS } from '@/lib/board';
+import { columnLabelOf, constructionLabelOf, HANDOFF_STATUS } from '@/lib/board';
 import { advanceBlockers,
   canEnter, gateContextOf, isCompletionDoc, isHanbaekOnlyProcessField, mayForceStatus,
   nextStatusOf, prevStatusOf,
@@ -491,7 +491,7 @@ export function ConstructionTab({ detail, edit }: { detail: ProjectDetail; edit:
                     title="이 현장은 계약 페이지에 섭니다"
                     onClick={() => moveStatus(backToContract)}
                   >
-                    ← 계약으로 되돌리기 — {backToContract}
+                    ← 계약으로 되돌리기 — {columnLabelOf(backToContract)}
                   </Btn>
                 </div>
               )}
@@ -654,7 +654,7 @@ export function ConstructionTab({ detail, edit }: { detail: ProjectDetail; edit:
                       busyLabel="넘기는 중…"
                       onClick={() => moveStatus(nextStatus)}
                     >
-                      다음 — {nextStatus} 로 넘기기 →
+                      다음 — {columnLabelOf(nextStatus)} 로 넘기기 →
                     </Btn>
                   ) : (
                     /*
@@ -673,11 +673,11 @@ export function ConstructionTab({ detail, edit }: { detail: ProjectDetail; edit:
                    * 자리가 어디였나」를 다시 찾아야 한다.
                    */
                   <Btn disabled>
-                    다음 — {nextStatus} · {(nextEntry as { blockedBy: string }).blockedBy} 필요
+                    다음 — {columnLabelOf(nextStatus)} · {(nextEntry as { blockedBy: string }).blockedBy} 필요
                   </Btn>
                 ) : (
                   <p className="text-small font-semibold text-amber-700">
-                    다음: {nextStatus} — {(nextEntry as { blockedBy: string }).blockedBy} 필요
+                    다음: {columnLabelOf(nextStatus)} — {(nextEntry as { blockedBy: string }).blockedBy} 필요
                   </p>
                 )
               )}

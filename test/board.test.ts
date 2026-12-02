@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_COLUMNS, bandOfColumn, boardColumnOf, constructionLabelOf, courtOfColumn, isMyCourt, phaseOfProject, showsOnBoard,
+  BOARD_COLUMNS, bandOfColumn, boardColumnOf, columnLabelOf, constructionLabelOf, courtOfColumn, isMyCourt, phaseOfProject, showsOnBoard,
 } from '@/lib/board';
 describe('courtOfColumn — 차례는 칸이 정한다 (2026-09-04)', () => {
   it('★한백의 계약 할 일은 둘뿐이다★ — 검토와 완료', () => {
@@ -97,7 +97,7 @@ describe('맞물리는 칸 — 두 보드에 서는가 (감사 L4)', () => {
     const on = (band: '계약' | '시공') => BOARD_COLUMNS
       .filter((c) => c.band === band || c.alsoOn?.band === band)
       .map((c) => (c.alsoOn?.band === band ? c.alsoOn.label : c.label));
-    expect(on('계약')).toEqual(['계약접수', '계약검토', '계약보완', '계약완료', '계약서 제출', '기후부 승인']);
+    expect(on('계약')).toEqual(['계약접수', '계약검토', '계약보완', '계약 확인 완료', '계약서 제출', '기후부 승인']);
     expect(on('시공').slice(0, 3)).toEqual(['기후부 승인 대기', '기후부 승인', '행위신고']);
   });
 
@@ -105,6 +105,15 @@ describe('맞물리는 칸 — 두 보드에 서는가 (감사 L4)', () => {
     expect(constructionLabelOf('계약서 제출')).toBe('기후부 승인 대기');
     expect(constructionLabelOf('기후부 승인')).toBe('기후부 승인');
     expect(constructionLabelOf('행위신고')).toBe('행위신고');
+  });
+
+  it('★「계약완료」는 화면에서 「계약 확인 완료」★(2026-12-02) — 칸의 열쇠(저장값)는 그대로다', () => {
+    expect(columnLabelOf('계약완료')).toBe('계약 확인 완료');
+    expect(constructionLabelOf('계약완료')).toBe('계약 확인 완료');
+    const done = BOARD_COLUMNS.find((c) => c.key === '계약완료');
+    expect(done?.label).toBe('계약 확인 완료');
+    // 다른 칸은 이름이 곧 열쇠다
+    for (const c of BOARD_COLUMNS.filter((x) => x.key !== '계약완료')) expect(columnLabelOf(c.key as Parameters<typeof columnLabelOf>[0])).toBe(c.key);
   });
 
   it('승인이 난 칸은 한백 차례다 — 할 일에 선다(행위신고로 넘기기)', () => {

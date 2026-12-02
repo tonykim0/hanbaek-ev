@@ -124,12 +124,19 @@ describe('권한', () => {
     expect(canSee({ role: 'cons', org: null }, survey({ gcOrg: null }))).toBe(false);
   });
 
-  it('요청 — 영업 · 턴키 · 한백 관리자. 시공만 · 열람 전용은 못 한다', () => {
+  it('요청 — 영업 · 한백 관리자. ★턴키는 요청이 없다★(2026-12-02) · 시공만 · 열람 전용도 못 한다', () => {
     expect(canRequest('sales')).toBe(true);
-    expect(canRequest('salesCons')).toBe(true);
     expect(canRequest('admin')).toBe(true);
+    expect(canRequest('salesCons')).toBe(false);
     expect(canRequest('cons')).toBe(false);
     expect(canRequest('viewer')).toBe(false);
+  });
+
+  it('턴키는 요청하지 않아도 시공팀으로 배정된 실사를 맡고, 전에 요청한 실사의 영업사 쪽 일은 그대로 한다', () => {
+    const assigned = survey({ salesOrg: '마바영업', gcOrg: SALES });
+    expect(canSchedule(turnkeySales, assigned)).toBe(true);
+    // 12-01 ~ 12-02 에 턴키가 요청한 실사 — 체결 · 접수는 제 손에 남는다(SALES_ROLES)
+    expect(canContract(turnkeySales, survey({ ...surveyed, salesOrg: SALES }))).toBe(true);
   });
 
   it('요청 고치기 — 영업사는 결과 전까지, 한백은 체결 전까지', () => {

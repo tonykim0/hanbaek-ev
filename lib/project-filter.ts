@@ -11,7 +11,7 @@
  */
 import type { ProcessStatus, ProjectSummary } from '@/types/project';
 import { bizLabel, bizTypeOf, subsidized } from '@/types/project';
-import { BOARD_COLUMNS, boardColumnOf, constructionLabelOf } from './board';
+import { BOARD_COLUMNS, boardColumnOf, columnLabelOf, constructionLabelOf, type BoardColumn } from './board';
 /*
  * 날짜 열의 정의(무슨 값 · 언제 해당없음)는 표가 쥔다 — 날짜 축 · 최근 완료 축은 그것을 그대로 읽는다.
  * ★project-table 은 이 파일에서 타입만 가져간다★ — 값까지 서로 부르면 모듈이 서로를 기다려 ATTRS 를 짓다가 깨진다.
@@ -232,7 +232,8 @@ export function optionsOf(projects: ProjectSummary[], key: AttrKey): string[] {
  * 이름인데 필터만 「계약서 제출」이면 둘이 다른 칸처럼 읽힌다(표의 칸은 감사 L3 에서 맞췄고 머리글 ▾ 는 남아 있었다).
  */
 export function valueLabelOf(key: AttrKey, value: string, tab: TableTab): string {
-  if (key === 'col' && tab === 'construction') return constructionLabelOf(value as ProcessStatus);
+  // 단계도 보드의 이름으로 — 「계약완료」는 「계약 확인 완료」(lib/board columnLabelOf). 거르는 열쇠 · 주소(?col=계약완료)는 저장값 그대로다
+  if (key === 'col') return tab === 'construction' ? constructionLabelOf(value as ProcessStatus) : columnLabelOf(value as BoardColumn);
   // 사업유형은 화면 이름으로 — 거르는 열쇠 · 주소는 저장값(?biz=환경부) 그대로다(types/project bizLabel)
   if (key === 'biz') return bizLabel(bizTypeOf(value)) ?? value;
   return value;

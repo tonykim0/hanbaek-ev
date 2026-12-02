@@ -16,7 +16,7 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ProcessStatus, ProjectSummary } from '@/types/project';
 import { bizLabel, PROCESS_STATUSES } from '@/types/project';
-import { BOARD_COLUMNS, boardColumnOf, isMyCourt, partnerWaitingOf, waitingSinceOf, type BoardColumn } from '@/lib/board';
+import { BOARD_COLUMNS, boardColumnOf, columnLabelOf, isMyCourt, partnerWaitingOf, waitingSinceOf, type BoardColumn } from '@/lib/board';
 import { canWrite, isHanbaek, type Role } from '@/lib/roles';
 import { APPROVED_STATUS, partnerMayMove, prevStatusOf, statusIndex } from '@/lib/process';
 import { Btn, Tag } from '@/components/ui';
@@ -375,7 +375,7 @@ function Card({
             }}
             className="mt-2 w-full rounded-ctl border border-brand-300 bg-brand-50 px-2 py-1 text-tiny font-bold text-brand-800 transition hover:bg-brand-100 disabled:opacity-50"
           >
-            {next.status} 로 넘기기 →
+            {columnLabelOf(next.status)} 로 넘기기 →
           </button>
         ) : (
           /*
@@ -413,7 +413,7 @@ function Card({
             className="ml-auto break-keep text-left"
             onClick={() => onMove(p, back)}
           >
-            ← {back} 로 되돌리기
+            ← {columnLabelOf(back)} 로 되돌리기
           </Btn>
         </div>
       )}

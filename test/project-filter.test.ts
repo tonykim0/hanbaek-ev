@@ -211,6 +211,9 @@ describe('단계 — 필터 판의 맨 앞 축 (2026-11-11 「필터에 현재 �
     expect(valueLabelOf('col', '계약서 제출', 'construction')).toBe('기후부 승인 대기');
     expect(valueLabelOf('col', '계약서 제출', 'intake')).toBe('계약서 제출');
     expect(valueLabelOf('col', '착공', 'construction')).toBe('착공');
+    // 계약완료는 두 페이지 다 「계약 확인 완료」(2026-12-02) — 거르는 열쇠는 「계약완료」 그대로
+    expect(valueLabelOf('col', '계약완료', 'intake')).toBe('계약 확인 완료');
+    expect(valueLabelOf('col', '계약완료', 'construction')).toBe('계약 확인 완료');
     // 다른 축의 값은 그대로다
     expect(valueLabelOf('cpo', '나이스인프라', 'construction')).toBe('나이스인프라');
     const p = site({ status: '계약서 제출' });

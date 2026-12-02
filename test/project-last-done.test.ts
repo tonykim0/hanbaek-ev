@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { ATTR_BY_KEY, EMPTY, optionsOf, passesAttrs } from '@/lib/project-filter';
 import {
-  DEFAULT_HIDDEN, labelOf, LAST_DONE_STEPS, lastDoneOf, restoreHidden, sortProjects, TABLE_ORDER, tableSheet,
+  DEFAULT_HIDDEN, labelOf, LAST_DONE_STEPS, lastDoneOf, restoreHidden, sortProjects, stageLabelOf, TABLE_ORDER, tableSheet,
 } from '@/lib/project-table';
 import type { ProjectSummary } from '@/types/project';
 
@@ -33,6 +33,15 @@ function site(over: Partial<Omit<ProjectSummary, 'milestones'>> = {}, dates: Par
     milestones: { ...NO_DATES, ...dates },
   } as ProjectSummary;
 }
+
+describe('단계 이름 — 보드 칸의 이름', () => {
+  it('계약완료 칸은 표 · 엑셀에서도 「계약 확인 완료」(2026-12-02) · 시공관리는 맞물리는 칸을 「기후부 승인 대기」로', () => {
+    expect(stageLabelOf(site({ stage: 'construction', status: '계약완료' }), 'intake')).toBe('계약 확인 완료');
+    expect(stageLabelOf(site({ stage: 'construction', status: '계약완료' }), 'construction')).toBe('계약 확인 완료');
+    expect(stageLabelOf(site({ stage: 'construction', status: '계약서 제출' }), 'construction')).toBe('기후부 승인 대기');
+    expect(stageLabelOf(site(), 'construction')).toBe('착공');
+  });
+});
 
 describe('최근 완료 — 일의 차례에서 가장 뒤의 적힌 일', () => {
   it('아무것도 안 적혔으면 없다 — 표는 「—」', () => {

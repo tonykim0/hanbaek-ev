@@ -23,7 +23,7 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import type { Role } from '@/lib/roles';
 import { canWrite, isHanbaek, ROLE_LABEL, seesPay } from '@/lib/roles';
-import { TODO_GROUPS, type TodoGroup } from '@/lib/todo-types';
+import { countsTodoGroup, TODO_GROUPS, type TodoGroup } from '@/lib/todo-types';
 import { BIZ_COOKIE, BIZ_FRAME, BIZ_HOME, BIZ_LABEL, BIZ_TITLE, BIZES, bizOf, isShared, type Biz } from '@/lib/biz';
 import TopBar from '@/components/TopBar';
 import { Count } from '@/components/ui';
@@ -174,8 +174,9 @@ const GROUPS: Group[] = [
       /*
        * 실사관리 — 계약 앞의 일이라 맨 위다(한백 지시 2026-12-01 「진행 밑에 실사관리를 하나 페이지 두고 칸반」).
        * 실사가 계약 체결로 끝나면 「계약 접수하기」가 계약관리의 계약접수 칸으로 잇는다.
+       * 건수는 한백이 시공팀을 배정할 요청이다(2026-12-02 — 한백의 할 일을 보는 계정만, lib/todo-types countsTodoGroup).
        */
-      { href: '/site-surveys', label: '실사관리', short: '실사관리' },
+      { href: '/site-surveys', label: '실사관리', short: '실사관리', todoGroup: '실사' },
       { href: '/projects', label: '계약관리', short: '계약', todoGroup: '계약' },
       { href: '/construction', label: '시공관리', short: '시공', todoGroup: '시공' },
     ],
@@ -381,7 +382,7 @@ export default function ConsoleShell({
   /*
    * 업무별 할 일 건수 — 별도 「할 일」 메뉴를 두지 않고 실제 처리 화면 옆에 바로 단다
    * (한백 지시 2026-09-03). 계약은 계약관리, 시공은 시공관리, 지급은 거래명세서,
-   * 기성은 기성관리에서 처리한다. 화면을 옮기면 다시 세어 방금 처리한 일이 남지 않게 한다.
+   * 기성은 기성관리, 실사(시공팀 지정 — 2026-12-02)는 실사관리에서 처리한다. 화면을 옮기면 다시 세어 방금 처리한 일이 남지 않게 한다.
    */
   const [todoCounts, setTodoCounts] = useState<Record<TodoGroup, number> | null>(null);
   useEffect(() => {
@@ -390,7 +391,7 @@ export default function ConsoleShell({
       .then((r) => (r.ok ? (r.json() as Promise<{ items: Array<{ group: TodoGroup }> }>) : null))
       .then((d) => {
         if (!alive || !d) return;
-        const counts: Record<TodoGroup, number> = { 계약: 0, 시공: 0, 지급: 0, 기성: 0 };
+        const counts: Record<TodoGroup, number> = { 실사: 0, 계약: 0, 시공: 0, 지급: 0, 기성: 0 };
         for (const item of d.items) {
           if (TODO_GROUPS.includes(item.group)) counts[item.group] += 1;
         }
@@ -498,7 +499,7 @@ export default function ConsoleShell({
             const shut = expanded && folded.includes(key);
             const holdsActive = g.items.some(isActive);
             const groupTodo = todoCounts
-              ? g.items.reduce((n, it) => n + (it.todoGroup ? todoCounts[it.todoGroup] : 0), 0)
+              ? g.items.reduce((n, it) => n + (it.todoGroup && countsTodoGroup(it.todoGroup, role) ? todoCounts[it.todoGroup] : 0), 0)
               : 0;
             const listId = `side-group-${gi}`;
             return (
@@ -545,7 +546,8 @@ export default function ConsoleShell({
               <ul id={listId} className="flex flex-col gap-px">
                 {g.items.map((it) => {
                   const active = isActive(it);
-                  const todoCount = it.todoGroup && todoCounts ? todoCounts[it.todoGroup] : null;
+                  // 세지 않는 업무에는 수를 달지 않는다 — 「0」은 「세었고 없음」이다(협력사의 실사관리)
+                  const todoCount = it.todoGroup && todoCounts && countsTodoGroup(it.todoGroup, role) ? todoCounts[it.todoGroup] : null;
                   return (
                     <li key={it.href}>
                       {/*

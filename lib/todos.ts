@@ -7,9 +7,10 @@
  * 두 자리가 같이 쓴다: 상단 바의 드롭다운(/api/todos)과 할 일 대시보드(/todos).
  * 한쪽은 훑는 자리고 한쪽은 작업대다 — 조립이 두 벌이면 배지와 페이지가 다른 것을 센다.
  *
- * ★세 갈래가 들어온다★ 현장의 담당 · 지급 배치 · ★기성★(한백 지시 2026-08-28).
+ * ★네 갈래가 들어온다★ 현장의 담당 · 지급 배치 · ★기성★(한백 지시 2026-08-28) · ★실사★(2026-12-02).
  * 기성은 운영사에게서 받을 돈이라 한백 관리자만의 일이다 — 협력사에게는 차례가 없고,
  * 열람 전용은 넣을 칸이 없다. 돈의 두 방향은 칸이 갈린다: 지급(→협력사) · 기성(운영사→).
+ * 실사는 한백이 시공팀을 배정할 요청뿐이다(lib/todo-types countsTodoGroup — 협력사의 실사 차례는 보드 카드가 말한다).
  */
 import { getRepository } from '@/lib/data';
 import { bandOfColumn, boardColumnOf, courtOfColumn } from '@/lib/board';
@@ -18,10 +19,12 @@ import { actorOf, viewerOf } from '@/lib/auth/session';
 import { isHanbaek, seesPay } from '@/lib/roles';
 import { NON_TODO_COLUMNS, OVERDUE_DAYS, turnIsMine, whatOf } from '@/lib/todo-types';
 import { won } from '@/lib/format';
-import { today } from '@/lib/date';
+import { dayOf, daysSince, elapsedLabel, today } from '@/lib/date';
+import { siteSurveyStore } from '@/lib/data/site-surveys';
+import { stageSince } from '@/lib/site-survey';
 import type { SessionPayload } from '@/lib/auth/types';
 import type { Court } from '@/types/project';
-import { TODO_GROUPS, type TodoItem } from '@/lib/todo-types';
+import { countsTodoGroup, TODO_GROUPS, type TodoItem } from '@/lib/todo-types';
 import { receivableTodos } from '@/lib/todo-receivables';
 
 /* 타입은 lib/todo-types 에 있다 — 클라이언트 부품이 이 파일을 안 끌어오게(빌드가 깨졌다) */
@@ -41,16 +44,19 @@ export async function todosOf(session: SessionPayload): Promise<TodoItem[]> {
   const wantsBatches = wantsInvoices || wantsMissed;
   /* 기성은 한백이 운영사에게서 받는 돈이다 — 한백의 눈(관리자·열람 전용)이 본다 */
   const wantsReceivables = isHanbaek(session.role);
+  /* 실사는 한백이 시공팀을 배정할 요청 — 한백의 할 일을 보는 계정이 센다(관리자 · 열람 전용, countsTodoGroup) */
+  const wantsSurveys = countsTodoGroup('실사', session.role);
   /*
    * 현장·지급 내역·기성을 한 번의 읽기로 받는다(listTodoSources) — 예전에는 현장 목록과
    * 지급 내역을 따로 불러 같은 현장을 두 번 읽었다. 여기에 기성까지 붙이면 세 번이 되고,
    * 이 조립은 화면을 옮길 때마다 돈다.
    */
-  const [{ projects, history, settlements }, finals, taxInvoices] = await Promise.all([
+  const [{ projects, history, settlements }, finals, taxInvoices, awaitingGc] = await Promise.all([
     getRepository().listTodoSources(viewerOf(session)),
     wantsBatches ? getRepository().listBatchFinals(actorOf(session)) : [],
     /* 계산서를 올린 배치를 빼려면 계산서를 읽어야 한다(감사 M1 — 안 읽어 늘 「발행」이 남았다) */
     wantsInvoices ? getRepository().listTaxInvoices(actorOf(session)) : [],
+    wantsSurveys ? siteSurveyStore.awaitingGc(viewerOf(session)) : [],
   ]);
 
   const items: TodoItem[] = projects
@@ -165,8 +171,29 @@ export async function todosOf(session: SessionPayload): Promise<TodoItem[]> {
     ? []
     : receivableTodos(settlements.filter((s) => !held.has(s.id)));
 
-  /* 급한 순 — 업무를 넘어 한 자로 잰다. 같으면 업무 순서(계약 → 시공 → 정산) */
-  return [...missed, ...invoices, ...receivables, ...items].sort(
+  /*
+   * 실사 — 한백이 시공팀을 배정할 요청(2026-12-02). 급함은 현장 카드와 같은 자다: 요청이 들어온 뒤(다시 진행했으면 그 뒤) 지난 날 = 1.
+   * 날 말은 실사 보드 카드와 같은 「오늘」 · 「N일 경과」(lib/date elapsedLabel · lib/site-survey stageSince).
+   */
+  const surveys: TodoItem[] = awaitingGc.map((s) => {
+    const since = dayOf(new Date(stageSince(s)));
+    const days = daysSince(since);
+    return {
+      id: `survey|${s.id}`,
+      href: `/site-surveys/${s.id}`,
+      name: s.name,
+      what: `${s.salesOrg} 요청`,
+      group: '실사',
+      kind: '시공팀 지정',
+      stalledDays: days,
+      urgency: days,
+      urgencyLabel: elapsedLabel(since),
+      overdue: days >= OVERDUE_DAYS,
+    };
+  });
+
+  /* 급한 순 — 업무를 넘어 한 자로 잰다. 같으면 업무 순서(실사 → 계약 → 시공 → 지급 → 기성) */
+  return [...missed, ...invoices, ...receivables, ...surveys, ...items].sort(
     (a, b) => b.urgency - a.urgency
       || TODO_GROUPS.indexOf(a.group) - TODO_GROUPS.indexOf(b.group)
   );

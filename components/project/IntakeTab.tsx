@@ -13,7 +13,7 @@ import { bizLabel, BUILDING_TYPES, CONTRACT_PARTIES, replLabel, TERM_YEARS } fro
 import {
   APPROVED_STATUS, canEnter, contractDocsLockedWhy, gateContextOf, nextStatusOf, partnerMayMove, prevStatusOf,
 } from '@/lib/process';
-import { HANDOFF_STATUSES } from '@/lib/board';
+import { columnLabelOf, HANDOFF_STATUSES } from '@/lib/board';
 import { evaluateDocs, needsPreInstallCheck, type DocReq } from '@/lib/doc-rules';
 import { bundledAsPdf, checkedFilesOf, preCheckBlocker } from '@/lib/preinstall-check';
 import { parkingBlocker, parkingFilesOf, registerRejectOf } from '@/lib/parking-check';
@@ -1300,7 +1300,7 @@ function AdvanceStage({ projectId, next, back = false, blocked = null }: {
   const { busy, error, run } = useAction();
 
   /* 조건이 안 차도 단추는 자리에 둔다 — 무엇이 없는지 그 줄만 보고 안다(시공 탭의 「다음 — …」과 같은 꼴) */
-  if (blocked) return <Btn disabled className="self-start">{next} 로 넘기기 — {blocked} 필요</Btn>;
+  if (blocked) return <Btn disabled className="self-start">{columnLabelOf(next)} 로 넘기기 — {blocked} 필요</Btn>;
 
   /* 여백은 줄을 쥔 쪽(위 flex)이 준다 — ConfirmContract 와 같은 규칙이다 */
   return (
@@ -1316,7 +1316,7 @@ function AdvanceStage({ projectId, next, back = false, blocked = null }: {
           fail: back ? '되돌리지 못했습니다.' : '넘기지 못했습니다.',
         })}
       >
-        {back ? `← ${next} 로 되돌리기` : `${next} 로 넘기기 →`}
+        {back ? `← ${columnLabelOf(next)} 로 되돌리기` : `${columnLabelOf(next)} 로 넘기기 →`}
       </Btn>
       <Err>{error}</Err>
     </div>

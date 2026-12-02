@@ -30,6 +30,7 @@ import {
   STEP_LABEL, STEP_TONE, triggerLabel,
 } from '@/lib/settlement';
 import { today } from '@/lib/date';
+import { columnLabelOf } from '@/lib/board';
 import {
   Badge, Blank, Btn, Confirm, Empty, Err, FIELD, FIELD_BASE, FIELD_CELL, Tag, Td, Th,
 } from '@/components/ui';
@@ -400,7 +401,7 @@ export default function ReceivableBoard({ rows, canEdit }: {
                 <Td left className="min-w-[13rem]">
                   <SiteLink id={r.id} name={r.name} tab="receivable" />
                   <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-tiny text-slate-500">
-                    <span>{r.cpo} · {r.qty}대 · {r.status}</span>
+                    <span>{r.cpo} · {r.qty}대 · {columnLabelOf(r.status)}</span>
                     {r.ruleName === null && <Tag tone="warn">정산 규칙 미지정</Tag>}
                     {r.unpricedLines > 0 && <Tag tone="warn">단가 미지정</Tag>}
                     {/*

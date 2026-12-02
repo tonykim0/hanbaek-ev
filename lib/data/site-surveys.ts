@@ -8,9 +8,10 @@
  * ★보낸 소속은 쓰지 않는다★ — 요청한 영업사는 요청한 계정의 소속이다(한백 관리자만 고른다). 접수의 규칙과 같다.
  * 열람 전용의 쓰기는 쓰기 껍데기가 먼저 막는다.
  */
-import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
+import { dbSlot } from './db-slot';
 import { siteSurveys, surveyCostRules, users } from '@/lib/db/schema';
 import { isHanbaek, normalizeOrg, type Role } from '@/lib/roles';
 import { isDay } from '@/lib/fact-read';
@@ -20,7 +21,7 @@ import type { BizType, CpoName, PowerType } from '@/types/project';
 import {
   canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canReopen, canRemove, canRequest, canSchedule, canSee,
   canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, isResurvey, onSalesSide, resultBlocker, stageOf, surveyFilePrefix, surveyIdOf,
-  SURVEY_LIMITS, type Existing, type RequestInput, type SiteSurvey, type SurveyFile, type SurveyResult,
+  SURVEY_LIMITS, turnOf, type Existing, type RequestInput, type SiteSurvey, type SurveyFile, type SurveyResult,
 } from '@/lib/site-survey';
 import { cleanCostRules, costRulesOf, linesTotal, type CostRules } from '@/lib/site-survey-costs';
 
@@ -159,6 +160,21 @@ export const siteSurveyStore = {
     return canSee(viewer, s) ? s : null;
   },
 
+  /**
+   * 한백이 시공팀을 배정할 실사 — 사이드바 「실사관리」의 건수 · 할 일의 「시공팀 지정」(lib/todos · 한백 2026-12-02 「다른방법으로 진행」 —
+   * 영업사의 요청은 시공팀 없이 들어와 한백 차례로 선다). 차례의 판정은 보드 카드와 같은 turnOf 한 곳이고, 쿼리는 그 앞에서 닫히지 않고
+   * 시공팀이 없는 줄로만 좁힌다. 한백의 눈이 아니면 빈 목록이다(남의 실사를 세지 않는다). 오래 기다린 것이 앞.
+   */
+  async awaitingGc(viewer: Viewer): Promise<SiteSurvey[]> {
+    if (!hasDatabase() || !isHanbaek(viewer.role)) return [];
+    const rows = await dbSlot(() => getDb()
+      .select()
+      .from(siteSurveys)
+      .where(and(isNull(siteSurveys.gcOrg), isNull(siteSurveys.projectId), isNull(siteSurveys.failedAt)))
+      .orderBy(asc(siteSurveys.requestedAt)));
+    return rows.map(surveyOf).filter((s) => turnOf(s)?.who === '한백');
+  },
+
   /** 그 현장을 낳은 실사 — 현장 상세의 「실사 SV-… →」 고리. 현장을 보는 사람만 부른다(부르는 쪽이 본다) */
   async ofProject(projectId: string): Promise<{ id: string } | null> {
     if (!hasDatabase()) return null;
@@ -168,12 +184,12 @@ export const siteSurveyStore = {
 
   /** 시공팀으로 고를 수 있는 소속 — 시공 · 턴키 계정이 있는 협력사 */
   gcOrgs: () => (hasDatabase() ? orgsOf(['cons', 'salesCons']) : Promise.resolve([])),
-  /** 영업사로 고를 수 있는 소속 — 한백 관리자가 대신 요청할 때 */
-  salesOrgs: () => (hasDatabase() ? orgsOf(['sales', 'salesCons']) : Promise.resolve([])),
+  /** 영업사로 고를 수 있는 소속 — 한백 관리자가 대신 요청할 때. 영업 계정이 있는 소속만(턴키는 요청이 없다 — lib/site-survey canRequest) */
+  salesOrgs: () => (hasDatabase() ? orgsOf(['sales']) : Promise.resolve([])),
 
   /**
-   * 실사 요청 — 영업사 · 턴키는 제 소속이 영업사(보낸 salesOrg 는 안 본다)이고 ★시공팀 없이 들어온다★ — 한백이 배정한다
-   * (2026-12-02 · 보낸 gcOrg 는 안 본다). 한백 관리자는 영업사를 고르고 시공팀은 골라도 비워도 된다.
+   * 실사 요청 — 영업사는 제 소속이 영업사(보낸 salesOrg 는 안 본다)이고 ★시공팀 없이 들어온다★ — 한백이 배정한다
+   * (2026-12-02 · 보낸 gcOrg 는 안 본다). 턴키는 요청하지 않는다(canRequest). 한백 관리자는 영업사를 고르고 시공팀은 골라도 비워도 된다.
    */
   async create(raw: unknown, actor: Actor): Promise<SiteSurvey> {
     if (!hasDatabase()) throw new Error(NO_DB);
@@ -185,13 +201,13 @@ export const siteSurveyStore = {
     if (actor.role === 'admin') {
       salesOrg = normalizeOrg(typeof sent.salesOrg === 'string' ? sent.salesOrg : null);
       if (!salesOrg) throw new Error('영업사를 골라 주세요.');
-      if (!(await orgsOf(['sales', 'salesCons'])).includes(salesOrg)) throw new Error(`${salesOrg} 은(는) 영업 계정이 있는 협력사가 아닙니다.`);
+      if (!(await orgsOf(['sales'])).includes(salesOrg)) throw new Error(`${salesOrg} 은(는) 영업 계정이 있는 협력사가 아닙니다.`);
       gcOrg = normalizeOrg(typeof sent.gcOrg === 'string' ? sent.gcOrg : null);
       if (gcOrg && !(await orgsOf(['cons', 'salesCons'])).includes(gcOrg)) throw new Error(`${gcOrg} 은(는) 시공 계정이 있는 협력사가 아닙니다.`);
     } else {
       salesOrg = actor.org;
       if (!salesOrg) throw new Error('소속이 없는 계정은 실사를 요청할 수 없습니다.');
-      // 시공팀은 한백이 배정한다(lib/site-survey canAssignGc) — 영업 쪽이 보내도 안 본다 · 턴키도 제 소속이 저절로 들지 않는다
+      // 시공팀은 한백이 배정한다(lib/site-survey canAssignGc) — 영업사가 보내도 안 본다
       gcOrg = null;
     }
     const db = getDb();

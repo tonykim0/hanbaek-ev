@@ -15,8 +15,8 @@
  * 계약관리의 계약완료(한백이 「계약 확인 완료」를 눌러 서류를 확인한 현장)와 다른 일이다 — 이 단계는 아파트와 계약을 맺었다는
  * 영업사의 알림이고 서류는 아직 안 냈다. 「체결」 · 「확인」이 둘을 가른다. 알리는 단추 이름은 「계약 체결 알리기」 그대로다.
  *
- * ★시공팀은 한백이 배정한다★(한백 2026-12-02 「영업자가 실사요청 할 때 시공팀은 한백이 배정하는걸로 정해줘」) — 영업 쪽(영업 · 턴키)의
- * 요청은 시공팀 없이 들어와 한백 차례 「시공팀 지정」에 선다(턴키도 — 제 소속이 저절로 들지 않는다). 하루 전(12-01)에는 영업 쪽이 요청에서
+ * ★시공팀은 한백이 배정한다★(한백 2026-12-02 「영업자가 실사요청 할 때 시공팀은 한백이 배정하는걸로 정해줘」) — 영업사의 요청은 시공팀
+ * 없이 들어와 한백 차례 「시공팀 지정」에 선다. ★턴키는 요청이 없다★(같은 날 「턴키는 요청이 따로없어」 — canRequest). 하루 전(12-01)에는 영업 쪽이 요청에서
  * 골랐다(「영업자는 어떤 시공팀 할건지 선택하게 해줘」) — 그 칩 · 영업사의 「바꾸기」는 걷었다. 공사 단가가 시공사마다 갈리니 누가 실사하는지를
  * 한백이 쥔다. 한백 관리자가 대신 요청하면 그 자리에서 골라도 비워도 된다.
  */
@@ -173,11 +173,18 @@ export function stageSince(s: SiteSurvey): string {
  * 열람 전용의 쓰기는 쓰기 껍데기가 먼저 막고, 여기서도 협력사 구분이 아니라 false 다.
  */
 
+/*
+ * 영업사 쪽의 구분에 턴키가 남아 있는 것은 그 전에 턴키가 요청한 실사(12-01 ~ 12-02)와 영업 · 턴키 계정을 같이 쓰는 소속 때문이다 —
+ * 새 요청은 canRequest 가 막는다.
+ */
 const SALES_ROLES: readonly Role[] = ['sales', 'salesCons'];
 const GC_ROLES: readonly Role[] = ['cons', 'salesCons'];
 
-/** 실사를 요청하는 구분 — 영업사 · 턴키 · 한백 관리자 */
-export const canRequest = (role: Role) => role === 'admin' || SALES_ROLES.includes(role);
+/**
+ * 실사를 요청하는 구분 — 영업사(영업 계정)와 한백 관리자. ★턴키는 요청이 없다★(한백 2026-12-02 「턴키는 요청이 따로없어」).
+ * 턴키는 한백이 시공팀으로 배정한 실사를 맡는다(GC_ROLES).
+ */
+export const canRequest = (role: Role) => role === 'admin' || role === 'sales';
 
 export const canSee = (v: SurveyViewer, s: Pick<SiteSurvey, 'salesOrg' | 'gcOrg'>) =>
   isHanbaek(v.role) || (!!v.org && (v.org === s.salesOrg || v.org === s.gcOrg));
@@ -186,7 +193,7 @@ export const canSee = (v: SurveyViewer, s: Pick<SiteSurvey, 'salesOrg' | 'gcOrg'
 export const onSalesSide = (v: SurveyViewer, s: Pick<SiteSurvey, 'salesOrg'>) =>
   v.role === 'admin' || (!!v.org && v.org === s.salesOrg && SALES_ROLES.includes(v.role));
 
-/** 시공팀 쪽 — 지정된 시공팀 소속의 시공 계정, 또는 한백 관리자 */
+/** 시공팀 쪽 — 지정된 시공팀 소속의 시공 · 턴키 계정, 또는 한백 관리자 */
 export const onGcSide = (v: SurveyViewer, s: Pick<SiteSurvey, 'gcOrg'>) =>
   v.role === 'admin' || (!!v.org && !!s.gcOrg && v.org === s.gcOrg && GC_ROLES.includes(v.role));
 

@@ -24,7 +24,7 @@ import { useAction } from '@/lib/use-action';
 import { DatePicker } from '@/components/DatePicker';
 import { Badge, Btn, Confirm, Empty, Err, FIELD, Tag, type Tone, Val } from '@/components/ui';
 import { buildDocContext, evaluateDocs, processDocsFor, PROCESS_DOCS, submittedOnOf } from '@/lib/doc-rules';
-import { BAND_TONE, bandOfColumn, boardColumnOf, phaseOfProject } from '@/lib/board';
+import { BAND_TONE, bandOfColumn, boardColumnOf, columnLabelOf, phaseOfProject } from '@/lib/board';
 import type { BoardBand, BoardColumn } from '@/lib/board';
 import { APPROVED_STATUS, gateContextOf, statusIndex, type ProcessEdit } from '@/lib/process';
 import { shownProcessDocs } from './construction/milestones';
@@ -316,7 +316,7 @@ export default function ProjectDetailView({
           className="fixed right-0 z-10 border-b border-slate-200/80 bg-canvas/95 backdrop-blur transition-[left] duration-150 print:hidden"
         >
           <div className="flex min-w-0 items-center gap-2.5 px-5 pt-2 sm:px-7">
-            <Badge tone={BAND_TONE[band]}>{column}</Badge>
+            <Badge tone={BAND_TONE[band]}>{columnLabelOf(column)}</Badge>
             <span className="truncate text-lead font-black text-slate-900">{project.name}</span>
           </div>
           <TabStrip tabs={tabs} current={tab} onPick={changeTab} className="px-3" />
@@ -606,7 +606,7 @@ function SiteHeader({
       <div className="flex flex-wrap items-center gap-2">
         {/* 이 화면에서 가장 먼저 읽는 값이라 큰 배지다 — 크기도 부품이 쥔다 */}
         <span title="보드에서 이 현장이 서는 칸">
-          <Badge tone={BAND_TONE[band]} size="lg">{column}</Badge>
+          <Badge tone={BAND_TONE[band]} size="lg">{columnLabelOf(column)}</Badge>
         </span>
         {/* 실사관리에서 이어 낸 현장 — 실사 결과(추가공사비 · 자재비 · 실사보고서)로 가는 길 */}
         {surveyId && (

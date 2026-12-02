@@ -38,7 +38,8 @@
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { NON_TODO_COLUMNS, OVERDUE_DAYS, TODO_GROUPS, type TodoItem } from '@/lib/todo-types';
+import { countsTodoGroup, NON_TODO_COLUMNS, OVERDUE_DAYS, TODO_GROUPS, type TodoItem } from '@/lib/todo-types';
+import type { Role } from '@/lib/roles';
 import { BOARD_COLUMNS } from '@/lib/board';
 import { Blank, FIELD } from '@/components/ui';
 
@@ -47,7 +48,7 @@ const ALL = '전체';
 const OVERDUE_AT = OVERDUE_DAYS;
 
 
-export default function TodoBoard({ items }: { items: TodoItem[] }) {
+export default function TodoBoard({ items, role }: { items: TodoItem[]; role: Role }) {
   const [group, setGroup] = useState<string>(ALL);
   const [overdueOnly, setOverdueOnly] = useState(false);
 
@@ -59,8 +60,10 @@ export default function TodoBoard({ items }: { items: TodoItem[] }) {
   );
   const filtered = shown.length !== items.length;
 
+  /* 이 계정이 세는 업무만 — 세지 않는 업무의 빈 띠는 「0건」으로 읽힌다(협력사의 실사, lib/todo-types countsTodoGroup) */
+  const groups = TODO_GROUPS.filter((g) => countsTodoGroup(g, role));
   /* 고른 업무만 칸으로 — 업무 필터는 「그 칸만 보기」다 */
-  const cols = TODO_GROUPS.filter((g) => group === ALL || g === group);
+  const cols = groups.filter((g) => group === ALL || g === group);
 
   return (
     <div className="flex flex-col">
@@ -68,7 +71,7 @@ export default function TodoBoard({ items }: { items: TodoItem[] }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="w-40">
           <select aria-label="업무" className={FIELD} value={group} onChange={(e) => setGroup(e.target.value)}>
-            {[ALL, ...TODO_GROUPS].map((v) => (
+            {[ALL, ...groups].map((v) => (
               <option key={v} value={v}>
                 {v === ALL ? '업무 전체' : `${v} (${items.filter((t) => t.group === v).length})`}
               </option>
@@ -131,7 +134,7 @@ export default function TodoBoard({ items }: { items: TodoItem[] }) {
                 {/* 종류가 많으면 띠 안에서만 옆으로 민다 — 페이지가 통째로 밀리지 않는다 */}
                 <div className="-mx-5 overflow-x-auto px-5 pb-1 sm:-mx-6 sm:px-6">
                   <div className="flex items-start gap-2.5">
-                    {kindColumns(g, list).map(([kind, cards]) => (
+                    {kindColumns(g, list).map(([kind, label, cards]) => (
                       /*
                         ★빈 칸도 자리를 지키되 얇다★ (화면 규칙 6). 시공은 흐름 칸이 여덟이라
                         다 펼치면 대부분이 빈 상자다 — 자리는 남기고 폭만 줄여 「여기는 0건」을
@@ -150,7 +153,7 @@ export default function TodoBoard({ items }: { items: TodoItem[] }) {
                           <h3 className={`min-w-0 flex-1 truncate text-tiny font-black tracking-[0.02em] ${
                             cards.length > 0 ? 'text-slate-600' : 'text-slate-300'
                           }`}>
-                            {kind}
+                            {label}
                           </h3>
                           <span className={`text-tiny font-bold tabular-nums ${
                             cards.length > 0 ? 'text-slate-700' : 'text-slate-300'
@@ -188,8 +191,11 @@ export default function TodoBoard({ items }: { items: TodoItem[] }) {
  *
  * 지급·기성은 흐름이 없다 — 있는 종류만 급한 순으로 세운다. 목록을 여기 손으로 적지
  * 않는 이유: 저쪽(lib/todos · lib/todo-receivables)에 종류가 하나 늘 때 여기만 옛말이 된다.
+ *
+ * 칸 이름은 보드의 이름이다(BOARD_COLUMNS label — 「계약완료」는 「계약 확인 완료」, lib/board columnLabelOf). 종류(kind)는 저장값이라
+ * 이름을 따로 돌려준다 — [종류, 이름, 카드들].
  */
-function kindColumns(group: string, list: TodoItem[]): Array<[string, TodoItem[]]> {
+function kindColumns(group: string, list: TodoItem[]): Array<[string, string, TodoItem[]]> {
   const by = new Map<string, TodoItem[]>();
   for (const t of list) {
     const got = by.get(t.kind);
@@ -201,12 +207,14 @@ function kindColumns(group: string, list: TodoItem[]): Array<[string, TodoItem[]
   /* 할 일로 안 세우는 칸은 그리지 않는다 — 조립과 같은 목록이다(lib/todo-types NON_TODO_COLUMNS, 감사 L1) */
   const flow = BOARD_COLUMNS.filter((c) => c.band === group && !NON_TODO_COLUMNS.includes(c.key));
   if (flow.length > 0) {
-    const cols: Array<[string, TodoItem[]]> = flow.map((c) => [c.key, by.get(c.key) ?? []]);
+    const cols: Array<[string, string, TodoItem[]]> = flow.map((c) => [c.key, c.label, by.get(c.key) ?? []]);
     /* 흐름에 없는 종류가 섞여 있으면(이름이 바뀌었거나 새로 생겼거나) 뒤에 붙인다 — 잃지 않는다 */
-    for (const [k, v] of by) if (!flow.some((c) => c.key === k)) cols.push([k, v]);
+    for (const [k, v] of by) if (!flow.some((c) => c.key === k)) cols.push([k, k, v]);
     return cols;
   }
-  return [...by.entries()].sort(([, a], [, b]) => (b[0]?.urgency ?? 0) - (a[0]?.urgency ?? 0));
+  return [...by.entries()]
+    .sort(([, a], [, b]) => (b[0]?.urgency ?? 0) - (a[0]?.urgency ?? 0))
+    .map(([k, v]): [string, string, TodoItem[]] => [k, k, v]);
 }
 
 /**
