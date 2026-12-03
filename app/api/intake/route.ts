@@ -136,7 +136,7 @@ export async function POST(request: NextRequest) {
         const today = formatToday();
         let uploadItems;
         try {
-          uploadItems = await buildUploadItems(normalizedFiles, metadata);
+          uploadItems = (await buildUploadItems(normalizedFiles, metadata)).items;
         } catch (err) {
           // 분할/병합 준비가 통째로 실패해도 원본 파일은 첨부되도록 폴백
           console.error('[intake] 업로드 항목 준비 실패 → 원본 첨부로 폴백:', err);

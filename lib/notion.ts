@@ -8,7 +8,7 @@
 import { Client, APIResponseError } from '@notionhq/client';
 import JSZip from 'jszip';
 import type {
-  ClassifiedFile, ClassifiedFileInfo, ExtractedMetadata, FileCategory, PowerInlet,
+  ClassifiedFile, ClassifiedFileInfo, ExtractedMetadata, FileCategory, FileNote, PowerInlet,
 } from '@/types/intake';
 import { CPO_NAMES } from '@/types/project';
 import type { CpoName, PowerType } from '@/types/project';
@@ -16,7 +16,9 @@ import type { NormalizedFile } from './files';
 import { buildStandardName, isPdfFile } from './files';
 import { categoryFromFileName, excelCategory, kindOfCategory, minutesFromFileName, wordCategory } from './doc-category-map';
 import { buildDocContext, evaluateDocs, type DocContext } from './doc-rules';
-import { splitPdf, mergePdfs } from './pdf-split';
+import { mergePdfs, pagesOf } from './pdf-split';
+import { PdfLockedError, loadForCopy } from './pdf-slim';
+import { planSplit } from './split-plan';
 import { createHash } from 'crypto';
 
 const notion = new Client({ auth: process.env.NOTION_API_KEY });
@@ -212,11 +214,18 @@ function stemOf(name: string): string {
   return name.replace(/\.[^.]+$/, '').trim();
 }
 
+export interface BuiltUploads {
+  items: UploadItem[];
+  /** 떼다 생긴 일 — 앞 서류에 붙인 쪽 · 떼지 못한 서류 · 통째로 기타에 둔 파일(lib/split-plan) */
+  notes: FileNote[];
+}
+
 export async function buildUploadItems(
   files: NormalizedFile[],
   metadata: ExtractedMetadata | null
-): Promise<UploadItem[]> {
+): Promise<BuiltUploads> {
   const items: UploadItem[] = [];
+  const notes: FileNote[] = [];
 
   for (const file of files) {
     const normalName = file.name.normalize('NFC');
@@ -270,18 +279,37 @@ export async function buildUploadItems(
         buffer: file.buffer,
       });
     } else {
-      // 통합 PDF: pages 기반 분할
-      // 페이지 분리 금지 카테고리는 같은 파일 내 항목들을 하나로 합침
-      const merged = mergeNoSplitCategories(matchedInfos);
-
-      for (const info of merged) {
-        let buffer: Buffer;
-        if (info.pages && info.pages.length > 0) {
-          buffer = await splitPdf(file.buffer, info.pages);
-        } else {
-          buffer = file.buffer;
-        }
-
+      /*
+       * 통합 PDF: 쪽대로 뗀다. 판독의 쪽 번호를 그대로 믿지 않고 먼저 고른다(lib/split-plan) — 빠진 쪽은 앞 서류에
+       * 붙이고 쪽이 없는 서류는 말한다. ★떼지 못하면 파일을 통째로 「기타」 한 칸에 둔다★ — 그전에는 서류마다
+       * 원본 전체가 한 벌씩 올라가(쪽 떼기가 실패하면 원본을 돌려줬다) 계약서 칸 · 회의록 칸에 같은 30장이 앉았다.
+       */
+      const pieces = await splitByPlan(file, matchedInfos, notes).catch((err: unknown) => {
+        console.warn(`[notion] ${file.name} 쪽 떼기 실패 — 통째로 기타:`, err);
+        const why = err instanceof PdfLockedError
+          ? (err.lock === 'locked' ? '여는 암호가 걸려' : '풀 수 없는 보안이 걸려')
+          : '쪽을 떼지 못해';
+        const read = [...new Set(matchedInfos.map((i) => i.category))].join(' · ');
+        notes.push({
+          file: file.name,
+          category: '기타',
+          message: `「${file.name}」 — ${why} 서류별로 나누지 못해 「기타」 칸에 통째로 올렸습니다(판독이 읽은 서류: ${read}).`,
+        });
+        return null;
+      });
+      if (!pieces) {
+        items.push({
+          originalName: file.name,
+          category: '기타',
+          standardName: metadata?.현장명
+            ? buildStandardName(metadata.현장명, '기타', 'pdf', stemOf(normalName))
+            : file.name,
+          title: stemOf(normalName),
+          buffer: file.buffer,
+        });
+        continue;
+      }
+      for (const { info, buffer } of pieces) {
         items.push({
           originalName: file.name,
           category: info.category,
@@ -300,7 +328,29 @@ export async function buildUploadItems(
     }
   }
 
-  return mergeKaptWithBuildingLedger(items, metadata?.현장명);
+  return { items: await mergeKaptWithBuildingLedger(items, metadata?.현장명), notes };
+}
+
+/**
+ * 한 파일을 판독의 서류대로 뗀다 — 파일은 한 번만 연다(보안 설정을 풀고 쓰지 않는 그림을 걷는다, lib/pdf-slim).
+ * 떼는 서류가 하나고 모든 쪽이면 원본 그대로다(원본 바이트를 지킨다). 못 열거나 떼다 실패하면 던진다.
+ */
+async function splitByPlan(
+  file: NormalizedFile,
+  infos: ClassifiedFileInfo[],
+  notes: FileNote[],
+): Promise<{ info: ClassifiedFileInfo; buffer: Buffer }[]> {
+  const src = await loadForCopy(file.buffer);
+  const count = src.getPageCount();
+  const plan = planSplit(file.name, infos, count);
+  if (plan.groups.length === 0) throw new Error(`떼어 낼 서류가 없습니다(${count}쪽).`);
+  const out: { info: ClassifiedFileInfo; buffer: Buffer }[] = [];
+  for (const group of plan.groups) {
+    const whole = plan.groups.length === 1 && group.pages.length === count;
+    out.push({ info: group.info, buffer: whole ? file.buffer : await pagesOf(src, group.pages) });
+  }
+  notes.push(...plan.notes);
+  return out;
 }
 
 /**
@@ -699,35 +749,4 @@ function createUniqueFileName(
   const dot = standardName.lastIndexOf('.');
   if (dot < 0) return `${standardName}_${count}`;
   return `${standardName.slice(0, dot)}_${count}${standardName.slice(dot)}`;
-}
-
-// 여러 페이지여도 하나의 파일로 유지해야 하는 카테고리
-// (계약서: SK 별첨1·현대 운영서비스계약서+약관처럼 계약 관련 페이지는 항상 1개 파일로 통합)
-const NO_SPLIT_CATEGORIES = new Set<string>([
-  '계약서',
-  '한전 전기요금 청구서',
-  '건축물대장',
-]);
-
-/**
- * NO_SPLIT_CATEGORIES에 해당하는 항목은 같은 카테고리끼리 pages를 합쳐 1개 항목으로 만든다.
- */
-function mergeNoSplitCategories(infos: ClassifiedFileInfo[]): ClassifiedFileInfo[] {
-  const result: ClassifiedFileInfo[] = [];
-  const merged = new Map<string, ClassifiedFileInfo>();
-
-  for (const info of infos) {
-    if (!NO_SPLIT_CATEGORIES.has(info.category)) {
-      result.push(info);
-      continue;
-    }
-    const existing = merged.get(info.category);
-    if (!existing) {
-      merged.set(info.category, { ...info, pages: info.pages ? [...info.pages] : [] });
-    } else {
-      if (info.pages) existing.pages = [...(existing.pages ?? []), ...info.pages];
-    }
-  }
-
-  return [...result, ...merged.values()];
 }

@@ -106,9 +106,9 @@ describe('접수 ZIP 안의 워드 — 판독 없이 운영사로 칸을 정한�
   it('나이스 묶음의 워드는 초안 칸에 표준 이름으로 붙는다 — 확장자는 그대로', async () => {
     const word = { name: '계약서(초안).docx', buffer: Buffer.from('PK-word'), hash: 'h', mimeType: 'application/msword' };
     const meta = (cpo: string) => ({ 현장명: '광양 예구', 건축물유형: '공동주택', CPO: [cpo], files: [] }) as never;
-    const [nice] = await buildUploadItems([word], meta('나이스인프라'));
+    const [nice] = (await buildUploadItems([word], meta('나이스인프라'))).items;
     expect(nice).toMatchObject({ category: '계약서 초안', standardName: '광양 예구_계약서초안.docx' });
-    const [other] = await buildUploadItems([word], meta('플러그링크'));
+    const [other] = (await buildUploadItems([word], meta('플러그링크'))).items;
     expect(other.category).toBe('기타');
   });
 });

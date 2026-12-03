@@ -31,8 +31,10 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { PDFDocument, degrees } from 'pdf-lib';
+import type { FileNote } from '@/types/intake';
 import type { NormalizedFile } from './files';
 import { logLlmCall } from './llm-usage';
+import { pagesText } from './page-list';
 import { loadForCopy } from './pdf-slim';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -103,6 +105,16 @@ async function inSlot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** 바로 세운 결과 — 방향을 보지 못한 쪽까지 */
+export interface Upright {
+  buffer: Buffer;
+  /**
+   * 방향을 보지 못한 쪽(1부터) — MAX_DETECT_PAGES 뒤 · 너무 큰 쪽 · 판정이 실패한 쪽. 원본 방향 그대로다.
+   * 파일을 열지 못했으면 비어 있다(그 파일은 판독 · 쪽 떼기도 못 하고, 그 단계가 말한다).
+   */
+  unchecked: number[];
+}
+
 /**
  * PDF 한 개를 바로 세운다. 고칠 페이지가 없으면 원본 버퍼를 그대로 돌려준다
  * (부르는 쪽이 「그대로인가」를 참조 비교로 알 수 있다).
@@ -110,13 +122,24 @@ async function inSlot<T>(work: () => Promise<T>): Promise<T> {
  * @param tag 로그 앞에 붙는 부르는 곳 이름 (intake · claude-import …)
  */
 export async function uprightPdf(pdf: Buffer, tag: string): Promise<Buffer> {
+  return (await uprightPdfChecked(pdf, tag)).buffer;
+}
+
+/** uprightPdf 와 같고, 방향을 보지 못한 쪽을 같이 돌려준다 — 접수 · PDF 분류가 화면에 말한다 */
+export async function uprightPdfChecked(pdf: Buffer, tag: string): Promise<Upright> {
+  let doc: PDFDocument;
   try {
     /*
      * 쪽마다 네 방향 후보를 떼어 내므로 쓰지 않는 그림을 먼저 걷는다(lib/pdf-slim) — 앞 쪽 사진을 다 이어 받은
      * 스캔은 그대로 떼면 쪽마다 수십 MB 라 아래 「너무 크다」로 방향을 못 묻는다(2026-12-03 더리버파크 11쪽).
      */
-    const doc = await loadForCopy(pdf);
-    const fixes = await detectRotationFixes(doc, tag);
+    doc = await loadForCopy(pdf);
+  } catch (err) {
+    console.warn(`[${tag}] 회전 감지 — 파일을 열지 못해 원본으로 진행:`, err);
+    return { buffer: pdf, unchecked: [] };
+  }
+  try {
+    const { fixes, unchecked } = await detectRotationFixes(doc, tag);
 
     const pages = doc.getPages();
     const changed: RotationFix[] = [];
@@ -127,18 +150,28 @@ export async function uprightPdf(pdf: Buffer, tag: string): Promise<Buffer> {
       target.setRotation(degrees(fix.targetRotation));
       changed.push(fix);
     }
-    if (changed.length === 0) return pdf;
+    if (changed.length === 0) return { buffer: pdf, unchecked };
 
     const bytes = await doc.save();
     console.info(
       `[${tag}] 회전 정규화:`,
       changed.map((fix) => `${fix.page}p→${fix.targetRotation}°`).join(' ')
     );
-    return Buffer.from(bytes);
+    return { buffer: Buffer.from(bytes), unchecked };
   } catch (err) {
     console.warn(`[${tag}] 회전 감지 실패 — 원본으로 진행:`, err);
-    return pdf;
+    // 쪽 수는 연 때 이미 셌다(loadOpened) — 여기서는 던지지 않는다
+    return { buffer: pdf, unchecked: Array.from({ length: doc.getPageCount() }, (_, i) => i + 1) };
   }
+}
+
+/** 방향을 보지 못한 쪽을 사람에게 — 접수 · PDF 분류가 같은 말을 쓴다 */
+export function uncheckedNote(name: string, unchecked: readonly number[]): FileNote | null {
+  if (unchecked.length === 0) return null;
+  return {
+    file: name,
+    message: `「${name}」 ${pagesText(unchecked)} — 스캔 방향을 확인하지 못했습니다. 뒤집히거나 누운 쪽이 있으면 바로 세워 다시 올려 주세요.`,
+  };
 }
 
 /**
@@ -151,7 +184,16 @@ export async function uprightPdfFiles(
   files: NormalizedFile[],
   tag: string
 ): Promise<NormalizedFile[]> {
+  return (await uprightPdfFilesChecked(files, tag)).files;
+}
+
+/** uprightPdfFiles 와 같고, 방향을 보지 못한 쪽을 파일마다 한 줄로 같이 돌려준다 */
+export async function uprightPdfFilesChecked(
+  files: NormalizedFile[],
+  tag: string
+): Promise<{ files: NormalizedFile[]; notes: FileNote[] }> {
   const out = [...files];
+  const notes: (FileNote | null)[] = files.map(() => null);
   const targets = files
     .map((file, index) => ({ file, index }))
     .filter(({ file }) => file.mimeType === 'application/pdf');
@@ -159,21 +201,27 @@ export async function uprightPdfFiles(
   for (let i = 0; i < targets.length; i += FILE_CONCURRENCY) {
     await Promise.all(
       targets.slice(i, i + FILE_CONCURRENCY).map(async ({ file, index }) => {
-        const upright = await uprightPdf(file.buffer, tag);
-        if (upright !== file.buffer) out[index] = { ...file, buffer: upright };
+        const upright = await uprightPdfChecked(file.buffer, tag);
+        if (upright.buffer !== file.buffer) out[index] = { ...file, buffer: upright.buffer };
+        notes[index] = uncheckedNote(file.name, upright.unchecked);
       })
     );
   }
-  return out;
+  return { files: out, notes: notes.filter((n): n is FileNote => n !== null) };
 }
 
 /** 페이지마다 「어느 방향이 똑바른가」를 물어 /Rotate 목표값으로 바꾼다 */
-async function detectRotationFixes(doc: PDFDocument, tag: string): Promise<RotationFix[]> {
+async function detectRotationFixes(
+  doc: PDFDocument,
+  tag: string
+): Promise<{ fixes: RotationFix[]; unchecked: number[] }> {
   const pageCount = doc.getPageCount();
   const limit = Math.min(pageCount, MAX_DETECT_PAGES);
   if (pageCount > limit) {
     console.warn(`[${tag}] ${pageCount}쪽 중 ${limit}쪽만 방향을 봅니다 — 나머지는 원본 방향`);
   }
+  // 보지 못한 쪽 — 한도 뒤는 처음부터, 너무 크거나 실패한 쪽은 아래에서 더한다
+  const unchecked = Array.from({ length: pageCount - limit }, (_, i) => limit + i + 1);
 
   const pages = doc.getPages();
   const fixes: RotationFix[] = [];
@@ -194,6 +242,7 @@ async function detectRotationFixes(doc: PDFDocument, tag: string): Promise<Rotat
         const bytes = candidates.reduce((n, c) => n + c.pdf.length, 0);
         if (bytes > ORIENT_REQUEST_BUDGET) {
           console.warn(`[${tag}] ${pageIndex + 1}p 가 ${Math.round(bytes / 1024 / 1024)}MB 라 방향을 묻지 않습니다 — 원본 방향 유지`);
+          unchecked.push(pageIndex + 1);
           return null;
         }
         const upright = await selectUprightRotation(candidates, spent);
@@ -204,6 +253,7 @@ async function detectRotationFixes(doc: PDFDocument, tag: string): Promise<Rotat
         return { page: pageIndex + 1, targetRotation: upright };
       } catch (err) {
         console.warn(`[${tag}] ${pageIndex + 1}p 회전 감지 실패 — 원본 방향 유지:`, err);
+        unchecked.push(pageIndex + 1);
         return null;
       }
     }))
@@ -223,7 +273,7 @@ async function detectRotationFixes(doc: PDFDocument, tag: string): Promise<Rotat
       usage: { input_tokens: spent.input, output_tokens: spent.output },
     });
   }
-  return fixes;
+  return { fixes, unchecked: unchecked.sort((a, b) => a - b) };
 }
 
 type RotationCandidate = {

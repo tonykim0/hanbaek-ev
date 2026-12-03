@@ -18,15 +18,15 @@
  * 서버 전용.
  */
 import { contractDateOfFiles, repNameOf } from './fact-read';
-import type { FileCategory } from '@/types/intake';
+import type { FileCategory, FileNote } from '@/types/intake';
 import type { AutoDoc, AutoFields, AutoIntakeResult } from '@/types/intake-auto';
 import type { IntakeNote } from './intake-validate';
 import type {
   BizType, BuildingType, ContractParty, CpoName, InstallLoc, PowerType,
 } from '@/types/project';
-import { extractAndHashFromZipBuffer, isZipBuffer } from './files';
+import { extractZip, isZipBuffer } from './files';
 import { classifyInChunks, READ_MAX_TOTAL_BYTES, tooLargeMessage } from './claude-chunked';
-import { uprightPdfFiles } from './pdf-orient';
+import { uprightPdfFilesChecked } from './pdf-orient';
 import { checkImagePhoto, checkPdfPhoto } from './photo-check';
 import { buildUploadItems, type UploadItem } from './notion';
 import { docxProblem, docxRefusal } from './docx-check';
@@ -87,11 +87,21 @@ export async function autoIntakeFromZip(
   if (!isZipBuffer(zip)) throw new Error('ZIP 파일이 아닙니다.');
 
   onProgress({ phase: 'unzip', message: 'ZIP 을 푸는 중' });
-  let files = await extractAndHashFromZipBuffer(zip);
-  if (files.length === 0) throw new Error('ZIP 안에 파일이 없습니다.');
+  const extracted = await extractZip(zip);
+  let files = extracted.files;
+  if (files.length === 0) {
+    // 다 빠졌으면 왜 빠졌는지가 곧 답이다 — 「없습니다」만으로는 낸 사람이 고칠 길이 없다
+    const why = extracted.notes.map((n) => n.message).join(' / ');
+    throw new Error(why ? `ZIP 안에 접수할 파일이 없습니다 — ${why}` : 'ZIP 안에 파일이 없습니다.');
+  }
   onProgress({ phase: 'unzip', message: `파일 ${files.length}개를 꺼냈습니다` });
 
   const warnings: IntakeNote[] = [];
+  /*
+   * ★단계마다 못 한 것 · 손댄 것을 모은다★ (2026-12-03 「모든 종류의 케이스에 대응」) — ZIP 풀기 · 방향 · 판독 · 쪽 떼기가
+   * 파일 이름과 함께 말한다(FileNote). 어느 칸에 앉았는지는 가른 뒤에야 알아서, 칸은 끝에서 단다(아래 「알릴 것의 칸」).
+   */
+  const fileNotes: FileNote[] = [...extracted.notes];
 
   /*
    * ── 방향 ────────────────────────────────────────────────
@@ -123,7 +133,9 @@ export async function autoIntakeFromZip(
 
 
   onProgress({ phase: 'orient', message: '스캔 방향을 보는 중' });
-  files = await uprightPdfFiles(files, 'intake');
+  const upright = await uprightPdfFilesChecked(files, 'intake');
+  files = upright.files;
+  fileNotes.push(...upright.notes);
 
   // ── 분류 ──────────────────────────────────────────────────
   const pdfs = files.filter((f) => f.mimeType === 'application/pdf');
@@ -136,17 +148,21 @@ export async function autoIntakeFromZip(
    */
   const pdfBytes = pdfs.reduce((n, f) => n + f.buffer.length, 0);
   if (pdfBytes > READ_MAX_TOTAL_BYTES) throw new Error(tooLargeMessage(pdfBytes));
-  let metadata = null as Awaited<ReturnType<typeof classifyInChunks>> | null;
+  let metadata = null as Awaited<ReturnType<typeof classifyInChunks>>['metadata'];
+  /* 판독 단계가 이미 까닭을 말한 파일 — 아래 「판독 결과가 없는 파일」에 다시 적지 않는다 */
+  const explained = new Set<string>();
   if (pdfs.length > 0) {
     // 여기가 제일 오래 걸린다(20~30초, 나눠 읽으면 묶음마다)
     onProgress({ phase: 'read', message: '계약서 읽는 중' });
     try {
-      metadata = await classifyInChunks(pdfs, (done, total) =>
+      const read = await classifyInChunks(pdfs, (done, total) =>
         onProgress({ phase: 'read', message: `계약서 읽는 중 — ${done}/${total}묶음` }));
+      metadata = read.metadata;
+      fileNotes.push(...read.notes);
+      for (const n of read.notes) if (n.file) explained.add(n.file.normalize('NFC'));
     } catch (err) {
-      // 분류가 실패해도 파일은 올려준다 — 사람이 칸을 고르면 된다
+      // 분류가 실패해도 파일은 올려준다 — 사람이 칸을 고르면 된다(아래 「자동 분류 실패」가 말한다)
       console.warn('[intake-auto] 분류 실패:', err);
-      warnings.push({ message: '자동 분류에 실패했습니다. 서류 칸을 직접 골라주세요.' });
     }
   }
 
@@ -187,9 +203,25 @@ export async function autoIntakeFromZip(
    * 윈도우 ZIP 의 깨진 이름(lib/files decodeZipName) 때문에 일곱 개가 다 그렇게 됐는데, 판독은 성공해 경고가 한 줄도 없었다.
    * 나눠 읽다 한 묶음이 실패한 경우도 같은 자리다.
    */
+  /*
+   * 한 묶음도 못 읽었으면(시간 초과 · 과부하 — 까닭을 말한 파일 빼고) 「자동 분류 실패」다. 그전에는 까닭을 말한 파일이
+   * 하나라도 있으면 나머지 파일의 실패를 말하지 않았다(잠긴 PDF 하나 + 과부하로 못 읽은 묶음).
+   */
+  const notRead = metadata
+    ? []
+    : pdfs.filter((f) => !explained.has(f.name.normalize('NFC'))).map((f) => f.name);
+  if (notRead.length > 0) {
+    warnings.push({
+      message: notRead.length === pdfs.length
+        ? '자동 분류에 실패했습니다. 서류 칸을 직접 골라주세요.'
+        : `자동 분류에 실패한 파일 ${notRead.length}건 — ${notRead.join(' · ')} — 서류 칸을 직접 골라주세요.`,
+    });
+  }
   if (metadata) {
     const answered = new Set((metadata.files ?? []).map((f) => f.originalName.normalize('NFC')));
-    const missed = pdfs.filter((f) => !answered.has(f.name.normalize('NFC'))).map((f) => f.name);
+    const missed = pdfs
+      .filter((f) => !answered.has(f.name.normalize('NFC')) && !explained.has(f.name.normalize('NFC')))
+      .map((f) => f.name);
     if (missed.length > 0) {
       console.error('[intake-auto] 판독 결과가 이어지지 않은 파일', missed.length, '/', pdfs.length);
       warnings.push({
@@ -204,8 +236,10 @@ export async function autoIntakeFromZip(
    * ★워드에서 안 열리는 워드는 칸에 앉히지 않는다★ (2026-12-03, lib/docx-check) — 서류 칸에 하나씩 올릴 때와 같은 규칙.
    * 빼고 까닭을 경고로 남긴다 — 접수 화면에서 그 칸에 고친 파일을 다시 고르면 된다.
    */
+  const built = await buildUploadItems(files, metadata);
+  fileNotes.push(...built.notes);
   const items: UploadItem[] = [];
-  for (const item of await buildUploadItems(files, metadata)) {
+  for (const item of built.items) {
     if (isDocxName(item.originalName)) {
       const problem = await docxProblem(item.buffer);
       if (problem) {
@@ -294,6 +328,21 @@ export async function autoIntakeFromZip(
 
   // 사진으로 짚힌 첫 칸으로 데려간다 — 짚힌 칸은 서류 구역에서 모두 주황이다
   if (photoNote) photoNote.doc = docs.find((d) => d.photo?.length)?.kind;
+
+  /*
+   * ── 알릴 것의 칸 ── 말이 가리키는 서류 종류가 있으면 그 칸, 없으면 그 파일이 앉은 첫 칸이다. 칸에 앉지 않은 파일
+   * (뺀 파일 · 못 읽은 파일)은 칸 없이 띄운다. 단계 차례(풀기 → 방향 → 판독 → 떼기)대로 다른 알릴 것 앞에 둔다.
+   */
+  const firstKind = new Map<string, string>();
+  for (const item of items) {
+    const kind = kindOfCategory(item.category);
+    const name = item.originalName.normalize('NFC');
+    if (kind && !firstKind.has(name)) firstKind.set(name, kind);
+  }
+  warnings.unshift(...fileNotes.map((n): IntakeNote => {
+    const doc = (n.category ? kindOfCategory(n.category) : null) ?? (n.file ? firstKind.get(n.file.normalize('NFC')) : undefined);
+    return doc ? { message: n.message, doc } : { message: n.message };
+  }));
 
   /*
    * ★접수 단계에서 서류를 한 장씩 AI 로 검수하지 않는다★ (lib/intake-review.ts 는 남겨둔다)

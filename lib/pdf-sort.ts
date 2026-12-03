@@ -14,7 +14,8 @@
 import { PDFDocument } from 'pdf-lib';
 import type { FileCategory } from '@/types/intake';
 import { classifyInChunks } from './claude-chunked';
-import { uprightPdf } from './pdf-orient';
+import { uprightPdfChecked, uncheckedNote } from './pdf-orient';
+import { PdfLockedError, loadOpened } from './pdf-slim';
 import { buildUploadItems } from './notion';
 import { createHash } from 'crypto';
 import { putBlob } from '@/lib/blob/server';
@@ -41,9 +42,6 @@ export type SortProgress = (step: {
   phase: string; message: string; done?: number; total?: number;
 }) => void;
 
-/** 판독 한 번에 넣는 최대 장수 — 그보다 긴 묶음은 앞부분만 본다(비용·시간) */
-const MAX_PAGES = 80;
-
 export async function sortPdf(
   source: Buffer,
   sourceName: string,
@@ -54,32 +52,50 @@ export async function sortPdf(
   const warnings: string[] = [];
 
   onProgress({ phase: 'read', message: 'PDF 를 여는 중' });
-  const doc = await PDFDocument.load(source, { ignoreEncryption: true }).catch(() => null);
-  if (!doc) throw new Error('PDF 를 열지 못했습니다 — 암호가 걸렸거나 깨진 파일입니다.');
+  /*
+   * ★가를 수 없는 PDF 는 여기서 멈춘다★ — 보안 설정(암호)은 풀어서 가르지만(lib/pdf-decrypt) 여는 암호나 풀 수 없는 방식이면
+   * 판독도 쪽 떼기도 못 한다. 그전에는 암호를 무시하고 열어 판독은 됐는데 가른 파일이 ★빈 쪽★이었다.
+   */
+  let doc: PDFDocument;
+  try {
+    ({ doc } = await loadOpened(source));
+  } catch (err) {
+    if (err instanceof PdfLockedError) {
+      throw new Error(err.lock === 'locked'
+        ? '여는 암호가 걸린 PDF 입니다 — 암호를 풀어 다시 올려 주세요.'
+        : '풀 수 없는 방식의 보안이 걸린 PDF 입니다 — 보안을 풀어(인쇄 → PDF 로 저장) 다시 올려 주세요.');
+    }
+    throw new Error('PDF 를 열지 못했습니다 — 깨졌거나 다 받지 못한 파일입니다.');
+  }
   const sourcePages = doc.getPageCount();
   if (sourcePages === 0) throw new Error('페이지가 없는 PDF 입니다.');
-  if (sourcePages > MAX_PAGES) {
-    warnings.push(`${sourcePages}장 중 앞 ${MAX_PAGES}장만 읽었습니다 — 나머지는 따로 올려주세요.`);
-  }
 
   /*
    * 뒤집힌 스캔본은 판독이 실패하는 게 아니라 ★없는 값을 지어낸다★(lib/pdf-orient).
    * 그래서 읽기 전에 세운다 — 접수 ZIP 과 같은 순서다.
    */
   onProgress({ phase: 'orient', message: '기울어진 장을 바로 세우는 중' });
-  const upright = await uprightPdf(source, 'pdf-sort');
+  const { buffer: upright, unchecked } = await uprightPdfChecked(source, 'pdf-sort');
+  const orientNote = uncheckedNote(sourceName, unchecked);
+  if (orientNote) warnings.push(orientNote.message);
 
-  onProgress({ phase: 'classify', message: `${Math.min(sourcePages, MAX_PAGES)}장을 읽는 중` });
+  onProgress({ phase: 'classify', message: `${sourcePages}장을 읽는 중` });
   const file = { name: sourceName, buffer: upright, hash: createHash('sha256').update(upright).digest('hex'), mimeType: 'application/pdf' };
   /*
    * ★20MB 를 넘으면 나눠 읽는다★(접수와 같은 lib/claude-chunked) — 이 화면은 40MB 까지 받는데 판독 요청 하나는
    * 원본 20MB(base64 로 32MB)가 한도라, 그전에는 20MB 넘는 스캔이 통째로 「서류를 읽지 못했습니다」였다.
    */
-  const metadata = await classifyInChunks([file], undefined, 'pdf-sort').catch((err) => {
+  const read = await classifyInChunks([file], undefined, 'pdf-sort').catch((err: unknown) => {
     console.error('[pdf-sort] 판독 실패:', err);
     return null;
   });
-  if (!metadata) throw new Error('서류를 읽지 못했습니다 — 잠시 뒤 다시 시도해 주세요.');
+  const metadata = read?.metadata;
+  if (!metadata) {
+    // 판독 단계가 까닭을 말했으면 그 말이 답이다(판독이 열지 못한 PDF 등) — 「다시 시도」는 시간 초과 · 과부하일 때다
+    const why = read?.notes.map((n) => n.message).join(' ');
+    throw new Error(why || '서류를 읽지 못했습니다 — 잠시 뒤 다시 시도해 주세요.');
+  }
+  warnings.push(...read.notes.map((n) => n.message));
 
   const matched = metadata.files?.filter((f) => f.originalName.normalize('NFC') === sourceName.normalize('NFC')) ?? [];
   if (matched.length === 0) {
@@ -92,12 +108,14 @@ export async function sortPdf(
    * 두 벌이 되어 접수와 다른 결과가 나온다.
    */
   onProgress({ phase: 'split', message: '종류대로 가르는 중' });
-  const items = await buildUploadItems([file], metadata);
+  const built = await buildUploadItems([file], metadata);
+  const items = built.items;
+  warnings.push(...built.notes.map((n) => n.message));
 
   const docs: SortedDoc[] = [];
   for (const [i, item] of items.entries()) {
     onProgress({ phase: 'upload', message: item.standardName, done: i, total: items.length });
-    const pages = await PDFDocument.load(item.buffer, { ignoreEncryption: true })
+    const pages = await PDFDocument.load(item.buffer, { ignoreEncryption: true, updateMetadata: false })
       .then((d) => d.getPageCount())
       .catch(() => 0);
     const blob = await putBlob(`${prefix}/${item.standardName}`, item.buffer, {
@@ -113,9 +131,12 @@ export async function sortPdf(
     });
   }
 
-  /* 가른 장수의 합이 원본과 다르면 사람이 알아야 한다 — 빠진 장은 눈으로 찾을 수밖에 없다 */
+  /*
+   * 가른 장수의 합이 원본과 다르면 사람이 알아야 한다 — 빠진 장은 이제 생기지 않지만(lib/split-plan 이 모든 쪽을 어딘가에 넣는다)
+   * 판독이 한 쪽을 두 서류에 적으면 겹친다. 그전에는 앞 80장만 읽는다고 적었는데 실제로는 다 읽고 있었다(거짓 경고).
+   */
   const split = docs.reduce((n, d) => n + d.pages, 0);
-  if (split !== Math.min(sourcePages, MAX_PAGES) && docs.length > 1) {
+  if (split !== sourcePages) {
     warnings.push(`원본 ${sourcePages}장 · 가른 합 ${split}장 — 겹치거나 빠진 장이 있는지 보세요.`);
   }
 

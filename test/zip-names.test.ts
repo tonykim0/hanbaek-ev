@@ -20,7 +20,10 @@ vi.mock('@/lib/claude-chunked', async (orig) => ({
   ...(await orig<typeof import('@/lib/claude-chunked')>()),
   classifyInChunks: classify,
 }));
-vi.mock('@/lib/pdf-orient', () => ({ uprightPdfFiles: async (files: unknown) => files }));
+vi.mock('@/lib/pdf-orient', () => ({
+  uprightPdfFiles: async (files: unknown) => files,
+  uprightPdfFilesChecked: async (files: unknown) => ({ files, notes: [] }),
+}));
 vi.mock('@/lib/blob/server', () => ({ putBlob: async (path: string) => ({ url: `https://blob.test/${path}` }) }));
 vi.spyOn(console, 'error').mockImplementation(() => {});
 const { autoIntakeFromZip } = await import('@/lib/intake-auto');
@@ -119,7 +122,7 @@ describe('접수 ZIP — 윈도우 한글 ZIP 이 칸으로 갈린다', () => {
   beforeEach(() => { classify.mockReset(); });
 
   it('★묶음 PDF 는 쪼개져 계약서 · 합의서 칸으로, 이력 엑셀은 기설치 이력 칸으로★ — 기타에 아무것도 안 간다', async () => {
-    classify.mockImplementation(async (pdfs: { name: string }[]) => meta(pdfs[0].name));
+    classify.mockImplementation(async (pdfs: { name: string }[]) => ({ metadata: meta(pdfs[0].name), notes: [] }));
     const zip = rawZip([{ name: CP949_PDF, data: await bundlePdf() }, { name: CP949_XLSX, data: XLSX }]);
     const out = await autoIntakeFromZip(zip, 'intake-staging/test');
     expect(classify.mock.calls[0][0].map((f: { name: string }) => f.name)).toEqual(['서호이타운 계약서류.pdf']);
@@ -128,7 +131,7 @@ describe('접수 ZIP — 윈도우 한글 ZIP 이 칸으로 갈린다', () => {
   });
 
   it('판독의 답이 파일에 이어지지 않으면 ★말한다★ — 그 파일은 쪼개지지 않고 기타로', async () => {
-    classify.mockResolvedValue(meta('다른 이름.pdf'));
+    classify.mockResolvedValue({ metadata: meta('다른 이름.pdf'), notes: [] });
     const zip = rawZip([{ name: CP949_PDF, data: await bundlePdf() }]);
     const out = await autoIntakeFromZip(zip, 'intake-staging/test');
     expect(out.docs.map((d) => d.kind)).toEqual(['etc']);

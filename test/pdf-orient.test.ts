@@ -102,3 +102,37 @@ describe('쪽은 자리가 나는 대로 묻는다', () => {
     expect(h.most()).toBe(16);
   });
 });
+
+describe('보지 못한 쪽은 말한다 (2026-12-03)', () => {
+  const noAnswer = { stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '' }], usage: { input_tokens: 100, output_tokens: 1024 } };
+
+  it('60쪽 뒤는 묻지 않는다 — 그 쪽을 돌려준다', async () => {
+    create.mockResolvedValue(answer('A'));
+    const { uprightPdfChecked } = await import('@/lib/pdf-orient');
+    const { unchecked } = await uprightPdfChecked(await pdfOf(61), 'test');
+    expect(unchecked).toEqual([61]);
+    expect(create).toHaveBeenCalledTimes(60);
+  });
+
+  it('답이 없던 쪽도 돌려주고, 파일마다 한 줄로 말한다', async () => {
+    create.mockResolvedValue(noAnswer);
+    const { uprightPdfFilesChecked } = await import('@/lib/pdf-orient');
+    const files = [
+      { name: '묶음.pdf', mimeType: 'application/pdf', hash: 'a', buffer: await pdfOf(3) },
+      { name: '설치이력.xlsx', mimeType: 'application/vnd.ms-excel', hash: 'b', buffer: Buffer.from('x') },
+    ];
+    const { files: out, notes } = await uprightPdfFilesChecked(files, 'test');
+    expect(out[0].buffer).toBe(files[0].buffer);
+    expect(notes).toEqual([{
+      file: '묶음.pdf',
+      message: '「묶음.pdf」 1~3쪽 — 스캔 방향을 확인하지 못했습니다. 뒤집히거나 누운 쪽이 있으면 바로 세워 다시 올려 주세요.',
+    }]);
+  });
+
+  it('열지 못한 파일은 원본 그대로 · 말하지 않는다 — 판독 · 쪽 떼기 단계가 그 파일을 말한다', async () => {
+    const { uprightPdfChecked } = await import('@/lib/pdf-orient');
+    const junk = Buffer.from('%PDF-1.7\nnot really a pdf');
+    expect(await uprightPdfChecked(junk, 'test')).toEqual({ buffer: junk, unchecked: [] });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
