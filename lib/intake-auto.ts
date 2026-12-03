@@ -20,6 +20,7 @@
 import { contractDateOfFiles, repNameOf } from './fact-read';
 import type { FileCategory } from '@/types/intake';
 import type { AutoDoc, AutoFields, AutoIntakeResult } from '@/types/intake-auto';
+import type { IntakeNote } from './intake-validate';
 import type {
   BizType, BuildingType, ContractParty, CpoName, InstallLoc, PowerType,
 } from '@/types/project';
@@ -90,7 +91,7 @@ export async function autoIntakeFromZip(
   if (files.length === 0) throw new Error('ZIP 안에 파일이 없습니다.');
   onProgress({ phase: 'unzip', message: `파일 ${files.length}개를 꺼냈습니다` });
 
-  const warnings: string[] = [];
+  const warnings: IntakeNote[] = [];
 
   /*
    * ── 방향 ────────────────────────────────────────────────
@@ -114,11 +115,11 @@ export async function autoIntakeFromZip(
       : IMAGE_TYPES.has(f.mimeType) ? checkImagePhoto(f.buffer) : null;
     if (check?.suspect) photoBy.set(f.name.normalize('NFC'), check.reasons);
   }
-  if (photoBy.size > 0) {
-    warnings.push(
-      `휴대폰으로 찍은 사진으로 보이는 파일이 ${photoBy.size}건입니다 — 스캔본인지 확인해주세요.`
-    );
-  }
+  /* 어느 칸에 앉을지는 가른 뒤에야 안다 — 줄을 들고 있다가 첫 칸을 단다(아래 「임시 자리」) */
+  const photoNote: IntakeNote | null = photoBy.size > 0
+    ? { message: `휴대폰으로 찍은 사진으로 보이는 파일이 ${photoBy.size}건입니다 — 스캔본인지 확인해주세요.` }
+    : null;
+  if (photoNote) warnings.push(photoNote);
 
 
   onProgress({ phase: 'orient', message: '스캔 방향을 보는 중' });
@@ -145,7 +146,7 @@ export async function autoIntakeFromZip(
     } catch (err) {
       // 분류가 실패해도 파일은 올려준다 — 사람이 칸을 고르면 된다
       console.warn('[intake-auto] 분류 실패:', err);
-      warnings.push('자동 분류에 실패했습니다. 서류 칸을 직접 골라주세요.');
+      warnings.push({ message: '자동 분류에 실패했습니다. 서류 칸을 직접 골라주세요.' });
     }
   }
 
@@ -159,7 +160,10 @@ export async function autoIntakeFromZip(
     (f) => f.category === '건축물대장' && f.stamp === '열람용'
   );
   if (viewOnly.length > 0) {
-    warnings.push('건축물대장이 ★열람용★입니다 — 제출용은 발급용이어야 합니다. 정부24에서 발급용으로 다시 받아주세요.');
+    warnings.push({
+      message: '건축물대장이 ★열람용★입니다 — 제출용은 발급용이어야 합니다. 정부24에서 발급용으로 다시 받아주세요.',
+      doc: kindOfCategory('건축물대장') ?? undefined,
+    });
   }
 
   /*
@@ -170,9 +174,10 @@ export async function autoIntakeFromZip(
     const demoted = demoteOldContracts(metadata.files ?? [], today());
     if (demoted.moved > 0) {
       metadata = { ...metadata, files: demoted.files };
-      warnings.push(
-        `예전 날짜의 계약서 ${demoted.moved}건을 「기설치 증빙자료」 칸에 넣었습니다 — 이번 계약서가 계약서 칸에 있는지 확인해주세요.`
-      );
+      warnings.push({
+        message: `예전 날짜의 계약서 ${demoted.moved}건을 「기설치 증빙자료」 칸에 넣었습니다 — 이번 계약서가 계약서 칸에 있는지 확인해주세요.`,
+        doc: kindOfCategory('계약서') ?? undefined,
+      });
     }
   }
 
@@ -187,9 +192,9 @@ export async function autoIntakeFromZip(
     const missed = pdfs.filter((f) => !answered.has(f.name.normalize('NFC'))).map((f) => f.name);
     if (missed.length > 0) {
       console.error('[intake-auto] 판독 결과가 이어지지 않은 파일', missed.length, '/', pdfs.length);
-      warnings.push(
-        `판독 결과가 없는 파일 ${missed.length}건 — ${missed.join(' · ')} — 쪼개지 않고 그대로 올렸습니다. 서류 칸을 직접 확인해주세요.`
-      );
+      warnings.push({
+        message: `판독 결과가 없는 파일 ${missed.length}건 — ${missed.join(' · ')} — 쪼개지 않고 그대로 올렸습니다. 서류 칸을 직접 확인해주세요.`,
+      });
     }
   }
 
@@ -205,7 +210,9 @@ export async function autoIntakeFromZip(
       const problem = await docxProblem(item.buffer);
       if (problem) {
         console.warn('[intake] 깨진 워드 뺌', item.originalName, problem.detail);
-        warnings.push(docxRefusal(item.originalName.normalize('NFC'), problem.reason, kindOfCategory(item.category)));
+        // 그 칸으로 데려간다 — 고친 파일을 다시 고를 자리다
+        const kind = kindOfCategory(item.category);
+        warnings.push({ message: docxRefusal(item.originalName.normalize('NFC'), problem.reason, kind), doc: kind ?? undefined });
         continue;
       }
     }
@@ -253,7 +260,7 @@ export async function autoIntakeFromZip(
        * 「둘 다」도 고쳤다 — 셋일 때가 있다(그때가 이 사고의 자리였다).
        */
       const label = docNameOf(kind) ?? kind;
-      warnings.push(`「${label}」 칸에 서류 ${list.length}건이 왔습니다 — 모두 올렸습니다. 맞는지 확인해주세요.`);
+      warnings.push({ message: `「${label}」 칸에 서류 ${list.length}건이 왔습니다 — 모두 올렸습니다. 맞는지 확인해주세요.`, doc: kind });
     }
   }
 
@@ -284,6 +291,9 @@ export async function autoIntakeFromZip(
     });
     }
   }
+
+  // 사진으로 짚힌 첫 칸으로 데려간다 — 짚힌 칸은 서류 구역에서 모두 주황이다
+  if (photoNote) photoNote.doc = docs.find((d) => d.photo?.length)?.kind;
 
   /*
    * ★접수 단계에서 서류를 한 장씩 AI 로 검수하지 않는다★ (lib/intake-review.ts 는 남겨둔다)
@@ -335,15 +345,16 @@ export async function autoIntakeFromZip(
   };
 
   if (!fields.contractParty) {
-    warnings.push('회의록이 없어 계약주체를 알 수 없습니다 — 직접 골라주세요.');
+    warnings.push({ message: '회의록이 없어 계약주체를 알 수 없습니다 — 직접 골라주세요.', field: 'contractParty' });
   }
   if (!fields.termYears || !fields.qty) {
-    warnings.push('계약기간·대수를 읽지 못했습니다 — 직접 확인해주세요.');
+    warnings.push({ message: '계약기간·대수를 읽지 못했습니다 — 직접 확인해주세요.', field: 'qty' });
   } else if (fields.powerType === '한전불입+모자분리') {
     // 총 대수만 읽힌다. 몇 기씩인지는 사람이 쪼개야 하므로 그 사실을 알린다.
-    warnings.push(
-      `한전불입과 모자분리가 섞인 현장입니다 (총 ${fields.qty}기) — 몇 기씩인지 직접 나눠 적어주세요.`
-    );
+    warnings.push({
+      message: `한전불입과 모자분리가 섞인 현장입니다 (총 ${fields.qty}기) — 몇 기씩인지 직접 나눠 적어주세요.`,
+      field: 'qty',
+    });
   }
   return { fields, confidence: metadata?.confidence ?? {}, docs, review, warnings };
 }

@@ -91,7 +91,8 @@ export function DocSection({
      * 이미 하는 일이고(조건이 맞는 칸만 그린다), 「접수가 끝난 뒤 올라갑니다」는 사람이
      * 할 일이 아니다. 판독 결과 안내는 짚은 칸이 제자리에서 말한다.
      */
-    <section className={`${PANEL} p-5`}>
+    // 알릴 것(접수 화면 오른쪽)을 누르면 데려오는 자리 — 칸이 안 그려질 때는 구역 머리로
+    <section id="intake-docs" className={`${PANEL} scroll-mt-24 p-5`}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 className={TEXT.section}>서류</h2>
@@ -132,8 +133,12 @@ export function DocSection({
                 />
               </div>
 
-              {/* 칸을 넷으로 — 계약 탭과 같다(그전에는 둘이라 같은 서류가 두 배로 커 보였다) */}
-              <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {/*
+                * 칸을 넷으로 — 계약 탭과 같다(그전에는 둘이라 같은 서류가 두 배로 커 보였다). ★넷은 폼 폭이 넉넉할 때다★
+                * (2026-12-03) — 오른쪽에 알릴 것 칸이 서며 1280px 화면에서 폼이 좁아져 칸 넷이 서류 이름을 세 줄로 접었다.
+                * 화면 폭이 아니라 이 구역의 폭으로 센다(한 칸 11rem 이상 — 880px 폼에서 넷).
+                */}
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-1.5">
                 {list.map((d) => {
                   const files = staged[d.key] ?? [];
                   const filled = files[0];
@@ -148,6 +153,7 @@ export function DocSection({
                   return (
                     <div
                       key={d.key}
+                      id={`intake-doc-${d.key}`}
                       /*
                        * ★칸 전체를 물들인다 — 계약 탭과 같은 규칙이다★ (한백 지시 2026-08-31
                        * 「접수 UI 를 계약 페이지와 통일」). 여기는 왼쪽 3px 선으로 상태를
@@ -160,7 +166,7 @@ export function DocSection({
                        *   주황 — 짚은 것이 있다    (판독 지적 · 휴대폰 사진 · 열람용 대장)
                        *   무색 — 조건부·선택
                        */
-                      className={`relative flex flex-col rounded-box border p-2.5 ${
+                      className={`relative flex scroll-mt-24 flex-col rounded-box border p-2.5 ${
                         flagged
                           ? 'border-amber-300 bg-amber-50'
                           : filled

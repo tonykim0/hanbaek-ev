@@ -32,7 +32,7 @@ import { canShrink, shrink } from '@/lib/shrink';
 import { isDocxName } from '@/lib/file-kind';
 import { uploadIntakeFile, uploadIntakeZip } from '@/lib/intake-upload';
 import { buildDocContext, evaluateDocs } from '@/lib/doc-rules';
-import { checkDraft, type IntakeIssueField } from '@/lib/intake-validate';
+import { checkDraft, type IntakeIssueField, type IntakeNote } from '@/lib/intake-validate';
 import { regionPrefixOf, withRegionPrefix } from '@/lib/region';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 // 부품은 콘솔·포털이 같이 쓴다 — 같은 일에 같은 모양이어야 접수 폼이 다른 앱처럼 보이지 않는다
@@ -168,7 +168,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
   /** 자동으로 채운 칸. 사람이 고치면 여기서 빠진다. */
   const [auto, setAuto] = useState<Set<string>>(new Set());
   const [review, setReview] = useState<DocReview | null>(null);
-  const [notes, setNotes] = useState<string[]>([]);
+  const [notes, setNotes] = useState<IntakeNote[]>([]);
 
   const [busy, setBusy] = useState<string | null>(null);
   /** 이미 만든 현장 번호 — 서류 붙이기가 끊겨 다시 누를 때 현장을 또 만들지 않는다 */
@@ -289,10 +289,11 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
       } else {
         setQty({});
         if (f.qty) {
-          data.warnings.push(
-            `계약서에서 ${f.qty}기를 읽었지만 칸이 여럿이라 못 넣었습니다`
-            + ` — ${rows.length > 1 ? '교체유형' : '수전방식'}별로 몇 기인지 직접 적어주세요.`
-          );
+          data.warnings.push({
+            message: `계약서에서 ${f.qty}기를 읽었지만 칸이 여럿이라 못 넣었습니다`
+              + ` — ${rows.length > 1 ? '교체유형' : '수전방식'}별로 몇 기인지 직접 적어주세요.`,
+            field: 'qty',
+          });
         }
       }
 
@@ -483,16 +484,21 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
    * 막는 것(issues)에 같은 칸이 이미 있으면 뺀다. 위아래로 같은 말이 뜨던 자리다(2026-10-01).
    */
   const hasIssue = (f: IntakeIssueField) => check.issues.some((i) => i.field === f);
-  const reviewItems = [...new Set([
+  const reviewItems = [
     ...notes.filter((n) => !(
-      (n.startsWith('계약기간·대수를 읽지 못했습니다') && (hasIssue('qty') || hasIssue('termYears')))
-      || (n.startsWith('회의록이 없어 계약주체를') && hasIssue('contractParty'))
+      (n.message.startsWith('계약기간·대수를 읽지 못했습니다') && (hasIssue('qty') || hasIssue('termYears')))
+      || (n.message.startsWith('회의록이 없어 계약주체를') && hasIssue('contractParty'))
     )),
     ...check.warnings,
-  ])];
+  ].filter((n, i, all) => all.findIndex((m) => m.message === n.message) === i);
   const reviewCount = reviewItems.length;
   const goToReview = () =>
     document.getElementById('intake-review')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  /** 서류 칸으로 데려간다 — 그 칸이 지금 안 그려지면(조건이 안 맞는 칸) 서류 구역으로 */
+  const goToDoc = (kind: string) =>
+    (document.getElementById(`intake-doc-${kind}`) ?? document.getElementById('intake-docs'))
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
   /** 그 칸으로 데려가 바로 고칠 수 있게 입력칸에 커서를 둔다 */
   const goTo = (f: IntakeIssueField) => {
     setReveal(true);
@@ -500,6 +506,13 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.querySelector<HTMLElement>('input, select, textarea')?.focus({ preventScroll: true });
+  };
+  /** 알릴 것 한 줄이 데려갈 자리 — 서류 칸이 먼저(그 줄이 말하는 것이 서류다), 없으면 현장정보 칸 */
+  const placeOf = (n: IntakeNote) => {
+    const { doc, field } = n;
+    if (doc) return () => goToDoc(doc);
+    if (field) return () => goTo(field);
+    return undefined;
   };
 
   /** 칸 이름 — 오류 문구에 쓴다 */
@@ -637,7 +650,15 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
   const issueCount = review?.findings.filter((f) => !f.ok).length ?? 0;
 
   return (
-    <div className="flex max-w-[880px] flex-col gap-6">
+    /*
+     * ★두 칸이다 — 왼쪽은 적는 칸, 오른쪽은 알릴 것과 접수 단추★ (한백 지적 2026-12-03 「맨 아래에 있는 메시지를 각 위치에
+     * 맞게 화면 오른쪽에 알람을 … 지금은 맨 아래 있어서 다시 스크롤 하면 보이지도 않고」). 알릴 것은 2026-10-01 에 접수 단추
+     * 바로 위 한 자리로 모았는데(위아래로 흩어져 안 보였다), 그 자리가 폼 맨 아래라 위쪽 칸을 고치는 동안에는 화면 밖이었다.
+     * 넓은 화면(xl)에서는 오른쪽 칸이 상단 바 밑에 붙어 따라오고, 줄을 누르면 그 칸 · 그 서류로 데려간다. 좁은 화면은 오른쪽
+     * 칸을 놓을 폭이 없어 그대로 폼 밑이다. 폭은 폼 880 + 틈 24 + 오른쪽 288 = 1192px.
+     */
+    <div className="xl:grid xl:max-w-[1192px] xl:grid-cols-[minmax(0,1fr)_18rem] xl:items-start xl:gap-6">
+    <div className="flex min-w-0 max-w-[880px] flex-col gap-6">
       {/*
         * ★상자째로 놓는 자리이자 누르는 자리다★ (한백 지시 2026-08-31 「끌어다 놓기」 →
         * 「클릭해서 올릴 수도 있게」). 처음부터 점선 테두리라 놓는 자리처럼 보였는데
@@ -695,8 +716,9 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
           <p className="mt-2 text-base font-bold text-brand-800">
             {autoCount}개 칸을 자동으로 채웠습니다 · 서류{' '}
             {Object.values(staged).reduce((n, l) => n + l.length, 0)}건 첨부
+            {/* 넓은 화면에서는 오른쪽 칸에 늘 보인다 — 같은 말을 두 번 두지 않는다 */}
             {reviewCount > 0 && (
-              <>
+              <span className="xl:hidden">
                 {' · '}
                 {/* 상자 전체가 label 이라 그냥 누르면 파일 창이 열린다 — 기본 동작을 막는다 */}
                 <button
@@ -706,7 +728,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
                 >
                   확인할 것 {reviewCount}건 — 아래에서 보기
                 </button>
-              </>
+              </span>
             )}
           </p>
         )}
@@ -881,25 +903,36 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
         </div>
       </Card>
 
+    </div>
+
       {/*
         * ★알릴 것은 여기 한 자리다 — 접수 단추 바로 위★ (한백 지적 2026-10-01). 위아래로 흩어져
         * 노랑 작은 글씨로 떠서 안 보였다. 순서는 무게 순: 접수가 실패한 이유 → 접수를 막는 것
-        * (빨강, 누르면 그 칸으로) → 막지는 않지만 확인할 것(주황 — 판독이 알려 준 것 + 빠진 서류).
+        * (빨강, 누르면 그 칸으로) → 막지는 않지만 확인할 것(주황 — 판독이 알려 준 것 + 빠진 서류,
+        * 누르면 그 서류 칸 · 그 칸으로 — 2026-12-03).
+        *
+        * 넓은 화면에서는 이 칸이 상단 바 밑에 붙어 따라온다(위 머리말). 목록이 화면보다 길면 목록만 밀리고 단추는 늘 보인다.
+        * 막는 것은 검증이 내는 문구 그대로다(lib/intake-validate) — 서버가 거절할 때와 같은 말이다.
         */}
-      {error && <Alerts tone="stop" title="접수하지 못했습니다" items={[{ text: error }]} />}
-      <Alerts
-        tone="stop"
-        title={`접수를 막는 것 ${check.issues.length}건`}
-        items={check.issues.map((i) => ({ text: i.message, onClick: () => goTo(i.field) }))}
-      />
-      <Alerts
-        id="intake-review"
-        tone="warn"
-        title={`확인할 것 ${reviewItems.length}건`}
-        items={reviewItems.map((text) => ({ text }))}
-      />
+      <aside className="mt-6 flex max-w-[880px] flex-col gap-3 xl:sticky xl:top-[calc(var(--console-top)+1rem)] xl:mt-0 xl:max-h-[calc(100vh-var(--console-top)-2rem)]">
+      {(error || check.issues.length > 0 || reviewItems.length > 0) && (
+        <div className="flex min-h-0 flex-col gap-3 xl:overflow-y-auto">
+          {error && <Alerts tone="stop" title="접수하지 못했습니다" items={[{ text: error }]} />}
+          <Alerts
+            tone="stop"
+            title={`접수를 막는 것 ${check.issues.length}건`}
+            items={check.issues.map((i) => ({ text: i.message, onClick: () => goTo(i.field) }))}
+          />
+          <Alerts
+            id="intake-review"
+            tone="warn"
+            title={`확인할 것 ${reviewItems.length}건`}
+            items={reviewItems.map((n) => ({ text: n.message, onClick: placeOf(n) }))}
+          />
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
         {/*
           * ★막혔어도 누를 수 있다 — 누르면 그 칸으로 데려간다★ (한백 지적 2026-10-01). 흐린 단추는
           * 눌러 볼 수도 없어서, 이름에 「n건 남음」이 있어도 무엇을 고치라는지 찾아갈 길이 없었다.
@@ -908,6 +941,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
           */}
         <Btn
           kind={check.issues.length > 0 && !uploading ? 'side' : 'do'}
+          className="xl:w-full"
           onClick={() => (check.issues.length > 0 ? goTo(check.issues[0].field) : void submit())}
           disabled={uploading ||   /* 임시 자리로 올라가는 중(picking)에도 잠근다 — 올리던 파일이 빠진 채 접수됐다 (감사 M25) */ (!isAdmin && !org)}
         >
@@ -928,10 +962,7 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
           <span className="text-xs text-slate-500">소속이 없는 계정이라 접수할 수 없습니다</span>
         )}
       </div>
-      {/*
-        * 무엇이 막는지 그 자리에 적는다 — 「별표 칸을 채우세요」로는 어느 칸인지 알 수 없다.
-        * 검증이 내는 문구를 그대로 쓴다(lib/intake-validate) — 서버가 거절할 때와 같은 말이다.
-        */}
+      </aside>
     </div>
   );
 }

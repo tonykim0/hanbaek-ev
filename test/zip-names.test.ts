@@ -124,7 +124,7 @@ describe('접수 ZIP — 윈도우 한글 ZIP 이 칸으로 갈린다', () => {
     const out = await autoIntakeFromZip(zip, 'intake-staging/test');
     expect(classify.mock.calls[0][0].map((f: { name: string }) => f.name)).toEqual(['서호이타운 계약서류.pdf']);
     expect(out.docs.map((d) => d.kind).sort()).toEqual(['agreement', 'contract', 'legacylog']);
-    expect(out.warnings.some((w) => w.includes('판독 결과가 없는'))).toBe(false);
+    expect(out.warnings.some((w) => w.message.includes('판독 결과가 없는'))).toBe(false);
   });
 
   it('판독의 답이 파일에 이어지지 않으면 ★말한다★ — 그 파일은 쪼개지지 않고 기타로', async () => {
@@ -132,6 +132,8 @@ describe('접수 ZIP — 윈도우 한글 ZIP 이 칸으로 갈린다', () => {
     const zip = rawZip([{ name: CP949_PDF, data: await bundlePdf() }]);
     const out = await autoIntakeFromZip(zip, 'intake-staging/test');
     expect(out.docs.map((d) => d.kind)).toEqual(['etc']);
-    expect(out.warnings).toContainEqual(expect.stringContaining('판독 결과가 없는 파일 1건 — 서호이타운 계약서류.pdf'));
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining('판독 결과가 없는 파일 1건 — 서호이타운 계약서류.pdf') }),
+    );
   });
 });

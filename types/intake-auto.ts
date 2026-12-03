@@ -10,6 +10,7 @@
 import type {
   BizType, BuildingType, ContractParty, CpoName, InstallLoc, PowerType,
 } from './project';
+import type { IntakeNote } from '@/lib/intake-validate';
 
 /** 자동으로 채운 현장 정보. 비어 있는 것은 사람이 채운다. */
 export interface AutoFields {
@@ -94,5 +95,6 @@ export interface AutoIntakeResult {
   confidence: Record<string, number>;
   docs: AutoDoc[];
   review: DocReview | null;
-  warnings: string[];
+  /** 알릴 것 — 어느 서류 칸 · 현장정보 칸의 말인지 알면 그 자리를 단다(화면이 눌러서 데려간다) */
+  warnings: IntakeNote[];
 }

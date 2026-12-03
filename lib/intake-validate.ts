@@ -11,6 +11,19 @@ import { buildDocContext, evaluateDocs } from './doc-rules';
 export type IntakeIssueField =
   | 'name' | 'cpo' | 'contractParty' | 'powerType' | 'bizType' | 'qty' | 'termYears' | 'preNote' | 'note';
 
+/**
+ * 알릴 것 한 줄 — 어느 자리의 말인지 알면 그 자리를 단다(2026-12-03). 접수 화면이 그 줄을 누르면 그리로 데려간다 —
+ * 알림이 폼 맨 아래 목록에만 있어 어느 칸의 말인지 사람이 짝을 지어야 했다(한백 지적 「각 위치에 맞게」).
+ * 판독(lib/intake-auto)과 검증이 같은 모양으로 낸다.
+ */
+export interface IntakeNote {
+  message: string;
+  /** 서류 칸(documents.kind) */
+  doc?: string;
+  /** 현장정보 칸 */
+  field?: IntakeIssueField;
+}
+
 export interface IntakeCheck {
   /** 제출을 막는 문제 */
   errors: string[];
@@ -19,8 +32,8 @@ export interface IntakeCheck {
    * 칸과 이어지지 않았다(한백 지적 「활성화가 안 되는 이유가 안 떠」). errors 와 같은 순서·같은 말이다.
    */
   issues: Array<{ field: IntakeIssueField; message: string }>;
-  /** 제출은 되지만 알려야 하는 것 (영업비 지급조건 등) */
-  warnings: string[];
+  /** 제출은 되지만 알려야 하는 것 (빠진 필수 서류 등) */
+  warnings: IntakeNote[];
   requiredCount: number;
   satisfiedCount: number;
 }
@@ -28,7 +41,7 @@ export interface IntakeCheck {
 export function checkDraft(draft: IntakeDraft): IntakeCheck {
   const issues: IntakeCheck['issues'] = [];
   const fail = (field: IntakeIssueField, message: string) => { issues.push({ field, message }); };
-  const warnings: string[] = [];
+  const warnings: IntakeNote[] = [];
 
   /*
    * 목록 두 개는 없을 수 있다고 보고 센다.
@@ -128,7 +141,11 @@ export function checkDraft(draft: IntakeDraft): IntakeCheck {
    * 화면은 그대로 말한다 — 서류 구역이 「필수 n/m」과 「필수 서류 미충족」을 단다.
    */
   if (missing.length > 0) {
-    warnings.push(`필수 서류 ${missing.length}건 미첨부: ${missing.map((d) => d.label).join(', ')}`);
+    // 누르면 첫 빈 칸으로 간다 — 빈 필수 칸은 서류 구역에서 모두 붉다
+    warnings.push({
+      message: `필수 서류 ${missing.length}건 미첨부: ${missing.map((d) => d.label).join(', ')}`,
+      doc: missing[0].key,
+    });
   }
 
   /*

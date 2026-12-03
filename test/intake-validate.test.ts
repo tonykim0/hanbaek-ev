@@ -37,7 +37,10 @@ describe('checkDraft — 서류 없이 접수된다', () => {
 
   it('빠진 서류는 막지 않고 말한다', () => {
     const { warnings } = checkDraft(basic());
-    expect(warnings.some((w) => w.includes('필수 서류'))).toBe(true);
+    const missing = warnings.find((w) => w.message.includes('필수 서류'));
+    expect(missing).toBeDefined();
+    // 누르면 데려갈 자리 — 첫 빈 필수 칸
+    expect(missing?.doc).toEqual(expect.any(String));
   });
 
   it('★대수가 없으면 막는다★ — 계약서 첫 장에 있는 값이다 (한백 지시 2026-09-22)', () => {
