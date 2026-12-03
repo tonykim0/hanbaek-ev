@@ -8,6 +8,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { buildExtractionPrompt } from './prompts';
 import { logLlmCall } from './llm-usage';
 import { pinAnsweredNames } from './check-kit';
+import { cleanAnsweredFiles, cposOfAnswer } from './answered-files';
 import type { ExtractedMetadata } from '@/types/intake';
 import type { NormalizedFile } from './files';
 
@@ -41,6 +42,13 @@ const PICK: ClassifyModel = { model: MODEL, effort: 'low' };
 const REFUSAL_FALLBACK_MODEL = 'claude-sonnet-5';
 /** 개별 Claude 호출 타임아웃 */
 const CALL_TIMEOUT_MS = 50_000;
+/** 답(생각 포함)의 자리 — 파일이 많은 통합 PDF 는 files 배열이 커서 4096 으로는 JSON 이 잘렸다 */
+const MAX_TOKENS = 8192;
+/**
+ * 그래도 잘리면(stop_reason max_tokens) 이만큼으로 한 번 더 — 같은 자리로 다시 물으면 또 같은 곳에서 잘린다.
+ * 21,333 을 넘기면 SDK 가 스트리밍을 요구하며 던진다(비스트리밍 10분 어림).
+ */
+const MAX_TOKENS_WIDE = 16384;
 /** 최대 시도 횟수 */
 const MAX_ATTEMPTS = 3;
 /** 경과시간이 이 값 미만일 때만 재시도 (라우트 maxDuration=180s 예산 보호) */
@@ -51,6 +59,20 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** 분류에 쓸 모델과 강도 — 설치된 SDK(0.52)가 output_config 의 타입을 모르므로 요청 타입을 넓혀 보낸다(lib/claude-import 와 같은 방식) */
 export interface ClassifyModel { model: string; effort?: 'low' | 'medium' | 'high' }
 type CreateWithEffort = Anthropic.MessageCreateParamsNonStreaming & { output_config?: { effort: string } };
+
+/**
+ * ★같은 요청을 다시 보내도 같은 답이 오는 실패★ — 4xx 중 시간 · 순서 · 과부하(408 · 409 · 429)를 뺀 것.
+ * 깨진 PDF · 여는 암호 · 너무 큰 요청이 그렇다. 되풀이하면 시간만 쓴다(그전에는 세 번 보냈다).
+ */
+export function isRejected(err: unknown): boolean {
+  return err instanceof Anthropic.APIError && typeof err.status === 'number'
+    && err.status >= 400 && err.status < 500 && ![408, 409, 429].includes(err.status);
+}
+
+/** 그중 ★보낸 내용 때문에★ 거절된 것 — 묶음을 나눠 다시 읽을 값어치가 있다(인증 · 권한 실패는 나눠도 같다) */
+export function isRejectedForContent(err: unknown): boolean {
+  return err instanceof Anthropic.APIError && [400, 413, 422].includes(err.status as number);
+}
 
 /** 재시도에 덧붙이는 말 — 앞선 시도가 JSON 아닌 것(또는 아무것도)을 돌려줬을 때다 */
 const RETRY_NUDGE =
@@ -93,6 +115,7 @@ export async function classifyAndExtract(
   let lastError: unknown;
   /** 거절을 받으면 바뀐다 — 그 뒤 시도는 REFUSAL_FALLBACK_MODEL 로 간다 */
   let model: string = pick.model;
+  let maxTokens = MAX_TOKENS;
   const sent = () =>
     `PDF ${pdfOnly.length}개 ${mb(pdfOnly.reduce((n, p) => n + p.buffer.length, 0))}MB `
     + `[${pdfOnly.map((p) => `${p.name} ${mb(p.buffer.length)}MB`).join(' · ')}]`;
@@ -108,8 +131,7 @@ export async function classifyAndExtract(
       const at = Date.now();
       const params: CreateWithEffort = {
         model,
-        // 파일이 많은 통합 PDF는 files 배열이 커서 4096으로는 JSON이 잘릴 수 있음
-        max_tokens: 8192,
+        max_tokens: maxTokens,
         messages: [{ role: 'user', content: ask }],
         // 생각이 꺼지지 않는 모델(5.5 세대)은 강도로 줄인다 — 거절 대체 모델에는 싣지 않는다
         ...(pick.effort && model === pick.model ? { output_config: { effort: pick.effort } } : {}),
@@ -128,10 +150,35 @@ export async function classifyAndExtract(
         console.warn(`[claude] ${model} 도 거절 · 보낸 것: ${sent()}`);
         break;
       }
-      const meta = parseMetadata(message);
-      return Array.isArray(meta.files)
-        ? { ...meta, files: pinAnsweredNames(meta.files, pdfOnly.map((p) => p.name)) }
-        : meta;
+      let meta: ExtractedMetadata;
+      try {
+        meta = parseMetadata(message);
+      } catch (err) {
+        // 답이 자리에서 잘렸다 — 넓혀서 한 번 더(같은 자리면 또 같은 곳에서 잘린다)
+        if (message.stop_reason === 'max_tokens' && maxTokens < MAX_TOKENS_WIDE) {
+          console.warn(`[claude] 답이 ${maxTokens} 토큰에서 잘림 — ${MAX_TOKENS_WIDE} 로 다시 · 보낸 것: ${sent()}`);
+          maxTokens = MAX_TOKENS_WIDE;
+          lastError = err;
+          continue;
+        }
+        throw err;
+      }
+      /*
+       * 서류 목록은 고르고 받는다(lib/answered-files) — 모르는 종류 이름은 「기타」로, 이름 없는 줄은 버린다.
+       * 그전에는 모르는 종류의 서류가 칸을 못 찾아 어디에도 안 올라갔고, 모양이 틀린 줄은 접수를 넘어뜨렸다.
+       */
+      const answered = cleanAnsweredFiles(meta.files);
+      if (answered.dropped > 0 || answered.unknown.length > 0) {
+        console.warn(
+          `[claude] 판독 답의 서류 목록을 고름 — 파일 이름 없는 줄 ${answered.dropped}개 버림 · `
+          + `모르는 종류 ${answered.unknown.length}개 기타로 [${answered.unknown.join(' · ')}]`
+        );
+      }
+      return {
+        ...meta,
+        CPO: cposOfAnswer(meta.CPO) as ExtractedMetadata['CPO'],
+        files: pinAnsweredNames(answered.files, pdfOnly.map((p) => p.name)),
+      };
     } catch (err) {
       lastError = err;
       /*
@@ -141,6 +188,8 @@ export async function classifyAndExtract(
        * 범인은 ★그 묶음의 규모나 내용★이다 — 그렇다면 그 규모가 로그에 있어야 한다.
        */
       console.warn(`[claude] 추출 시도 ${attempt}/${MAX_ATTEMPTS} 실패 (${model}) · 보낸 것: ${sent()}`, err);
+      // 거절은 다시 보내도 같다 — 부르는 쪽이 묶음을 나눠 나쁜 파일을 가린다(lib/claude-chunked)
+      if (isRejected(err)) break;
       // 남은 시간이 부족하면 재시도하지 않는다 (라우트 maxDuration 보호)
       if (attempt >= MAX_ATTEMPTS || Date.now() - startedAt > RETRY_ELAPSED_BUDGET_MS) break;
       await sleep(800 * attempt);
