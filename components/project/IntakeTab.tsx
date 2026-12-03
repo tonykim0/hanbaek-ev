@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * 계약 탭 — 현장정보 · 기설치 · 서류.
+ * 계약 탭 — 기설치 · 서류. 맨 위의 현장 정보(SiteFacts)는 DetailView 가 진행현황 및 메모 위에 세운다.
  *
  * 서류는 필수·조건부·선택 세 묶음으로 나눈다. 「해당없음」칸도 지우지 않는다 —
  * 빠뜨린 것과 원래 필요 없는 것을 구별해야 한다(lib/doc-rules).
@@ -65,7 +65,7 @@ type FactRow = {
   };
 };
 
-function SiteFacts(
+export function SiteFacts(
   { project, projectId, canEdit, lines, termsLocked }:
   {
     project: ProjectDetail['project']; projectId: string; canEdit: boolean;
@@ -73,15 +73,21 @@ function SiteFacts(
   }
 ) {
   /*
-   * 두 묶음으로 가른다.
+   * ★아파트에 딸린 값만 남았다★ — 건축물유형 · 주차면수 · 계약주체 · 대표자 · 현장 담당자 · 연락처 · 이메일.
    *
-   * ★아파트에 딸린 값과 계약에 딸린 값은 성질이 다르다.★ 건축물유형·주차면수·계약주체·
-   * 현장 담당자는 그 아파트를 설명하고, 사업구분·수전방식·교체유형·대기번호는 이 계약을
-   * 설명한다. 한 판에 열두 칸을 늘어놓으면 무엇을 보고 있는지 흐려진다.
+   * ★「사업·계약」 묶음은 걷었다★ (2026-12-03 사용자 「사업/계약 정보는 위에랑 중복되서 지워도 될듯」). 그 묶음에 남아
+   * 있던 넷의 갈 곳:
+   *   현장관리번호 — 머리말의 현장명 옆(표 보기의 현장 칸과 같은 자리 · DetailView).
+   *   교체유형 — 머리말의 사업구분이 말한다: 사업구분을 바꾸면 교체유형이 따라가고(replOfBiz, 2026-11-26) SK · 에버온의
+   *     「자체투자 (제자리교체)」 · 「(신규위치)」는 사업구분 값 이름이다(bizFactLabel). 묶음마다 다른 현장은 계약대수(아래)가
+   *     묶음마다 적는다.
+   *   계약서 접수 · 계약 확인 — 사람이 한 일의 날짜다. 계약 탭 맨 위의 상태 줄(ContractStatus)이 모두에게 말한다.
+   * 사업구분 · 수전방식 · 계약서 수령일은 그 전에 머리말로만 모았다(같은 날 「머리말에만」).
    *
-   * 기설치는 여기 없다 — 위 「기설치 조사」 구역이 정본이다. 두 곳에 적으면 갈린다.
-   * 환경부 대기번호도 여기 없다 — 머리말로 올렸다(한백이 넣고 협력사가 본다).
-   * 영업사·시공사도 여기 없다 — 머리말로 올렸다(진행현황 바로 위).
+   * 기설치는 여기 없다 — 「기설치 조사」 구역이 정본이다. 대기번호 · 영업사 · 시공사도 머리말에 있다.
+   *
+   * ★이 구역은 계약 탭의 맨 위다 — 진행현황 및 메모보다 위★ (같은 날 사용자 「계약페이지에서 현장정보는 위로 올리는게
+   * 어때?」). 진행현황은 DetailView 가 탭마다 그리므로 이 구역도 DetailView 가 그 위에 세운다.
    */
   const apt: FactRow[] = [
     { label: '건축물유형', value: project.bldgType,
@@ -100,42 +106,11 @@ function SiteFacts(
     { label: '연락처', value: project.tel, edit: { field: 'tel', placeholder: '010-0000-0000' } },
     { label: '이메일', value: project.mail, edit: { field: 'mail' } },
   ];
-  const biz: FactRow[] = [
-    /*
-     * 여기서는 읽기만 한다 — 같은 값을 한 화면에서 두 자리로 고치지 않는다(화면 규칙 5).
-     *   현장관리번호 — 접수 번호 그 자체다. 어디서도 안 고친다.
-     *   사업구분 · 수전방식 · 계약서 수령일 — ★여기 없다★ (2026-12-03 사용자 「머리말에만」). 머리말에 같은 값이 있고
-     *     거기서 고친다(계약서 수령일은 머리말의 「계약접수일」이다). 사업구분 · 수전방식은 단가 케이스의 축이라 잠금 ·
-     *     단가 해제가 붙고, 사업구분은 흐름까지 바꾼다(저장소 setProjectAxes) — 그 판정을 머리말 한 자리에 모은다
-     *     (한백 지시 2026-09-10).
-     *   교체유형 — ★아직 고치는 자리가 없다.★ 같은 축인데 머리말에 안 서 있어서다.
-     *     운영사를 고치면 여기도 따라 눕는다(normalizeRepl) — 그것만 자동이다.
-     *   접수 · 확인 — 사람이 한 일의 기록이다. 각자 단추가 따로 있다.
-     */
-    { label: '현장관리번호', value: project.mgmtNo },
-    // 안 가르는 운영사는 괄호를 떼고 「자체투자」 — 다른 화면과 같은 함수를 본다(replLabel)
-    { label: '교체유형', value: project.replType
-      ? replLabel(project.cpo, project.replType)
-      : project.bizType ? '라인별로 다름' : null },
-    /*
-     * 두 날짜가 순서대로 선다 — 협력사가 다 냈다고 누른 날 · 한백이 확인한 날(계약서를 받은 날은 머리말의
-     * 「계약접수일」). 한 칸에 뭉치면 「누가 언제 무엇을 했나」가 사라진다.
-     */
-    /*
-     * 보완요청을 받은 계약에서는 이 날짜가 「접수」가 아니라 「재검토 요청」이다
-     * (한백 지시 2026-08-25) — 협력사가 누른 단추 이름과 같아야 한다.
-     */
-    { label: project.contractFixAskedAt ? '재검토 요청' : '계약서 접수', value: project.contractSubmittedAt },
-    { label: '계약 확인', value: project.contractConfirmedAt },
-  ];
 
   return (
     <section>
-      <h2 className="mb-3 text-h3 font-black text-slate-900">현장 정보</h2>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <FactGroup title="아파트" rows={apt} projectId={projectId} canEdit={canEdit} />
-        <FactGroup title="사업·계약" rows={biz} projectId={projectId} canEdit={canEdit} />
-      </div>
+      <h2 className={`mb-3 ${TEXT.section}`}>현장 정보</h2>
+      <FactGroup rows={apt} projectId={projectId} canEdit={canEdit} />
 
       {/*
         * ★묶음이 하나면 여기 두지 않는다★ (한백 지시 2026-10-07 「현장정보에 계약대수·계약연수는 없애」) — 상세 머리
@@ -154,10 +129,6 @@ function SiteFacts(
   );
 }
 
-/**
- * 현장 정보 한 묶음 — 값이 없는 칸도 자리를 지킨다. 비어 있는 것이 보이는 것도 정보다.
- * 줄마다 한 칸이던 것을 두 칸씩 접었다 — 열두 값에 상자가 화면 반을 먹었다(한백 지적).
- */
 /**
  * 계약대수 — 대수·연수를 적고 고치는 자리. ★한백만 본다★.
  *
@@ -376,14 +347,22 @@ function DropLine({ projectId, lineId }: { projectId: string; lineId: string }) 
   );
 }
 
+/**
+ * 현장 정보 한 묶음 — 값이 없는 칸도 자리를 지킨다. 비어 있는 것이 보이는 것도 정보다.
+ * 줄마다 한 칸이던 것을 두 칸씩 접었다 — 열두 값에 상자가 화면 반을 먹었다(한백 지적).
+ */
 function FactGroup(
-  { title, rows, projectId, canEdit }:
-  { title: string; rows: FactRow[]; projectId: string; canEdit: boolean }
+  { rows, projectId, canEdit }:
+  { rows: FactRow[]; projectId: string; canEdit: boolean }
 ) {
+  /*
+   * 묶음이 하나라 이름(「아파트」)을 달지 않는다 — 구역 제목 「현장 정보」가 그 말이다(화면 규칙 2).
+   * 넓은 화면은 네 칸 — 일곱 값이 두 줄로 선다: 아파트(유형 · 주차면 · 계약주체 · 대표자) / 연락(담당자 · 연락처 · 이메일).
+   * 두 묶음이 반씩 나눠 쓰던 때의 두 칸 그대로면 한 상자가 넓은 화면에서 네 줄을 먹는다.
+   */
   return (
     <div className="rounded-box border border-slate-200 px-3.5 py-2.5">
-      <p className="mb-1.5 text-tiny font-black tracking-[0.06em] text-slate-500">{title}</p>
-      <dl className="grid grid-cols-1 gap-x-5 gap-y-1 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-5 gap-y-1 sm:grid-cols-2 xl:grid-cols-4">
         {rows.map((r) => (r.edit ? (
           <EditableFact
             key={r.label}
@@ -584,13 +563,7 @@ export function IntakeTab({
         canReview={canReview}
       />
 
-      <SiteFacts
-        project={project}
-        projectId={projectId}
-        canEdit={canReview}
-        lines={lines}
-        termsLocked={project.payoutTermsConfirmedAt !== null}
-      />
+      {/* 현장 정보(SiteFacts)는 여기 없다 — DetailView 가 진행현황 및 메모 위, 탭의 맨 위에 세운다(2026-12-03) */}
 
       <PreInstall
         project={project}
@@ -1126,7 +1099,7 @@ function SubmitContract({
 }
 
 /**
- * 끝난 계약 상태 — 화면 맨 위.
+ * 끝난 계약 상태 — 계약 탭 본문의 맨 위(그 위는 현장 정보 · 진행현황 및 메모뿐이다).
  *
  * 접수와 확인은 서류를 보고 누르는 일이라 단추는 서류 아래에 있다. 그러나 ★끝난 뒤에는
  * 그것이 상태★이고, 상태는 맨 위에서 말해야 한다 — 열여섯 칸을 지나 맨 아래까지 내려야
@@ -1135,8 +1108,13 @@ function SubmitContract({
  * 되돌리는 자리를 그 상태 옆에 둔다. 되돌리기는 상태를 지우는 일이라 상태가 있는 자리에
  * 있어야 하고, 자주 누르는 것과 붙지 않게 반대쪽 끝으로 밀어낸다(화면 규칙 8).
  *
- * 확인된 뒤에는 접수 상태를 적지 않는다 — 계약이 끝난 현장에서 「접수됨」은 이미 지나간
- * 말이고, 되돌리는 자리도 확인 취소 하나로 모인다(화면 규칙 5).
+ * 확인된 뒤에는 접수 ★상태★를 적지 않는다 — 계약이 끝난 현장에서 「접수됨」은 이미 지나간
+ * 말이고, 되돌리는 자리도 확인 취소 하나로 모인다(화면 규칙 5). 접수한 ★날★은 확인 줄 곁에 남긴다 — 영업비 1차가
+ * 그날 열린다(lib/settlement payoutMilestonesOf).
+ *
+ * ★모두에게 보인다 — 무르는 단추만 손이 있는 사람에게★ (2026-12-03). 계약서 접수 · 계약 확인 날짜는 현장 정보의
+ * 「사업·계약」 묶음이 모두에게 보이고 있었는데 그 묶음을 걷었다(사용자 「위에랑 중복」). 이 줄이 한백 관리자 ·
+ * 내는 쪽에게만 서면 협력사는 확인된 날을, 열람 전용(재무)은 두 날짜를 다 못 본다.
  */
 function ContractStatus({
   projectId, submittedAt, confirmedAt, fixAsked, canSubmit, canReview,
@@ -1146,56 +1124,60 @@ function ContractStatus({
   confirmedAt: string | null;
   /** 보완요청을 받은 적이 있는가 — 접수 선언의 이름이 재검토 요청으로 바뀐다 */
   fixAsked: boolean;
+  /** 접수를 무를 수 있는가 — 내는 쪽(협력사 · 한백) */
   canSubmit: boolean;
+  /** 확인을 무를 수 있는가 — 한백 관리자 */
   canReview: boolean;
 }) {
   const submit = useAction();
   const confirm = useAction();
 
-  const showConfirmed = canReview && confirmedAt !== null;
-  const showSubmitted = canSubmit && confirmedAt === null && submittedAt !== null;
-  if (!showConfirmed && !showSubmitted) return null;
+  if (confirmedAt === null && submittedAt === null) return null;
 
   return (
     <div className="flex flex-col gap-2">
-      {showConfirmed && (
+      {confirmedAt !== null ? (
         <Note tone="ok" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="font-bold">계약 확인 완료 · {confirmedAt}</span>
-          <Btn
-            kind="undo"
-            busy={confirm.busy}
-            busyLabel="되돌리는 중…"
-            className="ml-auto"
-            onClick={() => void confirm.run({
-              url: `/api/projects/${projectId}/contract-confirm`,
-              body: { confirmed: false },
-              fail: '처리에 실패했습니다.',
-            })}
-          >
-            확인 취소
-          </Btn>
+          {/* 접수 없이 확인만 찍힌 옛 현장(이관분)은 접수 날이 없다 — 그때는 적지 않는다 */}
+          {submittedAt && <span className="text-small">계약서 접수 {submittedAt}</span>}
+          {canReview && (
+            <Btn
+              kind="undo"
+              busy={confirm.busy}
+              busyLabel="되돌리는 중…"
+              className="ml-auto"
+              onClick={() => void confirm.run({
+                url: `/api/projects/${projectId}/contract-confirm`,
+                body: { confirmed: false },
+                fail: '처리에 실패했습니다.',
+              })}
+            >
+              확인 취소
+            </Btn>
+          )}
           <Err className="w-full">{confirm.error}</Err>
         </Note>
-      )}
-
-      {showSubmitted && (
+      ) : (
         <Note tone="ok" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <span className="font-bold">
             {fixAsked ? '재검토 요청 완료' : '계약서 접수 완료'} · {submittedAt}
           </span>
-          <Btn
-            kind="undo"
-            busy={submit.busy}
-            busyLabel="되돌리는 중…"
-            className="ml-auto"
-            onClick={() => void submit.run({
-              url: `/api/projects/${projectId}/contract-submit`,
-              body: { submitted: false },
-              fail: '처리에 실패했습니다.',
-            })}
-          >
-            {fixAsked ? '요청 취소' : '접수 취소'}
-          </Btn>
+          {canSubmit && (
+            <Btn
+              kind="undo"
+              busy={submit.busy}
+              busyLabel="되돌리는 중…"
+              className="ml-auto"
+              onClick={() => void submit.run({
+                url: `/api/projects/${projectId}/contract-submit`,
+                body: { submitted: false },
+                fail: '처리에 실패했습니다.',
+              })}
+            >
+              {fixAsked ? '요청 취소' : '접수 취소'}
+            </Btn>
+          )}
           <Err className="w-full">{submit.error}</Err>
         </Note>
       )}

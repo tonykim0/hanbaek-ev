@@ -33,7 +33,7 @@ import type { RuleOptions } from '@/lib/pricing-match';
 import { ConstructionTab } from './ConstructionTab';
 import { StopControl } from './StopControl';
 import { Fact } from './parts';
-import { IntakeTab } from './IntakeTab';
+import { IntakeTab, SiteFacts } from './IntakeTab';
 import { EditableFact } from './EditableFact';
 import { ProgressLog } from './ProgressLog';
 
@@ -358,6 +358,22 @@ export default function ProjectDetailView({
             (SettlementTab 의 PayNoteBox — 제목을 바꿔 탭 맨 위로 올렸다).
             거르는 것도 갈래를 정하는 것도 이 자리 하나다 — 탭이 곧 갈래다.
           */}
+          {/*
+            ★계약 탭은 현장 정보가 그보다 위다★ (2026-12-03 사용자 「계약페이지에서 현장정보는 위로 올리는게 어때?」) —
+            그 아파트가 어떤 곳이고 누구에게 연락하는지가 오간 말보다 먼저 읽혀야 한다. 값 일곱 칸 두 줄이라 진행현황을
+            밀어내지 않는다. 다른 탭은 그대로 진행현황이 맨 위다.
+          */}
+          {tab === 'intake' && (
+            <div className="mb-6 min-w-0 border-b border-slate-100 pb-5">
+              <SiteFacts
+                project={project}
+                projectId={project.id}
+                canEdit={canReview}
+                lines={lines}
+                termsLocked={project.payoutTermsConfirmedAt !== null}
+              />
+            </div>
+          )}
           {(tab === 'intake' || tab === 'construction' || tab === 'receivable') && (
             <div className="mb-6 min-w-0 border-b border-slate-100 pb-5">
               <ProgressLog
@@ -637,6 +653,11 @@ function SiteHeader({
         */}
       <div ref={titleRef} className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <NameTitle projectId={project.id} name={project.name} canEdit={canReview} />
+        {/*
+          * 현장관리번호 — 표 보기의 현장 칸과 같은 자리 · 같은 값이다(이름 바로 뒤 · 이관 현장은 노션 번호, ProjectTable).
+          * 계약 탭 현장 정보의 「사업·계약」 묶음에만 있던 것을 그 묶음을 걷으며 올렸다(2026-12-03).
+          */}
+        <span className="text-small tabular-nums text-slate-500" title="현장관리번호">{project.mgmtNo ?? project.id}</span>
         {blockers.map((b) => (
           <Tag key={b.label} tone={b.tone}>{b.label}</Tag>
         ))}
