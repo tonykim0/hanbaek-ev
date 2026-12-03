@@ -76,6 +76,18 @@ export interface ClassifiedFileInfo {
   stamp?: string | null;
 }
 
+/**
+ * 접수 · PDF 분류가 파일을 다루다 생긴 일 — 못 읽은 파일 · 앞 서류에 붙인 쪽 · 떼지 못한 서류 (2026-12-03).
+ * 화면은 message 를 그대로 띄우고, file · category 로 그 서류 칸을 찾아 데려간다(lib/intake-auto).
+ */
+export interface FileNote {
+  message: string;
+  /** 원본 파일 이름(ZIP 안 이름) */
+  file?: string;
+  /** 이 말이 가리키는 서류 종류 — 있으면 그 칸이다(없으면 그 파일이 앉은 첫 칸) */
+  category?: FileCategory;
+}
+
 // Claude가 반환하는 전체 추출 결과
 export interface ExtractedMetadata {
   현장명: string;

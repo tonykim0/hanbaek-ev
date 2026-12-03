@@ -31,6 +31,7 @@ import type { IntakePrefill } from '@/lib/site-survey';
 import { canShrink, shrink } from '@/lib/shrink';
 import { isDocxName } from '@/lib/file-kind';
 import { uploadIntakeFile, uploadIntakeZip } from '@/lib/intake-upload';
+import { otherArchiveOf } from '@/lib/archive-ext';
 import { buildDocContext, evaluateDocs } from '@/lib/doc-rules';
 import { checkDraft, type IntakeIssueField, type IntakeNote } from '@/lib/intake-validate';
 import { regionPrefixOf, withRegionPrefix } from '@/lib/region';
@@ -600,12 +601,19 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
   const takeZip = (list: File[]) => {
     if (list.length === 0) return;
     if (list.length > 1) {
-      setZipError('ZIP 하나만 놓아주세요 — 여러 묶음은 한 번에 풀지 않습니다.');
+      // 낱장 여러 개를 놓은 것과 묶음 여러 개를 놓은 것은 고칠 길이 다르다
+      setZipError(list.some((f) => /\.zip$/i.test(f.name))
+        ? 'ZIP 하나만 놓아주세요 — 여러 묶음은 한 번에 풀지 않습니다.'
+        : '여러 파일은 ZIP 하나로 묶어 놓아주세요 — 한 장씩은 아래 서류 칸에 놓을 수 있습니다.');
       return;
     }
     const f = list[0];
     if (!/\.zip$/i.test(f.name)) {
-      setZipError(`${f.name} 은(는) ZIP 이 아닙니다 — 서류 한 장은 아래 서류 칸에 놓아주세요.`);
+      // 다른 압축(알집 egg · 반디집 · rar …)은 서류 한 장이 아니다 — 다시 압축하라고 말한다(lib/archive-ext)
+      const archive = otherArchiveOf(f.name);
+      setZipError(archive
+        ? `${f.name} 은(는) ${archive} 압축이라 풀지 못합니다 — ZIP 으로 다시 압축해 놓아주세요.`
+        : `${f.name} 은(는) ZIP 이 아닙니다 — 서류 한 장은 아래 서류 칸에 놓아주세요.`);
       return;
     }
     void applyZip(f);
@@ -642,6 +650,11 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
       e.preventDefault();
       setOverZip(false);
       if (busy !== null) return;
+      /* 폴더를 놓으면 브라우저는 폴더 이름의 빈 파일 하나를 준다 — 「ZIP 이 아닙니다」 대신 압축하라고 말한다 */
+      if ([...e.dataTransfer.items].some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
+        setZipError('폴더는 ZIP 으로 압축해 놓아주세요.');
+        return;
+      }
       takeZip([...e.dataTransfer.files]);
     },
   };
