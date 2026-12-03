@@ -13,7 +13,8 @@
  * 부른 이름이 목록에 없으면(이름을 잘못 읽었을 수 있다) 그 쪽은 그대로 둔다. 틀려서 그림이 빠지는 것보다
  * 큰 채로 두는 편이 낫다. 자원 목록은 다른 쪽과 같이 쓸 수 있으므로 고치지 않고 쪽마다 새로 단다.
  */
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFStream, decodePDFRawStream } from 'pdf-lib';
+import { decryptInPlace, type PdfLock } from './pdf-decrypt';
 
 const XOBJECT = PDFName.of('XObject');
 const RESOURCES = PDFName.of('Resources');
@@ -44,6 +45,45 @@ function contentOf(doc: PDFDocument, contents: unknown): string | null {
 }
 
 /**
+ * 자원 목록(/Resources)이 없는 그리기 — 옛 방식(PDF 1.1)에서는 쪽의 목록을 빌려 쓴다. 그 안에서 「/Im5 Do」를 부르면
+ * 쪽이 직접 부르지 않아도 Im5 가 필요하다. 폼(/Form) · 서식 3 글꼴 · 주석의 모양이 그렇다.
+ */
+function borrowsPageResources(obj: unknown): boolean {
+  if (!(obj instanceof PDFStream)) return false;
+  const subtype = obj.dict.lookup(PDFName.of('Subtype'));
+  return subtype instanceof PDFName && subtype.decodeText() === 'Form' && !obj.dict.has(RESOURCES);
+}
+
+function type3WithoutResources(resources: PDFDict): boolean {
+  const fonts = resources.lookupMaybe(PDFName.of('Font'), PDFDict);
+  if (!fonts) return false;
+  return fonts.keys().some((k) => {
+    const font = fonts.lookup(k);
+    if (!(font instanceof PDFDict)) return false;
+    const subtype = font.lookup(PDFName.of('Subtype'));
+    return subtype instanceof PDFName && subtype.decodeText() === 'Type3' && !font.has(RESOURCES);
+  });
+}
+
+function annotationsWithoutResources(node: PDFDict): boolean {
+  const annots = node.lookup(PDFName.of('Annots'));
+  if (!(annots instanceof PDFArray)) return false;
+  for (const a of annots.asArray()) {
+    const annot = node.context.lookup(a);
+    if (!(annot instanceof PDFDict)) continue;
+    const ap = annot.lookup(PDFName.of('AP'));
+    if (!(ap instanceof PDFDict)) continue;
+    for (const key of ap.keys()) {
+      const v = ap.lookup(key);
+      // 상태마다 모양이 따로면(/N << /On … /Off … >>) 한 겹 더 들어간다
+      const streams = v instanceof PDFDict ? v.keys().map((k) => v.lookup(k)) : [v];
+      if (streams.some((st) => st instanceof PDFStream && !st.dict.has(RESOURCES))) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * 문서의 쪽마다 쓰지 않는 그림을 자원 목록에서 걷는다(문서를 고친다). 걷은 쪽 수를 돌려준다.
  * 저장하지 않는다 — 쪽을 떼어 낼 때(copyPages) 딸려 가지 않게 하는 것이 목적이다.
  */
@@ -65,6 +105,9 @@ export function dropUnusedImages(doc: PDFDocument): number {
     const byName = new Map(keys.map((k) => [k.decodeText(), k] as const));
     if ([...drawn].some((n) => !byName.has(n))) continue;
     if (drawn.size >= keys.length) continue;
+    // 쪽의 목록을 빌려 쓰는 그리기가 있으면 그것이 무엇을 부를지 모른다 — 그 쪽은 그대로 둔다
+    if ([...drawn].some((n) => borrowsPageResources(xobjects.lookup(byName.get(n)!)))) continue;
+    if (type3WithoutResources(resources) || annotationsWithoutResources(node)) continue;
 
     const kept = doc.context.obj({}) as PDFDict;
     for (const name of drawn) {
@@ -79,9 +122,44 @@ export function dropUnusedImages(doc: PDFDocument): number {
   return slimmed;
 }
 
-/** 쪽을 떼어 낼 PDF 를 연다 — 연 뒤 쓰지 않는 그림을 걷는다 */
+/** 암호를 못 풀어 쪽을 떼거나 돌릴 수 없는 PDF — 부르는 쪽은 원본을 그대로 둔다 */
+export class PdfLockedError extends Error {
+  constructor(readonly lock: Extract<PdfLock, 'locked' | 'unsupported'>) {
+    super(lock === 'locked' ? '여는 암호가 걸린 PDF 입니다.' : '풀 수 없는 방식의 보안이 걸린 PDF 입니다.');
+    this.name = 'PdfLockedError';
+  }
+}
+
+/**
+ * PDF 를 열고 보안 설정(암호)을 푼다 — 'locked' · 'unsupported' 면 던진다(PdfLockedError).
+ *
+ * ★updateMetadata 를 끈다★ — 켜 두면 pdf-lib 이 여는 순간 정보 사전에 평문(Producer · ModDate)을 써 넣고,
+ * 그 뒤 푸는 일이 그것까지 「암호문」으로 보고 풀어 쓰레기로 만든다(lib/pdf-decrypt).
+ */
+export async function loadOpened(pdf: Buffer | Uint8Array): Promise<{ doc: PDFDocument; lock: 'plain' | 'opened' }> {
+  const doc = await PDFDocument.load(pdf, { ignoreEncryption: true, updateMetadata: false });
+  const lock = decryptInPlace(doc, pdf);
+  if (lock === 'locked' || lock === 'unsupported') throw new PdfLockedError(lock);
+  /*
+   * ★쪽 목록까지 열려야 연 것이다★ — pdf-lib 은 깨진 파일도 너그럽게 「열고」 쪽을 셀 때 던진다(「reading 'Pages'」).
+   * 여기서 던지게 해 부르는 쪽이 「열지 못함」 한 길로 받게 한다 — 그 말이 화면에 그대로 나가지 않게.
+   */
+  try {
+    doc.getPageCount();
+  } catch (err) {
+    throw new Error(`PDF 의 쪽 목록을 읽지 못했습니다: ${(err as Error).message}`);
+  }
+  return { doc, lock };
+}
+
+/**
+ * 쪽을 떼어 내거나 돌릴 PDF 를 연다 — 암호를 풀고(lib/pdf-decrypt) 쓰지 않는 그림을 걷는다.
+ *
+ * ★암호가 걸린 채로 쪽을 떼면 빈 쪽이 된다★ — pdf-lib 은 암호문을 그대로 새 문서로 옮긴다(2026-12-03, 정부24 건축물대장).
+ * 못 풀면 던진다 — 떼거나 돌린 결과가 틀리느니 부르는 쪽이 원본을 그대로 두는 편이 낫다.
+ */
 export async function loadForCopy(pdf: Buffer | Uint8Array): Promise<PDFDocument> {
-  const doc = await PDFDocument.load(pdf, { ignoreEncryption: true });
+  const { doc } = await loadOpened(pdf);
   dropUnusedImages(doc);
   return doc;
 }

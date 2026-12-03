@@ -209,7 +209,8 @@ export async function checkPdfPhoto(buffer: Buffer): Promise<PhotoCheck> {
   if (camera) reasons.push(`카메라 정보 — ${camera}`);
 
   try {
-    const pdf = await PDFDocument.load(buffer, { updateMetadata: false });
+    // 쪽 크기는 암호로 잠기지 않는다 — 보안 설정이 걸린 PDF(정부24 서류 등)도 본다
+    const pdf = await PDFDocument.load(buffer, { updateMetadata: false, ignoreEncryption: true });
     const sizes = pdf.getPages().map((p) => p.getSize());
     /*
      * ★쪽 단위로 센다.★ 처음에는 「모든 페이지가 그럴 때만」으로 두었는데, 그러면 A4

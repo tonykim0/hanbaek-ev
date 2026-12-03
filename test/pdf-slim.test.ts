@@ -9,11 +9,18 @@ import { splitPdf } from '@/lib/pdf-split';
 
 const KB = 1024;
 
-/** 쪽 n 개 — 그림마다 100KB 짜리 폼, 쪽 i 는 X1…Xi 를 목록에 갖고 Xi 만 그린다 */
-async function cumulativeScan(n: number, extra?: (i: number) => string | null): Promise<Buffer> {
+/** 그림 한 장 — 100KB 짜리 회색조 날것(실제 스캔은 /Image 다) */
+const IMAGE = { Type: 'XObject', Subtype: 'Image', Width: 320, Height: 320, ColorSpace: 'DeviceGray', BitsPerComponent: 8 };
+
+/** 쪽 n 개 — 쪽 i 는 X1…Xi 를 목록에 갖고 Xi 만 그린다 */
+async function cumulativeScan(
+  n: number,
+  extra?: (i: number) => string | null,
+  dict: Record<string, unknown> = IMAGE,
+): Promise<Buffer> {
   const doc = await PDFDocument.create();
   const refs = Array.from({ length: n }, (_, i) => doc.context.register(
-    doc.context.stream(new Uint8Array(100 * KB).fill(i + 1), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10] }),
+    doc.context.stream(new Uint8Array(100 * KB).fill(i + 1), dict as never),
   ));
   for (let i = 0; i < n; i += 1) {
     const page = doc.addPage([100, 100]);
@@ -50,6 +57,20 @@ describe('dropUnusedImages', () => {
 
   it('쪽을 떼어 낼 문서를 열며 걷는다', async () => {
     const doc = await loadForCopy(await cumulativeScan(3));
+    expect(xobjectNames(doc, 2)).toEqual(['X3']);
+  });
+
+  it('★자원 목록 없는 폼을 그리는 쪽은 그대로 둔다★ — 폼이 쪽의 목록을 빌려 다른 그림을 부를 수 있다', async () => {
+    const form = { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10] };
+    const doc = await PDFDocument.load(await cumulativeScan(3, undefined, form));
+    expect(dropUnusedImages(doc)).toBe(0);
+    expect(xobjectNames(doc, 2)).toEqual(['X1', 'X2', 'X3']);
+  });
+
+  it('제 자원 목록이 있는 폼은 걷는다', async () => {
+    const form = { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 10, 10], Resources: {} };
+    const doc = await PDFDocument.load(await cumulativeScan(3, undefined, form));
+    expect(dropUnusedImages(doc)).toBe(2);
     expect(xobjectNames(doc, 2)).toEqual(['X3']);
   });
 });
