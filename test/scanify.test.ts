@@ -144,14 +144,14 @@ describe('그림자 걷기 (flatten)', () => {
         data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
       }
     }
-    const out = flatten({ width: W, height: H, data }, { mono: true });
+    const out = flatten({ width: W, height: H, data });
     expect(at(out, 8, 60)).toBeGreaterThan(200);
     expect(at(out, 110, 60)).toBeGreaterThan(200);
   });
 
   it('어두운 자리(글자)는 검게 남는다', () => {
     const src = paperOn(120, 120, { x: 50, y: 50, w: 8, h: 8 }, 235, 20); // 흰 바탕에 검은 획
-    const out = flatten(src, { mono: true });
+    const out = flatten(src);
     expect(at(out, 54, 54)).toBeLessThan(60);
     expect(at(out, 5, 5)).toBeGreaterThan(200);
   });
@@ -165,7 +165,7 @@ describe('그림자 걷기 (flatten)', () => {
    */
   it('연한 획(연필·흐린 도장)이 바탕과 구별된다', () => {
     const src = paperOn(300, 300, { x: 150, y: 150, w: 6, h: 6 }, 235, 195);
-    const out = flatten(src, { mono: true });
+    const out = flatten(src);
     const 획 = at(out, 152, 152);
     const 바탕 = at(out, 5, 5);
     expect(바탕).toBe(255);        // 종이는 그대로 희다
@@ -181,7 +181,7 @@ describe('그림자 걷기 (flatten)', () => {
    * 실측에서 지름 10·30·50mm 도장이 전부 바탕과 똑같은 255 로 사라졌다 — 희미한 것이
    * 아니라 없어진 것이다. 글자는 획이 가늘어 이 일이 안 났고 그래서 여태 안 보였다.
    */
-  it('큰 도장이 지워지지 않는다 — 두 갈래 모두', () => {
+  it('큰 도장이 지워지지 않는다 — 붉은 채로 남는다', () => {
     /* 종이 폭의 1/4 짜리 빨간 도장 — A4 에 50mm 도장을 찍은 꼴이다 */
     const W = 400;
     const H = 560;
@@ -198,20 +198,41 @@ describe('그림자 걷기 (flatten)', () => {
     }
     const src = { width: W, height: H, data };
 
-    const color = flatten(src, { mono: false });
+    const out = flatten(src);
     const i = ((H / 2) * W + W / 2) * 4;
-    expect(color.data[i]).toBeGreaterThan(150);       // 빨강이 살아 있다
-    expect(color.data[i + 1]).toBeLessThan(120);      // 초록·파랑은 눌려 있다 — 붉게 보인다
-    expect(at(color, 20, 20)).toBe(255);              // 바탕은 그대로 희다
+    expect(out.data[i]).toBeGreaterThan(150);       // 빨강이 살아 있다
+    expect(out.data[i + 1]).toBeLessThan(120);      // 초록·파랑은 눌려 있다 — 붉게 보인다
+    expect(at(out, 20, 20)).toBe(255);              // 바탕은 그대로 희다
+  });
 
-    /* 흑백에서도 짙게 남는다 */
-    expect(at(flatten(src, { mono: true }), W / 2, H / 2)).toBeLessThan(140);
+  /*
+   * ★색은 늘 살아 있다 — 흑백으로 바꾸지 않는다★ (2026-12-03 사용자 「무조건 색은 있어야해. 흑백은 지워」).
+   * 흑백이 기본값이던 때는 파란 볼펜 서명도 회색 획이 되어, 인쇄한 글자와 손으로 쓴 것이 갈리지 않았다.
+   */
+  it('파란 볼펜 획은 파랗게 남는다', () => {
+    const W = 300;
+    const H = 300;
+    const data = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const ink = x >= 150 && x < 156 && y >= 150 && y < 156;
+        const i = (y * W + x) * 4;
+        data[i] = ink ? 40 : 235;
+        data[i + 1] = ink ? 60 : 232;
+        data[i + 2] = ink ? 160 : 228;
+        data[i + 3] = 255;
+      }
+    }
+    const out = flatten({ width: W, height: H, data });
+    const i = (152 * W + 152) * 4;
+    expect(out.data[i + 2] - out.data[i]).toBeGreaterThan(50); // 파랑이 빨강보다 한참 짙다 — 회색이 아니다
+    expect(at(out, 5, 5)).toBe(255);
   });
 
   /* 바탕은 그래도 희어야 한다 — 창을 넓혀도 스캔본처럼 보이는 것이 먼저다 */
   it('종이 바탕은 하얗게 걷힌다', () => {
     const src = paperOn(120, 120, { x: 50, y: 50, w: 8, h: 8 }, 228, 20);
-    expect(at(flatten(src, { mono: true }), 5, 5)).toBeGreaterThan(240);
+    expect(at(flatten(src), 5, 5)).toBeGreaterThan(240);
   });
 });
 

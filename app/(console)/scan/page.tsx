@@ -20,8 +20,9 @@ export const metadata: Metadata = {
  * 비용이 나가는 일」이 아니지만, 자리는 같이 둔다 — 서류를 손질하는 일끼리 모여 있어야 찾는다.
  */
 export default function ScanPage() {
+  /* 폭을 막지 않는다 — 장이 가로로 나란히 서는 띠가 화면 폭을 다 쓴다(빈 화면의 넣는 자리는 제 폭을 막는다) */
   return (
-    <div className="max-w-3xl">
+    <div>
       <h1 className="mb-4 text-h2 font-black tracking-[-0.02em] text-slate-900">사진 → 스캔본</h1>
       <PhotoScanner />
     </div>

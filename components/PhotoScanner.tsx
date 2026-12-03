@@ -13,8 +13,15 @@
  *
  * 차례는 셋이다: 사진을 넣는다 → 네 점을 맞춘다(자동으로 잡아 두고 사람이 고친다) →
  * A4 PDF 로 받는다. 여러 장이면 한 묶음으로 나온다.
+ *
+ * ★장은 가로로 나란히 선다 — 더한 장은 오른쪽 끝이다★ (2026-12-03 사용자 「페이지를 추가하면 오른쪽에 새로운걸
+ * 넣어줘. 이전 장 다음장하지 말고」). 그전에는 한 장만 크게 보이고 「이전 장 · 다음 장」으로 넘겼다 — 장을 더하면
+ * 화면이 새 장으로 바뀌어 앞 장이 사라졌고, 몇 장이 어떤 차례로 묶이는지 한눈에 안 보였다. 지금은 장마다 카드
+ * 하나가 PDF 의 차례대로 왼쪽부터 서고, 더하는 칸이 늘 그 오른쪽 끝(새 장이 설 자리)에 있다.
+ *
+ * ★색은 늘 살린다★ (같은 날 「무조건 색은 있어야해. 흑백은 지워」) — 고르던 흑백(기본값이었다)을 걷었다(lib/scanify flatten).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { downloadBlob } from '@/lib/download';
 import { PDFDocument } from 'pdf-lib';
 import {
@@ -23,7 +30,7 @@ import {
 import { useFileDragging } from '@/components/DocFiles';
 import { pdfPages } from '@/lib/pdf-render';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
-import { Btn, Choice, Err, PANEL } from '@/components/ui';
+import { Btn, Err, SectionHead, TEXT } from '@/components/ui';
 
 /** 한 장 — 원본 그림과 사람이 맞춘 네 점 */
 interface Shot {
@@ -49,6 +56,13 @@ interface Shot {
 }
 
 /**
+ * 장마다의 열쇠 — ★같은 사진을 두 번 넣어도 두 장이다★.
+ * 파일 이름 · 크기로 지으면 둘이 한 열쇠가 되어, 카드가 나란히 선 뒤로는 하나를 빼면 둘 다 빠진다.
+ */
+let shotSeq = 0;
+const nextShotId = () => `shot-${(shotSeq += 1)}`;
+
+/**
  * ★화면에서 끌 때만★ 이만큼으로 줄여 들고 있는다.
  *
  * 요즘 휴대폰 사진은 4000×3000 이 예사인데, 그대로 두면 네 점을 끌 때마다 4천만 화소를
@@ -58,6 +72,15 @@ interface Shot {
  * 그전에는 이 작업본이 곧 결과물의 출처여서, 여기서 깎인 화소가 영영 돌아오지 않았다.
  */
 const WORK_MAX = 2000;
+
+/**
+ * 카드에 그리는 사진의 긴 변 — ★작업본을 그대로 그리지 않는다★ (2026-12-03 장을 나란히 세우며).
+ *
+ * 장마다 카드가 서니 캔버스도 장 수만큼 생긴다. 작업본(2000px) 그대로면 20장에 캔버스만 2억 바이트를 넘어
+ * iOS 사파리의 캔버스 한도에 닿고, 넘으면 오류 없이 사진이 하얗게 빈다. 카드는 폭 20rem 이라 화면 배율 3 에서도
+ * 이만큼이면 넉넉하다. 귀퉁이 좌표는 그대로 작업본의 것이다 — 이 캔버스는 보이기만 한다.
+ */
+const PREVIEW_MAX = 1200;
 
 /**
  * 원본을 다시 열 때의 상한 — 한 변과 총 화소, 둘 다 본다.
@@ -102,7 +125,7 @@ async function readPdf(file: File): Promise<{ shots: Shot[]; dropped: number }> 
   });
   return {
     shots: pages.map((bmp, i) => ({
-      id: `${file.name}-${i}`,
+      id: nextShotId(),
       name: total > 1 ? `${file.name} (${i + 1}쪽)` : file.name,
       bmp,
       quad: orderQuad(estimateQuad(bmp)),
@@ -157,7 +180,7 @@ async function drawFile(file: File, maxPx: number, area = Infinity): Promise<Bit
 async function readShot(file: File): Promise<Shot> {
   const bmp = await drawFile(file, WORK_MAX);
   return {
-    id: `${file.name}-${file.size}-${Math.round(bmp.width * bmp.height)}`,
+    id: nextShotId(),
     name: file.name,
     bmp,
     quad: orderQuad(estimateQuad(bmp)),
@@ -179,27 +202,89 @@ async function toJpeg(bmp: Bitmap, quality: number): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
+/**
+ * 작업본을 카드 크기(PREVIEW_MAX)로 줄여 그린다.
+ * 줄이려면 작업본을 한 번 캔버스에 올려야 한다 — 그 큰 캔버스는 그린 뒤 바로 비운다(iOS 는 버린 캔버스의 메모리를 늦게 돌려준다).
+ */
+function drawPreview(cv: HTMLCanvasElement, bmp: Bitmap) {
+  const k = Math.min(1, PREVIEW_MAX / Math.max(bmp.width, bmp.height));
+  cv.width = Math.max(1, Math.round(bmp.width * k));
+  cv.height = Math.max(1, Math.round(bmp.height * k));
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  if (k === 1) {
+    ctx.putImageData(asImageData(bmp), 0, 0);
+    return;
+  }
+  const work = document.createElement('canvas');
+  work.width = bmp.width;
+  work.height = bmp.height;
+  try {
+    work.getContext('2d')?.putImageData(asImageData(bmp), 0, 0);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(work, 0, 0, cv.width, cv.height);
+  } finally {
+    work.width = 0;
+    work.height = 0;
+  }
+}
+
+/** 사진·PDF 고르기 — 빈 화면의 넣는 자리와 띠 끝의 더하는 칸이 같이 쓴다 */
+function PickInput({ disabled, onPick }: { disabled: boolean; onPick: (files: File[]) => void }) {
+  return (
+    <input
+      type="file"
+      accept="image/*,application/pdf"
+      multiple
+      className="hidden"
+      disabled={disabled}
+      /*
+       * ★목록을 먼저 복사하고 나서 비운다★ (실사고 2026-09-10 — 접수 ZIP 이 같은
+       * 모양으로 깨져 있었다). `input.value = ''` 는 `e.target.files` 가 돌려준 ★그★
+       * FileList 를 비운다 — 참조만 쥐고 있으면 빈 목록을 읽는다. 여기서는 조용히
+       * 넘어가지도 않고 「사진이나 PDF 를 넣어주세요」라는 ★틀린★ 말이 떴다.
+       */
+      onChange={(e) => {
+        const picked = [...(e.target.files ?? [])];
+        e.target.value = '';
+        onPick(picked);
+      }}
+    />
+  );
+}
+
 export default function PhotoScanner() {
   const [shots, setShots] = useState<Shot[]>([]);
-  const [at, setAt] = useState(0);
-  const [mono, setMono] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  /** 지금 모양 그대로 내려받았는가 — 받은 뒤 장·모서리·색을 바꾸면 다시 false(감사 L25) */
+  /** 지금 모양 그대로 내려받았는가 — 받은 뒤 장·모서리를 바꾸면 다시 false(감사 L25) */
   const [saved, setSaved] = useState(false);
   const dragging = useFileDragging();
+  const strip = useRef<HTMLDivElement>(null);
+  const count = useRef(0);
 
   /* 만들다 만 것을 두고 나가면 다시 찍어야 한다 — 파일이 우리 쪽에 없다. 받았으면 묻지 않는다(받은 뒤에도 「아직」이라 했다) */
   useLeaveGuard(
     shots.length > 0 && !saved,
     '아직 스캔본을 내려받지 않았습니다. 이 페이지를 벗어나면 사라집니다 — 나가시겠습니까?'
   );
-  useEffect(() => { setSaved(false); }, [shots, mono]);
+  useEffect(() => { setSaved(false); }, [shots]);
 
-  const shot = shots[at] ?? null;
+  /*
+   * ★더한 장이 보이게 띠를 민다★ — 새 장은 끝에 붙는데, 앞 장이 많으면 그 자리가 화면 밖이다.
+   * 새로 들어온 첫 장을 띠의 왼쪽에 세운다 — 끝까지 밀면 폰에서는 더하는 칸만 보이고 새 장은 반쯤 잘렸다.
+   * 오른쪽 자리가 넉넉하면 브라우저가 끝에서 멈춘다(앞 장 · 새 장 · 더하는 칸이 같이 보인다).
+   * 처음 넣은 묶음은 그대로 둔다(띠가 막 생겨 1장부터 보인다) · 빼서 줄 때도 그대로다.
+   */
+  useEffect(() => {
+    const before = count.current;
+    count.current = shots.length;
+    if (before === 0 || shots.length <= before) return;
+    strip.current?.children[before]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+  }, [shots.length]);
 
-  /* ★FileList 가 아니라 File[] 을 받는다★ — 이유는 아래 파일 입력에 적었다 */
+  /* ★FileList 가 아니라 File[] 을 받는다★ — 이유는 PickInput 에 적었다 */
   const take = useCallback(async (files: File[]) => {
     const isPdf = (f: File) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
     /* HEIC 는 윈도우에서 type 이 비어 오는 일이 많다 — 확장자로도 받는다 */
@@ -239,13 +324,19 @@ export default function PhotoScanner() {
       dropped > 0 ? `장이 많아 앞 20장만 가져왔습니다 — ${dropped}장은 빠졌습니다.` : '',
     ].filter(Boolean).join(' ');
     if (why) setError(why);
-    if (read.length > 0) {
-      setShots((prev) => {
-        setAt(prev.length);
-        return [...prev, ...read];
-      });
-    }
+    /* 더한 장은 오른쪽 끝에 선다 — 넣은 차례가 곧 PDF 의 차례다 */
+    if (read.length > 0) setShots((prev) => [...prev, ...read]);
     setBusy(null);
+  }, []);
+
+  const setQuad = useCallback((id: string, quad: Pt[]) => {
+    setShots((prev) => prev.map((s) => (s.id === id ? { ...s, quad } : s)));
+  }, []);
+  const resetQuad = useCallback((id: string) => {
+    setShots((prev) => prev.map((s) => (s.id === id ? { ...s, quad: orderQuad(estimateQuad(s.bmp)) } : s)));
+  }, []);
+  const removeShot = useCallback((id: string) => {
+    setShots((prev) => prev.filter((s) => s.id !== id));
   }, []);
 
   const make = async () => {
@@ -268,7 +359,7 @@ export default function PhotoScanner() {
         const k = src.width / s.bmp.width;
         const quad = k === 1 ? s.quad : s.quad.map((p) => ({ x: p.x * k, y: p.y * k }));
         const size = outputSize(quad);
-        const flat = flatten(warpToRect(src, quad, size.w, size.h), { mono });
+        const flat = flatten(warpToRect(src, quad, size.w, size.h));
         const jpg = await toJpeg(flat, 0.92);
         const img = await pdf.embedJpg(jpg);
         /* 종이 크기를 A4(포인트)로 못 박는다 — 장마다 크기가 다르면 인쇄가 어긋난다 */
@@ -303,190 +394,186 @@ export default function PhotoScanner() {
     },
   };
 
+  if (shots.length === 0) {
+    return (
+      <div className="flex max-w-3xl flex-col gap-5">
+        {/* 넣는 자리 — 접수 화면의 ZIP 상자와 같은 꼴이다(상자째 누르고, 끌어다 놓는다) */}
+        <label
+          {...catchDrop}
+          className={`relative block rounded-2xl border-2 border-dashed p-5 transition ${
+            busy ? 'cursor-default opacity-60' : 'cursor-pointer'
+          } ${over ? 'border-brand-500 bg-brand-50' : 'border-brand-300 bg-brand-50/40'}`}
+        >
+          <PickInput disabled={busy !== null} onPick={(files) => void take(files)} />
+          {dragging && !busy && (
+            <div
+              className={`absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed text-small font-bold transition ${
+                over ? 'border-brand-500 bg-brand-50/95 text-brand-800' : 'border-slate-300 bg-white/90 text-slate-500'
+              }`}
+            >
+              여기에 사진·PDF 를 놓기
+            </div>
+          )}
+          <h2 className="text-base font-black tracking-[-0.02em] text-slate-900">사진 넣기</h2>
+          <p className="mt-0.5 text-small leading-relaxed text-slate-500">
+            찍은 서류 사진을 넣으면 종이만 잘라 반듯하게 펴고, 그림자를 걷어 스캔본처럼 만듭니다.
+            ★사진으로 만든 PDF 도 됩니다★ — 장마다 갈라서 받습니다. 여러 장은 한 PDF 로 묶입니다.
+          </p>
+          <span className="mt-3 inline-flex items-center rounded-xl bg-brand-fill px-4 py-2.5 text-sm font-bold text-brand-on-fill">
+            {busy ?? '사진·PDF 고르기 · 끌어다 놓기'}
+          </span>
+        </label>
+        <Err className="block">{error}</Err>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* 넣는 자리 — 접수 화면의 ZIP 상자와 같은 꼴이다(상자째 누르고, 끌어다 놓는다) */}
-      <label
+    <div className="flex flex-col gap-3">
+      <SectionHead title="네 귀퉁이 맞추기" />
+      {/*
+        장이 왼쪽부터 PDF 의 차례대로 서고, 넘치면 띠가 가로로 밀린다. 띠는 화면 끝까지 닿는다(본문 여백만큼
+        밖으로) — 카드가 가장자리에서 잘려 보여야 옆에 장이 더 있는 줄 안다. 띠 어디에 놓아도 끝에 더한다.
+      */}
+      <div
+        ref={strip}
         {...catchDrop}
-        className={`relative block rounded-2xl border-2 border-dashed p-5 transition ${
-          busy ? 'cursor-default opacity-60' : 'cursor-pointer'
-        } ${over ? 'border-brand-500 bg-brand-50' : 'border-brand-300 bg-brand-50/40'}`}
+        className={`-mx-5 flex items-start gap-3 overflow-x-auto px-5 pb-3 pt-1 transition sm:-mx-7 sm:px-7 ${
+          over ? 'bg-brand-50' : ''
+        }`}
       >
-        <input
-          type="file"
-          accept="image/*,application/pdf"
-          multiple
-          className="hidden"
-          disabled={busy !== null}
-          /*
-           * ★목록을 먼저 복사하고 나서 비운다★ (실사고 2026-09-10 — 접수 ZIP 이 같은
-           * 모양으로 깨져 있었다). `input.value = ''` 는 `e.target.files` 가 돌려준 ★그★
-           * FileList 를 비운다 — 참조만 쥐고 있으면 빈 목록을 읽는다. 여기서는 조용히
-           * 넘어가지도 않고 「사진이나 PDF 를 넣어주세요」라는 ★틀린★ 말이 떴다.
-           */
-          onChange={(e) => {
-            const picked = [...(e.target.files ?? [])];
-            e.target.value = '';
-            void take(picked);
-          }}
-        />
-        {dragging && !busy && (
-          <div
-            className={`absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed text-small font-bold transition ${
-              over ? 'border-brand-500 bg-brand-50/95 text-brand-800' : 'border-slate-300 bg-white/90 text-slate-500'
-            }`}
-          >
-            여기에 사진·PDF 를 놓기
-          </div>
-        )}
-        <h2 className="text-base font-black tracking-[-0.02em] text-slate-900">사진 넣기</h2>
-        <p className="mt-0.5 text-small leading-relaxed text-slate-500">
-          찍은 서류 사진을 넣으면 종이만 잘라 반듯하게 펴고, 그림자를 걷어 스캔본처럼 만듭니다.
-          ★사진으로 만든 PDF 도 됩니다★ — 장마다 갈라서 받습니다. 여러 장은 한 PDF 로 묶입니다.
-        </p>
-        <span className="mt-3 inline-flex items-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-bold text-white">
-          {busy ?? '사진·PDF 고르기 · 끌어다 놓기'}
-        </span>
-      </label>
+        {shots.map((s, i) => (
+          <ShotCard key={s.id} shot={s} n={i + 1} onQuad={setQuad} onReset={resetQuad} onRemove={removeShot} />
+        ))}
+        {/* 더하는 칸 — 늘 띠의 오른쪽 끝, 새 장이 설 자리다 */}
+        <label
+          className={`flex w-40 shrink-0 flex-col items-center justify-center gap-1 self-stretch rounded-box border-2 border-dashed px-3 py-6 text-center transition ${
+            busy ? 'cursor-default' : 'cursor-pointer hover:border-brand-500 hover:bg-brand-50'
+          } ${(dragging || over) && !busy ? 'border-brand-500 bg-brand-50' : 'border-brand-300 bg-brand-50/40'}`}
+        >
+          <PickInput disabled={busy !== null} onPick={(files) => void take(files)} />
+          <span className="text-small font-bold text-brand-800">
+            {busy ?? (dragging ? '여기에 놓기' : '＋ 사진·PDF 더하기')}
+          </span>
+          {!busy && !dragging && <span className={TEXT.meta}>고르기 · 끌어다 놓기</span>}
+        </label>
+      </div>
       <Err className="block">{error}</Err>
-
-      {shot && (
-        <>
-          <section className={`${PANEL} p-5`}>
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="text-h3 font-black text-slate-900">네 귀퉁이 맞추기</h2>
-                <span className="text-small font-bold tabular-nums text-slate-500">
-                  {at + 1}/{shots.length}
-                </span>
-                <span className="text-tiny text-slate-500">{shot.name}</span>
-              </div>
-              <Btn
-                size="sm"
-                kind="quiet"
-                onClick={() => {
-                  setShots((prev) => prev.filter((_, i) => i !== at));
-                  setAt((i) => Math.max(0, i - 1));
-                }}
-              >
-                이 장 빼기
-              </Btn>
-            </div>
-
-            <QuadEditor
-              shot={shot}
-              onChange={(quad) => setShots((prev) => prev.map((s, i) => (i === at ? { ...s, quad } : s)))}
-            />
-
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <Btn size="sm" kind="side" disabled={at === 0} onClick={() => setAt((i) => i - 1)}>
-                이전 장
-              </Btn>
-              <Btn
-                size="sm"
-                kind="side"
-                disabled={at >= shots.length - 1}
-                onClick={() => setAt((i) => i + 1)}
-              >
-                다음 장
-              </Btn>
-              <Btn
-                size="sm"
-                kind="quiet"
-                className="ml-auto"
-                onClick={() =>
-                  setShots((prev) =>
-                    prev.map((s, i) => (i === at ? { ...s, quad: orderQuad(estimateQuad(s.bmp)) } : s)))
-                }
-              >
-                자동으로 다시 잡기
-              </Btn>
-            </div>
-          </section>
-
-          <section className={`${PANEL} p-5`}>
-            <h2 className="mb-3 text-h3 font-black text-slate-900">만들기</h2>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/*
-                도장·서명이 빨간 서류가 있다(한백 2026-08-31) — 흑백으로 만들면 인감인지
-                구별이 안 된다. 기본은 흑백(스캐너 느낌)이고, 그런 서류만 색을 살린다.
-              */}
-              <Choice on={mono} onClick={() => setMono(true)}>흑백</Choice>
-              <Choice on={!mono} onClick={() => setMono(false)}>색 살리기</Choice>
-              <Btn className="ml-auto" busy={busy !== null} busyLabel={busy ?? '만드는 중…'} onClick={() => void make()}>
-                A4 PDF 로 받기 · {shots.length}장
-              </Btn>
-            </div>
-          </section>
-        </>
-      )}
+      <div>
+        <Btn busy={busy !== null} busyLabel={busy ?? '만드는 중…'} onClick={() => void make()}>
+          A4 PDF 로 받기 · {shots.length}장
+        </Btn>
+      </div>
     </div>
   );
 }
 
-/* ── 네 점 끌기 ───────────────────────────────────────────────────────────
- * 사진을 캔버스에 그리고 그 위에 점 넷과 이은 선을 얹는다.
+/**
+ * 장 하나의 카드 — 차례 · 이름 · 빼기, 그 밑에 네 귀퉁이.
  *
- * ★점은 SVG 로 얹는다★ — 캔버스에 같이 그리면 끌 때마다 사진까지 다시 그려야 하고,
- * 어느 점을 잡았는지 좌표로 따져야 한다. SVG 로 두면 브라우저가 잡아 준다.
- * 좌표는 원본 화소 기준으로 들고, 화면 크기는 viewBox 가 맞춘다 — 창을 줄여도
- * 점이 어긋나지 않는다.
+ * memo 로 감싼다: 귀퉁이를 끄는 동안 손가락이 움직일 때마다 장 목록이 바뀌는데, 끌지 않는 카드까지 다시 그리면
+ * 장이 많을 때 손을 못 따라온다. 그래서 부르는 쪽이 넘기는 함수는 장의 열쇠를 받고 바뀌지 않는다(useCallback).
+ */
+const ShotCard = memo(function ShotCard({ shot, n, onQuad, onReset, onRemove }: {
+  shot: Shot;
+  /** PDF 의 차례 — 1부터 */
+  n: number;
+  onQuad: (id: string, quad: Pt[]) => void;
+  onReset: (id: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  return (
+    <div className="w-[min(20rem,82vw)] shrink-0 scroll-ml-5 rounded-box border border-slate-200 bg-white p-3 sm:scroll-ml-7">
+      <div className="mb-2 flex items-center gap-2">
+        <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-slate-800 px-1 text-tiny font-black tabular-nums text-white">
+          {n}
+        </span>
+        <span className={`min-w-0 flex-1 truncate ${TEXT.meta}`} title={shot.name}>{shot.name}</span>
+        {/* 빼기는 줄의 반대쪽 끝이다 — 자주 누르는 「자동으로 다시 잡기」와 붙여 두지 않는다(화면 규칙 8) */}
+        <Btn size="sm" kind="undo" onClick={() => onRemove(shot.id)}>빼기</Btn>
+      </div>
+      <QuadEditor shot={shot} onChange={(quad) => onQuad(shot.id, quad)} />
+      <div className="mt-2">
+        <Btn size="sm" kind="quiet" onClick={() => onReset(shot.id)}>자동으로 다시 잡기</Btn>
+      </div>
+    </div>
+  );
+});
+
+/* ── 네 점 끌기 ───────────────────────────────────────────────────────────
+ * 사진을 캔버스에 그리고 그 위에 이은 선(SVG)과 점 넷(손잡이)을 얹는다.
+ * 좌표는 작업본 화소 기준으로 들고, 화면 크기는 틀이 맞춘다 — 창을 줄여도 점이 어긋나지 않는다.
+ *
+ * ★손잡이는 화면 크기로 그린다★ (2026-12-03 장을 나란히 세우며) — 예전에는 SVG 안의 원이라 반지름이 사진의 화소
+ * 단위였다(폭의 1/60). 카드 폭(20rem)으로 줄면 원이 지름 10px 남짓이 되어 손가락으로 못 집는다. 그래서 손잡이는
+ * 사진 위에 얹은 칸이고 크기가 고정이다(보이는 원 18px · 잡히는 자리 40px).
+ *
+ * ★손잡이에만 터치 스크롤을 막는다(touch-none)★ — 사진 전체를 막으면 폰에서 사진 위를 쓸어도 띠가 안 밀린다.
  */
 function QuadEditor({ shot, onChange }: { shot: Shot; onChange: (q: Pt[]) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  const { bmp } = shot;
+  const { width: W, height: H } = bmp;
 
+  /* 사진은 장이 들어올 때 한 번만 그린다 — 귀퉁이를 끄는 동안 다시 그리지 않는다 */
   useEffect(() => {
-    const cv = canvas.current;
-    if (!cv) return;
-    cv.width = shot.bmp.width;
-    cv.height = shot.bmp.height;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    ctx.putImageData(asImageData(shot.bmp), 0, 0);
-  }, [shot]);
+    if (canvas.current) drawPreview(canvas.current, bmp);
+  }, [bmp]);
 
-  const { width: W, height: H } = shot.bmp;
-  const move = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (drag === null) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - box.left) / box.width) * W;
-    const y = ((e.clientY - box.top) / box.height) * H;
+  const move = (i: number, e: React.PointerEvent) => {
+    const box = frame.current?.getBoundingClientRect();
+    if (!box || box.width === 0 || box.height === 0) return;
     /* 그림 밖으로는 못 나간다 — 나가면 편 결과에 흰 삼각형이 생긴다 */
-    const p = { x: Math.max(0, Math.min(W, x)), y: Math.max(0, Math.min(H, y)) };
-    onChange(shot.quad.map((q, i) => (i === drag ? p : q)));
+    const x = Math.max(0, Math.min(W, ((e.clientX - box.left) / box.width) * W));
+    const y = Math.max(0, Math.min(H, ((e.clientY - box.top) / box.height) * H));
+    onChange(shot.quad.map((q, j) => (j === i ? { x, y } : q)));
   };
 
   return (
-    <div className="relative overflow-hidden rounded-box border border-slate-200 bg-slate-50">
-      <canvas ref={canvas} className="block w-full" />
+    <div
+      ref={frame}
+      className="relative mx-auto"
+      /* 카드 폭을 채우되 키가 화면의 55% 를 넘지 않게 — 긴 영수증 한 장이 띠 전체를 늘리지 않는다 */
+      style={{ aspectRatio: `${W} / ${H}`, width: `min(100%, ${((55 * W) / H).toFixed(2)}vh)` }}
+    >
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full rounded-ctl bg-slate-100" />
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="absolute inset-0 h-full w-full touch-none"
-        onPointerMove={move}
-        onPointerUp={() => setDrag(null)}
-        onPointerLeave={() => setDrag(null)}
+        preserveAspectRatio="none"
+        aria-hidden
+        className="pointer-events-none absolute inset-0 h-full w-full"
       >
         <polygon
           points={shot.quad.map((p) => `${p.x},${p.y}`).join(' ')}
           className="fill-brand-500/15 stroke-brand-500"
-          strokeWidth={Math.max(2, W / 300)}
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
         />
-        {shot.quad.map((p, i) => (
-          <circle
-            key={i}
-            cx={p.x}
-            cy={p.y}
-            r={Math.max(8, W / 60)}
-            className={`cursor-grab ${drag === i ? 'fill-brand-600' : 'fill-white'} stroke-brand-600`}
-            strokeWidth={Math.max(2, W / 300)}
-            onPointerDown={(e) => {
-              (e.target as Element).setPointerCapture?.(e.pointerId);
-              setDrag(i);
-            }}
-          />
-        ))}
       </svg>
+      {shot.quad.map((p, i) => (
+        <div
+          key={i}
+          className="absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+          style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%` }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            setDrag(i);
+          }}
+          onPointerMove={(e) => { if (drag === i) move(i, e); }}
+          onPointerUp={() => setDrag(null)}
+          onPointerCancel={() => setDrag(null)}
+          onLostPointerCapture={() => setDrag(null)}
+        >
+          <span
+            className={`block h-[18px] w-[18px] rounded-full border-2 border-brand-600 ${
+              drag === i ? 'bg-brand-600' : 'bg-white'
+            }`}
+          />
+        </div>
+      ))}
     </div>
   );
 }
