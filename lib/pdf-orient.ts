@@ -33,6 +33,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { PDFDocument, degrees } from 'pdf-lib';
 import type { NormalizedFile } from './files';
 import { logLlmCall } from './llm-usage';
+import { loadForCopy } from './pdf-slim';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -110,7 +111,11 @@ async function inSlot<T>(work: () => Promise<T>): Promise<T> {
  */
 export async function uprightPdf(pdf: Buffer, tag: string): Promise<Buffer> {
   try {
-    const doc = await PDFDocument.load(pdf, { ignoreEncryption: true });
+    /*
+     * 쪽마다 네 방향 후보를 떼어 내므로 쓰지 않는 그림을 먼저 걷는다(lib/pdf-slim) — 앞 쪽 사진을 다 이어 받은
+     * 스캔은 그대로 떼면 쪽마다 수십 MB 라 아래 「너무 크다」로 방향을 못 묻는다(2026-12-03 더리버파크 11쪽).
+     */
+    const doc = await loadForCopy(pdf);
     const fixes = await detectRotationFixes(doc, tag);
 
     const pages = doc.getPages();

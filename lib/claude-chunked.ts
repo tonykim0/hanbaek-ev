@@ -20,6 +20,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { ClassifiedFileInfo, ExtractedMetadata } from '@/types/intake';
 import { classifyAndExtract } from './claude';
 import type { NormalizedFile } from './files';
+import { loadForCopy } from './pdf-slim';
 
 /** 한 번의 판독에 싣는 원본 크기 — base64(1.33배)로 32MB 요청 한도 아래에 선다 */
 export const READ_BUDGET_BYTES = 20 * 1024 * 1024;
@@ -53,7 +54,8 @@ export function tooLargeMessage(totalBytes: number): string {
 
 /** 혼자 한도를 넘는 PDF 를 쪽 단위 조각으로 — 조각마다 한도 아래가 되게 줄여 가며 자른다 */
 async function splitByBudget(file: NormalizedFile): Promise<Part[]> {
-  const src = await PDFDocument.load(file.buffer, { ignoreEncryption: true });
+  // 쓰지 않는 그림을 먼저 걷는다 — 앞 쪽 사진을 다 이어 받은 스캔이 쪽마다 수십 MB 로 잘렸다(lib/pdf-slim)
+  const src = await loadForCopy(file.buffer);
   const total = src.getPageCount();
   const parts: Part[] = [];
   let start = 0;
@@ -221,11 +223,13 @@ function cover(files: ClassifiedFileInfo[], parts: Map<string, Part>): Classifie
  */
 export async function classifyInChunks(
   pdfs: NormalizedFile[],
-  onChunk?: (done: number, total: number) => void
+  onChunk?: (done: number, total: number) => void,
+  /** 비용 줄의 부른 곳(classify:<tag>) — 접수 말고 PDF 분류·분할(pdf-sort)도 이 길로 읽는다 */
+  tag = 'intake'
 ): Promise<ExtractedMetadata> {
   const total = pdfs.reduce((n, f) => n + f.buffer.length, 0);
   if (total > READ_MAX_TOTAL_BYTES) throw new Error(tooLargeMessage(total));
-  if (total <= READ_BUDGET_BYTES) return classifyAndExtract(pdfs, 'intake');
+  if (total <= READ_BUDGET_BYTES) return classifyAndExtract(pdfs, tag);
 
   const { bins, parts } = await packBins(pdfs);
   console.info(`[intake] PDF ${mb(total)}MB 를 ${bins.length}번에 나눠 읽습니다`);
@@ -238,7 +242,7 @@ export async function classifyInChunks(
        * 그 묶음의 서류는 판독 결과가 없어 기타로 떨어지고, 파일은 그대로 올라간다.
        */
       try {
-        results[i + k] = await classifyAndExtract(bin, 'intake');
+        results[i + k] = await classifyAndExtract(bin, tag);
       } catch (err) {
         console.warn(`[intake] ${i + k + 1}/${bins.length}번째 묶음 판독 실패:`, err);
       }

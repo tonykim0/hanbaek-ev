@@ -3,6 +3,7 @@
  * 통합 PDF에서 지정된 페이지 범위를 추출하여 새 PDF를 생성합니다.
  */
 import { PDFDocument } from 'pdf-lib';
+import { loadForCopy } from './pdf-slim';
 
 // 암호화(권한 설정)된 PDF도 열 수 있도록 (한전 청구서·일부 스캔본은 /Encrypt 포함)
 const LOAD_OPTS = { ignoreEncryption: true } as const;
@@ -20,7 +21,8 @@ export async function splitPdf(
   pages: number[]
 ): Promise<Buffer> {
   try {
-    const srcDoc = await PDFDocument.load(pdfBuffer, LOAD_OPTS);
+    // 쓰지 않는 그림을 걷고 뗀다 — 안 걷으면 앞 쪽 사진을 다 이어 받은 스캔의 조각마다 앞 사진이 실린다(lib/pdf-slim)
+    const srcDoc = await loadForCopy(pdfBuffer);
     const newDoc = await PDFDocument.create();
 
     // pages는 1-based, pdf-lib는 0-based

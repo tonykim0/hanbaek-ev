@@ -13,7 +13,7 @@
  */
 import { PDFDocument } from 'pdf-lib';
 import type { FileCategory } from '@/types/intake';
-import { classifyAndExtract } from './claude';
+import { classifyInChunks } from './claude-chunked';
 import { uprightPdf } from './pdf-orient';
 import { buildUploadItems } from './notion';
 import { createHash } from 'crypto';
@@ -71,7 +71,11 @@ export async function sortPdf(
 
   onProgress({ phase: 'classify', message: `${Math.min(sourcePages, MAX_PAGES)}장을 읽는 중` });
   const file = { name: sourceName, buffer: upright, hash: createHash('sha256').update(upright).digest('hex'), mimeType: 'application/pdf' };
-  const metadata = await classifyAndExtract([file], 'pdf-sort').catch((err) => {
+  /*
+   * ★20MB 를 넘으면 나눠 읽는다★(접수와 같은 lib/claude-chunked) — 이 화면은 40MB 까지 받는데 판독 요청 하나는
+   * 원본 20MB(base64 로 32MB)가 한도라, 그전에는 20MB 넘는 스캔이 통째로 「서류를 읽지 못했습니다」였다.
+   */
+  const metadata = await classifyInChunks([file], undefined, 'pdf-sort').catch((err) => {
     console.error('[pdf-sort] 판독 실패:', err);
     return null;
   });
