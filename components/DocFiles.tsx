@@ -8,12 +8,13 @@
  * Blob 에 저장된 이름은 중복 회피용 접미사가 붙어 있어 그대로 주면 알아보기 어렵다.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { canPreviewFile, extOf, isImageFile } from '@/lib/file-kind';
+import { canPreviewFile, extOf, isDocxName, isImageFile, isTextFile } from '@/lib/file-kind';
 import { useRouter } from 'next/navigation';
 import { useLeaveGuard } from '@/lib/use-leave-guard';
 import { pdfThumb } from '@/lib/pdf-render';
 import { useAction } from '@/lib/use-action';
 import { Btn, Confirm, Err } from '@/components/ui';
+import { TextFile } from '@/components/TextFile';
 import JSZip from 'jszip';
 import { docContentType, MAX_DOC_BYTES, type DocFile, type ProjectDocument } from '@/types/project';
 import { canShrink, shrink } from '@/lib/shrink';
@@ -236,7 +237,8 @@ function FileRow({
           * 내려받기가 시작돼서 「받기」와 구분이 없어진다(그때는 글자로만 둔다).
           */}
         <Peek file={file} className="flex min-w-0 flex-1 flex-col">
-          {canPreview(file) ? (
+          {/* txt 는 링크로 열면 내려받는다 — 손을 얹으면 덧창이 글자를 보이고, 받기는 「받기」다 */}
+          {canPreview(file) && !isTextFile(file) ? (
             <a
               href={fileHref(file.url)}
               target="_blank"
@@ -640,6 +642,9 @@ function Peek({ file, className, children }: {
           {isImage(file) ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={fileHref(file.url)} alt={file.name} className="h-full w-full object-contain" />
+          ) : isTextFile(file) ? (
+            /* txt 는 창에 띄우면 내려받기가 시작된다 — 읽어서 보인다(components/TextFile) */
+            <TextFile src={fileHref(file.url)} />
           ) : (
             <iframe
               src={`${fileHref(file.url)}#toolbar=0&navpanes=0&view=FitH`}
@@ -750,6 +755,17 @@ export function DocUpload({
     let file = picked;
     /** 줄였으면 그 말 — 올리기까지 끝난 뒤에 화면에 올린다(실패한 것을 말하지 않는다) */
     let note: string | null = null;
+
+    /* 워드에서 안 열리는 워드는 칸에 앉히지 않는다 — 아무도 못 열고, 계약서 초안은 운영사 메일에 붙는다(lib/docx-check) */
+    if (isDocxName(file.name)) {
+      const { docxProblem, docxRefusal } = await import('@/lib/docx-check');
+      const problem = await docxProblem(await file.arrayBuffer());
+      if (problem) {
+        setError(docxRefusal(file.name, problem.reason, kind));
+        setBusy(false);
+        return false;
+      }
+    }
 
     /*
      * ★큰 파일은 막지 않고 그 자리에서 줄인다★ (한백 지시 2026-09-04 「100메가 넘어가면

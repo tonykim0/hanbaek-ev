@@ -29,6 +29,7 @@ import { bizLabel, CONTRACT_PARTIES, MAX_DOC_BYTES, MAX_INTAKE_ZIP_BYTES, NOTE_M
 import { carryQty, cellKey, cellsOf, linesOf, powerColsOf, replRowsOf } from '@/lib/intake-qty';
 import type { IntakePrefill } from '@/lib/site-survey';
 import { canShrink, shrink } from '@/lib/shrink';
+import { isDocxName } from '@/lib/file-kind';
 import { uploadIntakeFile, uploadIntakeZip } from '@/lib/intake-upload';
 import { buildDocContext, evaluateDocs } from '@/lib/doc-rules';
 import { checkDraft, type IntakeIssueField } from '@/lib/intake-validate';
@@ -372,6 +373,12 @@ export default function IntakeForm({ org, isAdmin = false, knownOrgs = [], prefi
       }
       if (file.size > MAX_DOC_BYTES) {
         throw new Error(`${Math.round(file.size / 1024 / 1024)}MB — 최대 ${Math.round(MAX_DOC_BYTES / 1024 / 1024)}MB까지입니다. 나눠서 올려 주세요.`);
+      }
+      /* 워드에서 안 열리는 워드는 받지 않는다 — 현장 상세의 서류 칸과 같은 규칙(lib/docx-check) */
+      if (isDocxName(file.name)) {
+        const { docxProblem, docxRefusal } = await import('@/lib/docx-check');
+        const problem = await docxProblem(await file.arrayBuffer());
+        if (problem) throw new Error(docxRefusal(file.name, problem.reason, kind));
       }
       const up = await uploadIntakeFile(kind, file, (pct) => setPicking((p) => ({ ...p, [kind]: { pct, done, total } })));
       /* 갈아치우지 않고 쌓는다 — 현장 상세의 서류 칸과 같은 규칙이다(2026-08-25) */

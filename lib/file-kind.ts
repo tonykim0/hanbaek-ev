@@ -18,6 +18,33 @@ export const THUMBNAIL = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 export const isImageFile = (file: { name?: string | null; url?: string | null }): boolean => THUMBNAIL.includes(extOf(file));
 export const canPreviewFile = (file: { name?: string | null; url?: string | null }): boolean => PREVIEWABLE.includes(extOf(file));
 
+/**
+ * 글자 파일(txt)인가 — ★창(iframe)에 띄우지 않고 읽어서 보인다★(components/TextFile).
+ *
+ * 저장소는 txt 를 받기(attachment · application/octet-stream)로 내준다 — 올릴 때 형식을 확장자로 정하는데
+ * (types/project docContentType) txt 는 그 표에 없다. 그래서 창에 띄우면 미리보기 대신 내려받기가 시작됐다
+ * (2026-12-03 사용자 「한국전력 전기요금 청구서에 마우스를 올리면 자동으로 다운로드」 — 서류 칸의 덧창이 손을 얹을
+ * 때마다 받았다). 이미 올라간 파일의 형식은 못 바꾸니 보는 쪽이 읽는다.
+ */
+export const isTextFile = (file: { name?: string | null; url?: string | null }): boolean => extOf(file) === 'txt';
+
+/** 글자 파일을 보일 때의 상한 — 서류 칸의 txt 는 몇 줄이다. 넘으면 자르고 「…」 */
+export const TEXT_PREVIEW_MAX = 50_000;
+
+/** 글자 파일의 바이트 → 글자. UTF-8 이 아니면 CP949(윈도우 메모장의 「ANSI」 — WHATWG 의 euc-kr 이 그것이다)로 읽는다 */
+export function decodeText(buf: ArrayBuffer | Uint8Array): string {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    text = new TextDecoder('euc-kr').decode(buf);
+  }
+  return text.length > TEXT_PREVIEW_MAX ? `${text.slice(0, TEXT_PREVIEW_MAX)}\n…` : text;
+}
+
+/** .docx 인가 — 이름으로 본다(옛 .doc 은 XML 이 아니라 lib/docx-check 가 보지 않는다) */
+export const isDocxName = (name: string): boolean => /\.docx$/i.test(name.trim());
+
 /** 크기 — 1MB 부터 소수 한 자리 MB, 그 밑은 KB(0 이어도 1KB) */
 export const sizeLabel = (bytes: number): string =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;

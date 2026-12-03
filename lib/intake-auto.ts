@@ -27,7 +27,9 @@ import { extractAndHashFromZipBuffer, isZipBuffer } from './files';
 import { classifyInChunks, READ_MAX_TOTAL_BYTES, tooLargeMessage } from './claude-chunked';
 import { uprightPdfFiles } from './pdf-orient';
 import { checkImagePhoto, checkPdfPhoto } from './photo-check';
-import { buildUploadItems } from './notion';
+import { buildUploadItems, type UploadItem } from './notion';
+import { docxProblem, docxRefusal } from './docx-check';
+import { isDocxName } from './file-kind';
 import { demoteOldContracts, kindOfCategory, partyFromCategories, preInstallFromCategories } from './doc-category-map';
 import { today } from './date';
 import { docNameOf } from './doc-rules';
@@ -193,7 +195,22 @@ export async function autoIntakeFromZip(
 
   // ── 분할·병합 (노션 호출 없는 순수 함수) ─────────────────────
   onProgress({ phase: 'split', message: '서류 종류별로 나누는 중' });
-  const items = await buildUploadItems(files, metadata);
+  /*
+   * ★워드에서 안 열리는 워드는 칸에 앉히지 않는다★ (2026-12-03, lib/docx-check) — 서류 칸에 하나씩 올릴 때와 같은 규칙.
+   * 빼고 까닭을 경고로 남긴다 — 접수 화면에서 그 칸에 고친 파일을 다시 고르면 된다.
+   */
+  const items: UploadItem[] = [];
+  for (const item of await buildUploadItems(files, metadata)) {
+    if (isDocxName(item.originalName)) {
+      const problem = await docxProblem(item.buffer);
+      if (problem) {
+        console.warn('[intake] 깨진 워드 뺌', item.originalName, problem.detail);
+        warnings.push(docxRefusal(item.originalName.normalize('NFC'), problem.reason, kindOfCategory(item.category)));
+        continue;
+      }
+    }
+    items.push(item);
+  }
 
   /*
    * 한 칸에 파일이 하나다(documents PK = project_id + kind).

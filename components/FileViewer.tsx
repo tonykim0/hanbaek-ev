@@ -2,11 +2,12 @@
 
 import { useEffect } from 'react';
 import { Btn, BtnLink, TEXT } from '@/components/ui';
-import { extOf, isImageFile, sizeLabel } from '@/lib/file-kind';
+import { extOf, isImageFile, isTextFile, sizeLabel } from '@/lib/file-kind';
+import { TextFile } from '@/components/TextFile';
 import { fileHref } from '@/lib/blob/path';
 
 /**
- * 미리보기 창 — 이 화면 위에 뜬다(새 탭으로 나가지 않고 보고 닫는다). 사진은 창에 맞춰, PDF · txt 는 브라우저가 그린다.
+ * 미리보기 창 — 이 화면 위에 뜬다(새 탭으로 나가지 않고 보고 닫는다). 사진은 창에 맞춰, PDF 는 브라우저가 그리고 txt 는 읽어서 보인다(TextFile).
  * Esc · 바깥 누르기 · 「닫기」로 닫는다. 창은 상자 한 겹이다(화면 규칙 1).
  * 태양광 현장 첨부파일(components/solar/SiteFiles)에서 꺼냈다 — 태양광 자료실이 같이 쓴다(2026-11-04).
  *
@@ -33,9 +34,12 @@ export default function FileViewer({
           <p className="min-w-0 truncate text-lead font-black text-slate-900">{file.name}</p>
           {file.size !== undefined && <span className={`shrink-0 tabular-nums ${TEXT.meta}`}>{sizeLabel(file.size)}</span>}
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            <BtnLink kind="quiet" href={fileHref(file.url)} target="_blank" rel="noopener noreferrer">
-              새 탭
-            </BtnLink>
+            {/* txt 는 새 탭으로 열면 내려받는다(lib/file-kind isTextFile) — 글자는 아래에 이미 보인다 */}
+            {!isTextFile(file) && (
+              <BtnLink kind="quiet" href={fileHref(file.url)} target="_blank" rel="noopener noreferrer">
+                새 탭
+              </BtnLink>
+            )}
             <BtnLink kind="quiet" href={downloadHref(file)} download={file.name}>
               받기
             </BtnLink>
@@ -48,6 +52,8 @@ export default function FileViewer({
           {isImageFile(file) ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={fileHref(file.url)} alt={file.name} className="h-full w-full object-contain" />
+          ) : isTextFile(file) ? (
+            <TextFile src={fileHref(file.url)} />
           ) : (
             <iframe src={extOf(file) === 'pdf' ? `${fileHref(file.url)}#view=FitH` : fileHref(file.url)} title={file.name} className="h-full w-full border-0 bg-white" />
           )}
