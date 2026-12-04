@@ -20,7 +20,7 @@ describe('서류 칸 찾기 (docSlotOf)', () => {
   });
 
   it('공정 서류도 찾는다 — 괄호까지 같은 이름이 먼저(「견적서」는 발주 견적서, 「견적서 (SK)」는 SK 것)', () => {
-    expect(docSlotOf('견적서')).toMatchObject({ table: 'process', key: 'orderQuote' });
+    expect(docSlotOf('일렉링크_공사원가조사서(기후부)')).toMatchObject({ table: 'process', key: 'orderQuote' });
     expect(docSlotOf('견적서 (SK)')).toMatchObject({ table: 'process', key: 'skQuote' });
     expect(docSlotOf('행위신고')).toMatchObject({ table: 'process', key: 'notify' });
   });

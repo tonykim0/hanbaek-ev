@@ -25,7 +25,7 @@ import {
 /** 고칠 수 있는 날짜 칸 — 이름은 서버(ProcessPatch)와 같아야 한다 */
 export type DateField =
   | 'notifyDate' | 'chargerOrderDate' | 'chargerShipDate' | 'chargerRecvDate'
-  | 'startActualDate' | 'installDoneDate' | 'commDoneDate' | 'openDate'
+  | 'startPlanDate' | 'startActualDate' | 'installDoneDate' | 'commDoneDate' | 'openDate'
   /* 시공 기록 날짜 (migrations/0121) — 기록만이다. 단계를 넘기는 조건이 아니다 */
   | 'notifyCertDate' | 'preStartSubmitDate' | 'foundationDate' | 'chargerInstallDate'
   | 'elecApplyDate' | 'safetyCheckDate' | 'kepcoLineDate' | 'meterDate' | 'useInspectApplyDate';
@@ -274,8 +274,8 @@ export function groupsByStatus(
     '착공': [
       {
         /*
-         * 착공예정일과 실착공일을 구분하지 않는다 — 시공팀이 착공일 하나만 적는다(한백 확인).
-         * startPlanDate 칸은 저장소에 남아 있지만 화면에 그리지 않는다.
+         * ★착공예정일을 착공일 위에 다시 세웠다★ (2026-12-05 직원 요청 「착공일 위에 착공예정일을 기입할 수 있도록」) —
+         * 저장소에 남아 있던 startPlanDate 칸이다. 기록만이고 넘어가는 조건이 아니다.
          */
         title: '착공',
         /*
@@ -284,6 +284,7 @@ export function groupsByStatus(
          */
         rows: [
           { label: '착공서류 제출일', field: 'preStartSubmitDate', value: p.preStartSubmitDate },
+          { label: '착공예정일', field: 'startPlanDate', value: p.startPlanDate },
           { label: '착공일', field: 'startActualDate', value: p.startActualDate, trigger: '착공' },
           { label: '기초 및 배관/배선일', field: 'foundationDate', value: p.foundationDate },
         ],
@@ -312,7 +313,8 @@ export function groupsByStatus(
          * 신청일 칸이 그 상자에 서면서 접수증도 그 옆으로 간다. 넘어가는 조건이 아니라 자리만 바뀐다.
          */
         /* installNotice(충전시설 설치 신고서)는 발주 상자로 옮겼다 (2026-08-31) */
-        docs: ['photoDone', 'installReport'],
+        /* 설치완료보고서(installReport) 칸은 걷었다 (2026-12-05 직원 요청) — 이미 올린 파일은 DB 에 남는다 */
+        docs: ['photoDone'],
         advance: { label: '다음 단계로 진행', target: '개통 및 통신확인', field: 'installConfirmedAt' },
       },
     ],
