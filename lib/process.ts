@@ -151,10 +151,13 @@ export const STATUS_GATES: Record<ProcessStatus, StatusGate | null> = {
    *
    * 그래서 조건도 한 칸씩 내려왔다: 수령 칸에 들어가는 조건은 발주가 끝난 것이고,
    * 착공 칸에 들어가는 조건은 수령이 끝난 것이다. 착공일은 착공 칸에서 적는다.
+   *
+   * ★충전기 출고일은 조건이 아니다★ (2026-12-05 직원 요청 「충전기출고일이 공란이어도 다음단계 갈 수 있도록」) —
+   * 출고일은 운영사·제조사에게서 늦게 오거나 안 오는 날짜라, 그것을 기다리느라 수령으로 못 넘어갔다.
+   * 칸은 그대로 두고 적으면 남는다(기록만).
    */
   '충전기 수령': (p) => missing([
     !p.chargerOrderDate && { key: 'chargerOrderDate', label: '충전기 발주일' },
-    !p.chargerShipDate && { key: 'chargerShipDate', label: '충전기 출고일' },
     !p.chargerModelId && { key: 'chargerModelId', label: '충전기 모델' },
     p.chargerOrderQty == null && { key: 'chargerOrderQty', label: '충전기 발주 수량' },
     p.modemOrderQty == null && { key: 'modemOrderQty', label: '모뎀 발주 수량' },

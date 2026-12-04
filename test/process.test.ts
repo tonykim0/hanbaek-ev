@@ -41,10 +41,15 @@ describe('advanceBlockers — 진행 단추를 막는 것들', () => {
       P({ notifySkippedAt: '2026-08-27', envApprovalDate: '2026-08-01' }), ENV)).toEqual([]);
   });
 
-  it('★발주: 다섯 칸을 다 묻는다 — 모뎀 발주 수량이 빠졌던 자리다★', () => {
+  it('★발주: 네 칸을 묻는다 — 모뎀 발주 수량이 빠졌던 자리다★', () => {
     expect(advanceBlockers('충전기 수령', null, P(), ENV)).toEqual([
-      '충전기 발주일', '충전기 출고일', '충전기 모델', '충전기 발주 수량', '모뎀 발주 수량',
+      '충전기 발주일', '충전기 모델', '충전기 발주 수량', '모뎀 발주 수량',
     ]);
+  });
+
+  it('★발주: 충전기 출고일은 비어 있어도 수령으로 넘어간다★', () => {
+    const p = P({ chargerOrderDate: 'd', chargerModelId: 'm', chargerOrderQty: 2, modemOrderQty: 2 });
+    expect(advanceBlockers('충전기 수령', null, p, ENV)).toEqual([]);
   });
 
   it('발주: 수량이 0 이어도 「적었다」로 본다 — null 만 안 적은 것이다', () => {
