@@ -219,7 +219,11 @@ export function groupsByStatus(
        * 상관없이 SK 현장은 낸다 — 행위신고 상자 안에 두면 「대상 아님」을 고른 현장에서 칸이 접혀 낼 자리가 없다.
        * 조건은 doc-rules 의 only 한 곳이다(processDocsFor 가 거르면 빈 상자를 세우지 않는다).
        */
-      ...(processDocsFor(['skQuote'], { powerType: ctx.powerType, bizType: ctx.bizType, cpo: ctx.cpo }).length > 0
+      /*
+       * ★2026-12-05 걷었다★ (직원 요청 「행위신고 밑에 견적서(SK)는 삭제」 — SK 현장은 발주 상자의
+       * 일렉링크_공사원가조사서(기후부) 칸을 쓴다). 이미 올린 현장에만 남긴다 — 칸을 없애면 그 파일이 화면에서 사라진다.
+       */
+      ...(uploaded('skQuote')
         ? [{ title: '견적서', rows: [], docs: ['skQuote'] } satisfies Group]
         : []),
       /*
@@ -248,7 +252,15 @@ export function groupsByStatus(
          * 발주 때 같이 받는 둘 (한백 지시 2026-08-31). 설치 신고서는 설치 상자에 있었는데,
          * 신고는 설치 전에 하는 일이라 그 묶음에 있을 자리가 아니었다.
          */
-        docs: ['orderQuote', 'installNotice'],
+        /*
+         * ★견적서(일렉링크_공사원가조사서) 칸은 SK일렉링크 현장에만 선다★ (2026-12-05 직원 요청).
+         * 다른 운영사 현장도 이미 올린 파일이 있으면 남긴다 — 칸을 없애면 그 파일이 화면에서 사라진다(옛 준공서류 칸과 같은 방식).
+         * doc-rules 의 only 로 걸지 않은 것은 그 조건이 올린 파일까지 걸러서다.
+         */
+        docs: [
+          ...(ctx.cpo === 'SK일렉링크' || uploaded('orderQuote') ? (['orderQuote'] as const) : []),
+          'installNotice',
+        ],
         /*
          * 목표를 흐름에서 뽑는다 — 사업구분을 나중에 기설치 연동으로 바꾼 현장이 이 칸에
          * 서 있으면(스테퍼는 그 칸을 안 그리지만 저장값은 남는다) 고정값 '충전기 수령'이
@@ -313,8 +325,8 @@ export function groupsByStatus(
          * 신청일 칸이 그 상자에 서면서 접수증도 그 옆으로 간다. 넘어가는 조건이 아니라 자리만 바뀐다.
          */
         /* installNotice(충전시설 설치 신고서)는 발주 상자로 옮겼다 (2026-08-31) */
-        /* 설치완료보고서(installReport) 칸은 걷었다 (2026-12-05 직원 요청) — 이미 올린 파일은 DB 에 남는다 */
-        docs: ['photoDone'],
+        /* 설치완료보고서(installReport) 칸은 걷었다 (2026-12-05 직원 요청) — 이미 올린 현장에만 남긴다(파일이 화면에서 사라지지 않게) */
+        docs: ['photoDone', ...(uploaded('installReport') ? (['installReport'] as const) : [])],
         advance: { label: '다음 단계로 진행', target: '개통 및 통신확인', field: 'installConfirmedAt' },
       },
     ],
