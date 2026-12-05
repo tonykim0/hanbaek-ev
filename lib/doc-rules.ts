@@ -329,7 +329,8 @@ export const PROCESS_DOCS = [
    * ★키를 'quote' 로 두지 않았다★ — 그때 계약 서류에 그 키가 있었고(견적서 (SK)), 두 표를 가르는 판정이
    * ★이름이 겹치지 않는다★는 전제 위에 서 있다(isProcessDocKind).
    */
-  { key: 'orderQuote', name: '견적서' },
+  /* 이름만 바꿨다 — 키(orderQuote)와 올린 파일은 그대로다 (2026-12-05 직원 요청 「견적서 → 일렉링크_공사원가조사서(기후부)」) */
+  { key: 'orderQuote', name: '일렉링크_공사원가조사서(기후부)' },
   /*
    * ★설치완료 때 같이 내는 세 장★ (한백 지시 2026-08-26) — 운영사 시스템의 「공통」 묶음이
    * 그렇다: 시공일자 · 설치완료보고서 · 충전시설 설치 신고서 · 전기사용신청 접수증.
@@ -340,7 +341,8 @@ export const PROCESS_DOCS = [
    * ★설치 상자에서 발주 상자로 옮겼다★ (한백 지시 2026-08-31) — 신고는 설치 전에 하는
    * 일이라 설치완료 묶음에 있을 자리가 아니었다.
    */
-  { key: 'installNotice', name: '충전시설 설치 신고서' },
+  /* 이름만 바꿨다 (2026-12-05 직원 요청) — 「(필수)」는 이름일 뿐, 다음 단계로 넘어가는 조건은 아니다 */
+  { key: 'installNotice', name: '지자체 충전시설 설치 신고서(필수)' },
   /* 착공 전에 갖추는 안전서류 묶음 — 한 칸에 여러 장이 붙는다(한백 지시 2026-08-31) */
   { key: 'preStartDocs', name: '착공 전 서류 (TBM일지 · 상시위험성평가 등)' },
   /*
@@ -374,8 +376,9 @@ export const PROCESS_DOCS = [
    * ★받을 기성은 열리는데 내려줄 2차 지급은 안 열린다★(준공완료가 complete_done_at 을
    * 찍는다). 나머지 넷은 관공서 서류라 사업구분과 무관하게 다 받는다(한백 확인).
    */
-  { key: 'completeConfirm', name: '설치완료확인서 (기후부)', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
-  { key: 'costSurvey', name: '원가조사서 (기후부)', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
+  /* 이름만 바꿨다 (2026-12-05 직원 요청) — 키 · 올린 파일 · 준공완료 조건은 그대로 */
+  { key: 'completeConfirm', name: '보조금지급신청서_기후부(설치완료확인서)', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
+  { key: 'costSurvey', name: '기후부_운영사별 공사원가조사서', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
   // 대관서류 — 관공서에 내는 넷. 이름은 실제 파일 이름과 같게 적는다
   /*
    * ★점검과 검사를 한 이름에 담는다★ (한백 지시 2026-09-08). 한전불입은 75kW 미만이면
@@ -385,7 +388,8 @@ export const PROCESS_DOCS = [
    * (한백 지적 2026-09-04), 이 이름은 짧고 괄호가 없어 그 자리가 다시 생기지 않는다.
    * 정기 안전점검이 아니라 ★사용 전★의 것이라는 뜻은 그대로다.
    */
-  { key: 'safety', name: '사용전점검/검사 필증' },
+  /* 이름 (2026-12-05 직원 요청) — 모자분리 전기안전점검 · 한전불입 사용전점검의 필증 둘을 다 적는다 */
+  { key: 'safety', name: '전기안전점검필증 혹은 사용전점검필증' },
   /*
    * ★전기안전점검수수료 영수증 — 협력사가 낸다★ (한백 2026-09-06 「영수증도 협력사쪽에서
    * 업로드하게 해줘. 공정과정에서」). 준공완료 뒤 협력사에게서 받아 그것으로 운영사에
@@ -416,7 +420,8 @@ export const PROCESS_DOCS = [
     only: (c: ProcessDocCtx) => Boolean(c.powerType?.includes('한전불입')),
   },
   { key: 'useInspect', name: '사용검사 필증' },
-  { key: 'asBuilt', name: '준공도면' },
+  /* 이름만 바꿨다 (2026-12-05 직원 요청 「준공도서 → 운영사별 준공도서 엑셀파일」) — 형식은 막지 않는다 */
+  { key: 'asBuilt', name: '운영사별 준공도서 엑셀파일' },
   /*
    * ★운영시작확인서 (프로모션) — SK일렉링크만★ (한백 지시 2026-09-08 「준공서류 접수/검토에서
    * 추가해줘 SK만 해당」). 다른 운영사에는 없는 서류라 칸이 서지 않는다 — 조건은 여기 하나다.
@@ -424,7 +429,8 @@ export const PROCESS_DOCS = [
    */
   { key: 'promoStart', name: '운영시작확인서 (프로모션)', only: (c: ProcessDocCtx) => c.cpo === 'SK일렉링크' },
   { key: 'photoDone', name: '설치완료사진' },
-  { key: 'comm', name: '통신확인' },
+  /* 이름 (2026-12-05 직원 요청) — 플러그링크 현장에만 서는 것은 시공 탭 개통 상자가 정한다(milestones — 이미 올린 파일은 남긴다) */
+  { key: 'comm', name: '통신확인 (플러그링크_deviceid 파일)' },
 ] as const;
 
 /**

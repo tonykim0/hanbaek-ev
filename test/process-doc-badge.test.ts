@@ -39,8 +39,26 @@ describe('배지 분모는 화면이 그리는 서류다', () => {
     expect(link).not.toContain('orderQuote');       // 견적서 — 발주 상자
     expect(link).not.toContain('installNotice');    // 충전시설 설치 신고서 — 발주 상자
     /* 표준 흐름은 그대로 센다 */
-    expect(keys(P(), '환경부')).toContain('orderQuote');
     expect(keys(P(), '환경부')).toContain('installNotice');
+  });
+
+  it('★발주 견적서(일렉링크_공사원가조사서)는 SK 현장에만 — 다른 현장은 이미 올렸을 때만 남는다★', () => {
+    const sk = shownProcessDocs(P(), { ...ctxOf('환경부'), cpo: 'SK일렉링크' }).map((d) => d.key);
+    expect(sk).toContain('orderQuote');
+    expect(keys(P(), '환경부')).not.toContain('orderQuote');
+    expect(keys(P({ docs: [{ kind: 'orderQuote', status: 'uploaded' }] }), '환경부')).toContain('orderQuote');
+  });
+
+  it('★통신확인(플러그링크_deviceid 파일)은 플러그링크 현장에만 — 다른 현장은 이미 올렸을 때만★', () => {
+    expect(keys(P(), '환경부')).toContain('comm'); // ctxOf 의 운영사가 플러그링크다
+    const nice = { ...ctxOf('환경부'), cpo: '나이스인프라' as const };
+    expect(shownProcessDocs(P(), nice).map((d) => d.key)).not.toContain('comm');
+    expect(shownProcessDocs(P({ docs: [{ kind: 'comm', status: 'uploaded' }] }), nice).map((d) => d.key)).toContain('comm');
+  });
+
+  it('★설치완료보고서 칸은 걷었다 — 이미 올린 현장에만 남는다★', () => {
+    expect(keys(P(), '환경부')).not.toContain('installReport');
+    expect(keys(P({ docs: [{ kind: 'installReport', status: 'uploaded' }] }), '환경부')).toContain('installReport');
   });
 
   it('「(환경부)」 준공서류 둘도 사업구분을 따른다 — doc-rules 의 조건이 여기까지 온다', () => {
@@ -49,14 +67,13 @@ describe('배지 분모는 화면이 그리는 서류다', () => {
     expect(keys(P(), '자체투자')).not.toContain('costSurvey');
   });
 
-  it('견적서 (SK) 는 SK 현장의 행위신고 구간에만 센다 (2026-10-13 — 계약 서류에서 옮겼다)', () => {
-    const sk = shownProcessDocs(P(), { ...ctxOf('환경부'), cpo: 'SK일렉링크' }).map((d) => d.key);
-    expect(sk).toContain('skQuote');
-    expect(sk).toContain('orderQuote'); // 발주 견적서와는 다른 서류라 둘 다 선다(한백 확인)
-    expect(keys(P(), '환경부')).not.toContain('skQuote');
-    /* 「대상 아님」을 골라도 칸이 선다 — 행위신고 상자 밖의 따로 선 구역이다 */
-    const groups = groupsByStatus(P({ notifySkippedAt: '2026-10-13' }), { ...ctxOf('환경부'), cpo: 'SK일렉링크' });
-    const own = groups['행위신고']?.find((g) => g.docs?.includes('skQuote'));
+  it('★견적서 (SK) 칸은 걷었다 (2026-12-05) — 이미 올린 SK 현장에만 남는다★', () => {
+    const SK = { ...ctxOf('환경부'), cpo: 'SK일렉링크' as const };
+    expect(shownProcessDocs(P(), SK).map((d) => d.key)).not.toContain('skQuote');
+    const had = P({ docs: [{ kind: 'skQuote', status: 'uploaded' }], notifySkippedAt: '2026-10-13' });
+    expect(shownProcessDocs(had, SK).map((d) => d.key)).toContain('skQuote');
+    /* 「대상 아님」을 골라도 남는다 — 행위신고 상자 밖의 따로 선 구역이다 */
+    const own = groupsByStatus(had, SK)['행위신고']?.find((g) => g.docs?.includes('skQuote'));
     expect(own?.need).toBeUndefined();
   });
 
