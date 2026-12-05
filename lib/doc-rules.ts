@@ -376,8 +376,9 @@ export const PROCESS_DOCS = [
    * ★받을 기성은 열리는데 내려줄 2차 지급은 안 열린다★(준공완료가 complete_done_at 을
    * 찍는다). 나머지 넷은 관공서 서류라 사업구분과 무관하게 다 받는다(한백 확인).
    */
-  { key: 'completeConfirm', name: '설치완료확인서 (기후부)', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
-  { key: 'costSurvey', name: '원가조사서 (기후부)', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
+  /* 이름만 바꿨다 (2026-12-05 직원 요청) — 키 · 올린 파일 · 준공완료 조건은 그대로 */
+  { key: 'completeConfirm', name: '보조금지급신청서_기후부(설치완료확인서)', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
+  { key: 'costSurvey', name: '기후부_운영사별 공사원가조사서', only: (c: ProcessDocCtx) => subsidized(c.bizType) },
   // 대관서류 — 관공서에 내는 넷. 이름은 실제 파일 이름과 같게 적는다
   /*
    * ★점검과 검사를 한 이름에 담는다★ (한백 지시 2026-09-08). 한전불입은 75kW 미만이면
@@ -387,7 +388,8 @@ export const PROCESS_DOCS = [
    * (한백 지적 2026-09-04), 이 이름은 짧고 괄호가 없어 그 자리가 다시 생기지 않는다.
    * 정기 안전점검이 아니라 ★사용 전★의 것이라는 뜻은 그대로다.
    */
-  { key: 'safety', name: '사용전점검/검사 필증' },
+  /* 이름 (2026-12-05 직원 요청) — 모자분리 전기안전점검 · 한전불입 사용전점검의 필증 둘을 다 적는다 */
+  { key: 'safety', name: '전기안전점검필증 혹은 사용전점검필증' },
   /*
    * ★전기안전점검수수료 영수증 — 협력사가 낸다★ (한백 2026-09-06 「영수증도 협력사쪽에서
    * 업로드하게 해줘. 공정과정에서」). 준공완료 뒤 협력사에게서 받아 그것으로 운영사에
@@ -418,7 +420,8 @@ export const PROCESS_DOCS = [
     only: (c: ProcessDocCtx) => Boolean(c.powerType?.includes('한전불입')),
   },
   { key: 'useInspect', name: '사용검사 필증' },
-  { key: 'asBuilt', name: '준공도면' },
+  /* 이름만 바꿨다 (2026-12-05 직원 요청 「준공도서 → 운영사별 준공도서 엑셀파일」) — 형식은 막지 않는다 */
+  { key: 'asBuilt', name: '운영사별 준공도서 엑셀파일' },
   /*
    * ★운영시작확인서 (프로모션) — SK일렉링크만★ (한백 지시 2026-09-08 「준공서류 접수/검토에서
    * 추가해줘 SK만 해당」). 다른 운영사에는 없는 서류라 칸이 서지 않는다 — 조건은 여기 하나다.
