@@ -343,7 +343,8 @@ export function groupsByStatus(
         title: '전기연결 · 사용검사',
         rows: [
           { label: '전기사용신청일', field: 'elecApplyDate', value: p.elecApplyDate },
-          { label: '사용전점검/검사일', field: 'safetyCheckDate', value: p.safetyCheckDate },
+          /* 이름만 바꿨다 (2026-12-05 직원 요청) — 모자분리는 전기안전점검, 한전불입은 사용전검사라 둘을 다 적는다. 칸은 safetyCheckDate 그대로 */
+          { label: '전기안전점검 혹은 사용전검사', field: 'safetyCheckDate', value: p.safetyCheckDate },
           ...(kepcoWork
             ? ([
               { label: '한전 외선공사일', field: 'kepcoLineDate', value: p.kepcoLineDate },
@@ -362,7 +363,11 @@ export function groupsByStatus(
           { label: '개통완료일', field: 'openDate', value: p.openDate },
         ],
         /* 한전시설부담금은 위 「전기연결 · 사용검사」 상자로 옮겼다 — 불입금 납부는 사용전점검 앞의 일이다(2026-11-05) */
-        docs: ['comm'],
+        /*
+         * ★통신확인(플러그링크_deviceid 파일)은 플러그링크 현장에만★ (2026-12-05 직원 요청).
+         * 다른 운영사 현장도 이미 올린 파일이 있으면 남긴다 — 칸을 없애면 그 파일이 화면에서 사라진다.
+         */
+        docs: ctx.cpo === '플러그링크' || uploaded('comm') ? ['comm'] : [],
         /* 「개통완료」 칸을 걷었다(2026-08-31) — 개통을 마치면 곧바로 준공서류 칸이 열린다 */
         advance: { label: '다음 단계로 진행', target: '준공서류 접수/검토', field: 'openDoneAt' },
       },

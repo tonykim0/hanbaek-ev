@@ -239,7 +239,7 @@ export const DATE_COLS: Partial<Record<ColKey, DateCol>> = {
     field: 'installDoneDate', name: '설치완료일', date: (p) => m(p).installDoneDate, done: (p) => m(p).installConfirmed,
   },
   elecApply: { field: 'elecApplyDate', name: '전기사용신청일', date: (p) => m(p).elecApplyDate },
-  safetyCheck: { field: 'safetyCheckDate', name: '사용전점검/검사일', date: (p) => m(p).safetyCheckDate },
+  safetyCheck: { field: 'safetyCheckDate', name: '전기안전점검 혹은 사용전검사', date: (p) => m(p).safetyCheckDate },
   kepcoLine: { field: 'kepcoLineDate', name: '한전 외선공사일', date: (p) => m(p).kepcoLineDate, na: noKepco },
   meter: { field: 'meterDate', name: '계량기 부설일', date: (p) => m(p).meterDate, na: noKepco },
   useInspectApply: { field: 'useInspectApplyDate', name: '지자체 사용검사 신청일', date: (p) => m(p).useInspectApplyDate },

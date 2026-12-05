@@ -426,7 +426,8 @@ export const PROCESS_DOCS = [
    */
   { key: 'promoStart', name: '운영시작확인서 (프로모션)', only: (c: ProcessDocCtx) => c.cpo === 'SK일렉링크' },
   { key: 'photoDone', name: '설치완료사진' },
-  { key: 'comm', name: '통신확인' },
+  /* 이름 (2026-12-05 직원 요청) — 플러그링크 현장에만 서는 것은 시공 탭 개통 상자가 정한다(milestones — 이미 올린 파일은 남긴다) */
+  { key: 'comm', name: '통신확인 (플러그링크_deviceid 파일)' },
 ] as const;
 
 /**

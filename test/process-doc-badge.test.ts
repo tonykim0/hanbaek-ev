@@ -49,6 +49,13 @@ describe('배지 분모는 화면이 그리는 서류다', () => {
     expect(keys(P({ docs: [{ kind: 'orderQuote', status: 'uploaded' }] }), '환경부')).toContain('orderQuote');
   });
 
+  it('★통신확인(플러그링크_deviceid 파일)은 플러그링크 현장에만 — 다른 현장은 이미 올렸을 때만★', () => {
+    expect(keys(P(), '환경부')).toContain('comm'); // ctxOf 의 운영사가 플러그링크다
+    const nice = { ...ctxOf('환경부'), cpo: '나이스인프라' as const };
+    expect(shownProcessDocs(P(), nice).map((d) => d.key)).not.toContain('comm');
+    expect(shownProcessDocs(P({ docs: [{ kind: 'comm', status: 'uploaded' }] }), nice).map((d) => d.key)).toContain('comm');
+  });
+
   it('★설치완료보고서 칸은 걷었다 — 이미 올린 현장에만 남는다★', () => {
     expect(keys(P(), '환경부')).not.toContain('installReport');
     expect(keys(P({ docs: [{ kind: 'installReport', status: 'uploaded' }] }), '환경부')).toContain('installReport');
