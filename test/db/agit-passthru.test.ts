@@ -118,7 +118,7 @@ async function sweep() {
   await db.delete(agentMessages).where(and(eq(agentMessages.agentId, 'settlement'), sql`${agentMessages.meta}->>'remind' = ${KEY}`));
   await db.delete(notifications).where(and(eq(notifications.agentId, 'settlement'), like(notifications.title, '패스스루 집행 상신 — 98년 3월%')));
   await db.delete(agentMessages).where(and(eq(agentMessages.agentId, 'settlement'), like(agentMessages.body, '3월 27일 패스스루 열린구매%')));
-  await db.delete(auditLog).where(and(eq(auditLog.field, '정산 담당'), gte(auditLog.at, started)));
+  await db.delete(auditLog).where(and(eq(auditLog.field, '영업비 및 기타 정산 담당'), gte(auditLog.at, started)));
   await db.delete(auditLog).where(and(eq(auditLog.field, '아지트'), gte(auditLog.at, started)));
 }
 

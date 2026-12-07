@@ -25,6 +25,9 @@
  * 옵션: --dry 쓰는 칸만 채우고 올리지 않는다(콘솔도 「올리는 중」으로 세우지 않는다 · 쓰는 칸은 그대로 둔다) · --console <주소>(기본 운영) ·
  *       --cdp <주소>(이미 떠 있는 브라우저에 붙는다) · --mark <글>(시험 표시를 첫 줄 끝에) · --no-cc(긴급 글의 cc 멘션을 넣지 않는다 — 시험).
  * ★시험할 때 재무팀을 부르지 않는다★(한백 「Skip the finance mention」) — 긴급 글 시험은 --no-cc 나 --dry 로.
+ * ★이 길은 이 창에 로그인한 아지트 계정으로 올린다★ — 콘솔은 시공비 글을 시공비 정산 담당 화면에 연결한 사람의 계정으로 올리지만(2026-12-07
+ * lib/agents/settle-desk) 이 창은 한백의 맥 창 하나다. 시공비 글을 이 길로 올리면 그 사람의 이름으로 올라가므로 시공비 글은 그 담당자에게 먼저
+ * 묻는다(요청 담당은 콘솔이 글마다 그 담당의 것을 준다).
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -227,7 +230,7 @@ async function main() {
 
   /* 올릴 초안 — 구분마다 하나(영업비 먼저) · 초안이 없는 구분(missing) */
   const found = await api<{
-    posts?: { post: Draft; template: string }[]; missing?: Kind[]; assignees?: string[]; error?: string;
+    posts?: { post: Draft; template: string; assignees?: string[] }[]; missing?: Kind[]; assignees?: string[]; error?: string;
   }>(consoleTab, `/api/agit/posts?payDate=${a.payDate}${a.kind ? `&kind=${encodeURIComponent(a.kind)}` : ''}`);
   if (found.status !== 200) throw new Error(`초안을 찾지 못했다 — ${found.json.error ?? found.status}`);
   const posts = found.json.posts ?? [];
@@ -243,8 +246,8 @@ async function main() {
   }
 
   const outs: Outcome[] = [];
-  for (const { post, template } of posts) {
-    outs.push(await postOne(a, browser, consoleTab, post, { template, assignees: found.json.assignees ?? [] }));
+  for (const { post, template, assignees } of posts) {
+    outs.push(await postOne(a, browser, consoleTab, post, { template, assignees: assignees ?? found.json.assignees ?? [] }));
   }
 
   /* 한백이 바로 보게 — 올린 글을 그 탭에 연다(마지막 탭만 남기고 앞의 아지트 탭은 닫는다). --dry 면 쓰는 칸들을 그대로 둔다 */

@@ -14,6 +14,9 @@
  *   못 올리면 까닭을 남겨 「못 올림」 — ★「작성하기」를 누른 뒤에 멈췄으면 까닭 머리에 「아지트에 올라갔는지 먼저 확인」★(두 번 올리지 않게).
  *   아지트가 로그인 화면으로 보내면 연결을 「풀림」으로 적는다(카드 · 연결 줄이 「다시 연결」을 말한다).
  * 거래명세서 PDF 는 승인한 한백의 콘솔 로그인(그 요청의 쿠키)으로 서버 브라우저가 그 화면을 인쇄한다(lib/agit/statement-pdf).
+ * ★어느 아지트 계정으로 올리는가는 글의 구분이 정한다★(2026-12-07 정산 담당을 둘로 — lib/agents/settle-desk deskOfAgitKind): 시공비 글은 시공비
+ * 정산 담당 화면에 연결한 계정 · 요청 담당으로, 나머지(영업비 · 위탁운영수수료 · 패스스루)는 영업비 및 기타 정산 담당의 것으로. 누가 승인했든
+ * (카드 · 대화) 같다 — 시공비 글이 다른 사람의 이름으로 올라가지 않게.
  */
 import { getRepository } from '@/lib/data';
 import { background } from '@/lib/background';
@@ -27,7 +30,8 @@ import { agitFeeBundleOf, FEE_PAYEE_MISSING } from './fee';
 import { loadAgitBundleInput, loadAgitKinds, loadAgitPostDraft } from './load';
 import { today } from '@/lib/date';
 import { agitPassthruBundleOf } from './passthru';
-import { AGIT_FEE_KIND, AGIT_PASSTHRU_KIND, agitTemplateOf, isPayoutKind, type AgitPostRecord } from './post';
+import { AGIT_FEE_KIND, AGIT_PASSTHRU_KIND, agitTemplateOf, isPayoutKind, type AgitKind, type AgitPostRecord } from './post';
+import { deskOfAgitKind, deskScreen } from '@/lib/agents/settle-desk';
 import { renderAgitFiles } from './statement-pdf';
 import { AgitSignedOut, type ComposeCheck } from './compose';
 import { postAsHanbaek } from './agit-web';
@@ -52,6 +56,13 @@ export interface PublishContext {
   noCc?: boolean;
 }
 
+/** 그 글을 맡은 정산 담당 — 아지트 연결 줄 · 요청 담당 · 로그인을 그 담당의 것으로 쓴다 */
+const deskIdOf = (kind: AgitKind): string => deskOfAgitKind(kind).id;
+
+/** 요청 담당이 비었을 때의 말 — 어느 담당 화면에서 넣는지까지 */
+const assigneesMissing = (kind: AgitKind): string =>
+  `아지트 요청 담당 미지정 — ${deskScreen(deskOfAgitKind(kind))}의 「요청 담당」에서 아지트 ID 를 넣어 주세요.`;
+
 /**
  * 올리기 시작 — 지금 금액으로 다시 지어 본 글(seen)과 같으면 「올리는 중」으로 세우고 쓸 글 · 글양식 · 요청 담당을 준다. 다르면 초안을
  * 고쳐 두고 AgitChanged. 이미 올린 글 · 올리는 중 · 요청 담당 미지정 · 지급 0건은 사람 말로 던진다.
@@ -63,9 +74,9 @@ export async function claimAgitForPosting(actor: Actor, id: string, seen: string
   const post = await repo.getAgitPost(actor, id);
   if (!post) throw new Error('아지트 글 초안을 찾을 수 없습니다.');
   if (post.status === 'posted') throw new Error('이미 아지트에 올린 글입니다.');
-  const hook = await repo.getAgitHook(actor);
+  const hook = await repo.getAgitHook(actor, deskIdOf(post.kind));
   const { assignees } = hook;
-  if (assignees.length === 0) throw new Error('아지트 요청 담당 미지정 — 「요청 담당」에서 아지트 ID 를 넣어 주세요.');
+  if (assignees.length === 0) throw new Error(assigneesMissing(post.kind));
   /* 위탁운영수수료 글의 엑셀에는 플러그링크 계좌가 든다 — 없으면 시작하지 않는다(카드의 단추 이름과 같은 말) */
   if (post.kind === AGIT_FEE_KIND && !hook.feePayee) throw new Error(FEE_PAYEE_MISSING);
   const draft = await loadAgitPostDraft(actor, post);
@@ -104,7 +115,7 @@ export async function agitPostFilesOf(actor: Actor, post: AgitPostRecord, ctx: P
   }
   if (!isPayoutKind(post.kind)) {
     if (!post.fee) throw new Error('위탁운영수수료 글의 세금계산서 재료가 없습니다 — 정산 담당에게 세금계산서를 다시 넘겨 주세요.');
-    const { feePayee } = await getRepository().getAgitHook(actor);
+    const { feePayee } = await getRepository().getAgitHook(actor, deskIdOf(post.kind));
     if (!feePayee) throw new Error(FEE_PAYEE_MISSING);
     const plan = agitFeeBundleOf(post.payDate, post.fee, feePayee);
     const { zip, image } = await agitFeeFilesOf(plan, { render, file: (url) => fetchOurBlob(url) });
@@ -129,11 +140,12 @@ async function filesOf(actor: Actor, post: AgitPostRecord, kind: PayoutKind, ctx
 async function runOne(actor: Actor, claimed: { post: AgitPostRecord; template: string; assignees: string[] }, ctx: PublishContext): Promise<void> {
   const repo = getRepository();
   const { post } = claimed;
+  const agentId = deskIdOf(post.kind);
   const startedAt = Date.now();
   let submitted = false;
   let sessionAt: Date | null = null;
   try {
-    const session = await repo.agitSessionFor(actor);
+    const session = await repo.agitSessionFor(actor, agentId);
     sessionAt = session.at;
     const files = await agitPostFilesOf(actor, post, ctx);
     const out = await postAsHanbaek({
@@ -142,7 +154,7 @@ async function runOne(actor: Actor, claimed: { post: AgitPostRecord; template: s
       onSubmit: () => { submitted = true; },
     });
     if (out.dry) throw new Error('시험이 아닌데 올리지 않았습니다.');
-    await repo.touchAgitSession({ cookies: out.cookies, at: session.at }, actor).catch((e) => {
+    await repo.touchAgitSession({ cookies: out.cookies, at: session.at, agentId }, actor).catch((e) => {
       console.error('[agit] 로그인 쿠키를 새로 쥐지 못함', e instanceof Error ? e.message : String(e));
     });
     const wall = agitWallOf(out.url);
@@ -157,7 +169,7 @@ async function runOne(actor: Actor, claimed: { post: AgitPostRecord; template: s
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (e instanceof AgitSignedOut && sessionAt) {
-      await repo.expireAgitSession({ why: message, at: sessionAt }, actor).catch(() => undefined);
+      await repo.expireAgitSession({ why: message, at: sessionAt, agentId }, actor).catch(() => undefined);
     }
     const why = `${submitted ? '「작성하기」를 누른 뒤 멈춤 — 아지트에 올라갔는지 먼저 확인 · ' : ''}${message}`;
     /* 감시가 본다 — 아지트 화면이 바뀌어 고르개가 어긋난 것도 여기로 온다 */
@@ -179,8 +191,14 @@ export interface PublishResult {
  */
 export async function startAgitPublish(actor: Actor, posts: Array<{ id: string; seen: string }>, ctx: PublishContext): Promise<PublishResult> {
   const repo = getRepository();
-  /* 연결이 없거나 풀렸으면 시작하지 않는다 — 「올리는 중」으로 세웠다가 곧 「못 올림」이 되지 않게 */
-  await repo.agitSessionFor(actor);
+  /* 연결이 없거나 풀렸으면 시작하지 않는다 — 「올리는 중」으로 세웠다가 곧 「못 올림」이 되지 않게. 글마다 맡은 담당의 연결을 본다(한 번에
+   * 두 담당의 글이 오는 일은 없지만 — 카드는 한 장 · 대화는 그 담당의 구분만 — 오면 둘 다 본다) */
+  const desks = new Set<string>();
+  for (const p of posts) {
+    const post = await repo.getAgitPost(actor, p.id);
+    if (post) desks.add(deskIdOf(post.kind));
+  }
+  for (const agentId of desks) await repo.agitSessionFor(actor, agentId);
   const started: Array<{ post: AgitPostRecord; template: string; assignees: string[] }> = [];
   const skipped: PublishResult['skipped'] = [];
   for (const p of posts) {
@@ -207,11 +225,12 @@ export async function dryAgitPublish(actor: Actor, id: string, ctx: PublishConte
   const repo = getRepository();
   const post = await repo.getAgitPost(actor, id);
   if (!post) throw new Error('아지트 글 초안을 찾을 수 없습니다.');
-  const { assignees } = await repo.getAgitHook(actor);
-  if (assignees.length === 0) throw new Error('아지트 요청 담당 미지정 — 「요청 담당」에서 아지트 ID 를 넣어 주세요.');
+  const agentId = deskIdOf(post.kind);
+  const { assignees } = await repo.getAgitHook(actor, agentId);
+  if (assignees.length === 0) throw new Error(assigneesMissing(post.kind));
   const draft = await loadAgitPostDraft(actor, post);
   if (draft.blocked) throw new Error(draft.blocked);
-  const session = await repo.agitSessionFor(actor);
+  const session = await repo.agitSessionFor(actor, agentId);
   const files = await agitPostFilesOf(actor, post, ctx);
   try {
     const out = await postAsHanbaek({
@@ -219,10 +238,10 @@ export async function dryAgitPublish(actor: Actor, id: string, ctx: PublishConte
       png: files.png, zip: files.zip, mark: ctx.mark ?? null, noCc: ctx.noCc ?? true, dry: true,
     });
     if (!out.dry) throw new Error('시험인데 올렸습니다.');
-    await repo.touchAgitSession({ cookies: out.cookies, at: session.at }, actor).catch(() => undefined);
+    await repo.touchAgitSession({ cookies: out.cookies, at: session.at, agentId }, actor).catch(() => undefined);
     return { check: out.check, shot: Buffer.from(out.shot).toString('base64') };
   } catch (e) {
-    if (e instanceof AgitSignedOut) await repo.expireAgitSession({ why: e.message, at: session.at }, actor).catch(() => undefined);
+    if (e instanceof AgitSignedOut) await repo.expireAgitSession({ why: e.message, at: session.at, agentId }, actor).catch(() => undefined);
     throw e;
   }
 }

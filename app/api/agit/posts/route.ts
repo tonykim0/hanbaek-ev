@@ -5,6 +5,8 @@
  *
  * 글은 결제일 × 구분(영업비 · 시공비)마다 하나다(한백 같은 날 「seperate post … 영업위탁수수료 -> 시공비」) — posts 는 구분마다 하나씩 영업비
  * 먼저. missing 은 그날 나가는 구분인데 안 올린 초안도 올린 글도 없는 것 — 정산 담당에게 그 초안을 올려 달라고 한다.
+ * 요청 담당은 글마다다(posts[].assignees — 그 구분을 맡은 정산 담당의 것, 2026-12-07 lib/agents/settle-desk). 맨 위 assignees 는 영업비 및
+ * 기타 정산 담당의 것(그전 스크립트가 읽던 자리).
  */
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/guard';
@@ -13,6 +15,7 @@ import { getRepository } from '@/lib/data';
 import { isUnexpectedError } from '@/lib/api/errors';
 import { AGIT_POST_KINDS, agitKindOf, agitTemplateOf } from '@/lib/agit/post';
 import { loadAgitKinds } from '@/lib/agit/load';
+import { deskOfAgitKind, SETTLE_DESKS } from '@/lib/agents/settle-desk';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,15 +36,16 @@ export async function GET(request: Request) {
     const actor = actorOf(session);
     const repo = getRepository();
     const open = (await repo.openAgitPosts(actor, payDate)).filter((p) => !only || p.kind === agitKindOf(only));
-    const hook = await repo.getAgitHook(actor);
+    const hooks = new Map<string, string[]>();
+    for (const d of SETTLE_DESKS) hooks.set(d.id, (await repo.getAgitHook(actor, d.id)).assignees);
     /* 나가는 구분 중 초안이 없는 것 — 올린 글이 있으면 빠진 게 아니다 */
     const kinds = (await loadAgitKinds(actor, payDate)).filter((k) => !only || k === only);
     const posted = await repo.postedAgitKinds(actor, payDate);
     const missing = kinds.filter((k) => !open.some((p) => p.kind === k) && !posted.includes(k));
     return NextResponse.json({
-      posts: open.map((post) => ({ post, template: agitTemplateOf(post.urgent) })),
+      posts: open.map((post) => ({ post, template: agitTemplateOf(post.urgent), assignees: hooks.get(deskOfAgitKind(post.kind).id) ?? [] })),
       missing,
-      assignees: hook.assignees,
+      assignees: hooks.get(SETTLE_DESKS[0].id) ?? [],
     });
   } catch (e) {
     if (isUnexpectedError(e)) {

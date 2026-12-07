@@ -43,6 +43,7 @@ import { shiftDay, weekRange } from '@/lib/agents/weeks';
 import { AgentMark, Clip, FileChip, LINK, Spark } from './kit';
 import { MailCard } from './MailCard';
 import { AgitCard, type AgitAccountState } from './AgitCard';
+import { deskOfAgitKind } from '@/lib/agents/settle-desk';
 import type { AgitPostRecord } from '@/lib/agit/post';
 import { BLOB_ACCESS, fileHref } from '@/lib/blob/path';
 
@@ -94,8 +95,11 @@ export function AgentRoom({ agentId, agentName, home, messages, mails, connected
   /** 한 주를 골랐을 때 — 그 주와, 대화 사이에 끼는 일 */
   week: { start: string; end: string; events: AgentEvent[] } | null;
   today: string;
-  /** 정산 담당(전기차)만 — 실린 말에 딸린 아지트 글 초안 · 아지트 계정(로그인을 쥐었나 · 풀렸나) · 요청 담당 */
-  agit?: { posts: AgitPostRecord[]; account: AgitAccountState; assignees: string[] };
+  /**
+   * 정산 담당(전기차)만 — 실린 말에 딸린 아지트 글 초안과 정산 담당마다의 아지트 계정(로그인을 쥐었나 · 풀렸나) · 요청 담당. 글은 그 구분을
+   * 맡은 담당의 계정으로 올라가므로 카드는 그 담당의 것을 본다(lib/agents/settle-desk deskOfAgitKind)
+   */
+  agit?: { posts: AgitPostRecord[]; desks: Record<string, { account: AgitAccountState; assignees: string[] }> };
 }) {
   const router = useRouter();
   const [list, setList] = useState(messages);
@@ -284,14 +288,19 @@ export function AgentRoom({ agentId, agentName, home, messages, mails, connected
   for (const a of agit?.posts ?? []) {
     if (a.messageId && shown.has(a.messageId)) agitOf.set(a.messageId, [...(agitOf.get(a.messageId) ?? []), a]);
   }
-  const agitCard = (a: AgitPostRecord) => (
-    <AgitCard
-      key={a.id}
-      post={a}
-      assignees={agit?.assignees ?? []}
-      account={agit?.account ?? { connected: false, expired: null, feePayee: false }}
-    />
-  );
+  const agitCard = (a: AgitPostRecord) => {
+    const desk = deskOfAgitKind(a.kind);
+    const own = agit?.desks[desk.id];
+    return (
+      <AgitCard
+        key={a.id}
+        post={a}
+        assignees={own?.assignees ?? []}
+        account={own?.account ?? { connected: false, login: null, expired: null, feePayee: false }}
+        owner={desk.id === agentId ? null : desk.name}
+      />
+    );
+  };
   const pendingMails = mailList.filter((m) => m.status === 'draft' || m.status === 'failed').length;
 
   /* 말 · 일 · 따로 선 초안을 시각 순으로 — 날이 바뀌면 가름줄 */

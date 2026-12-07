@@ -12,6 +12,7 @@
 import { OVERDUE_DAYS } from '@/lib/todo-types';
 import type { Biz } from '@/lib/biz';
 import type { Agent, AgentHeadline } from '@/types/agents';
+import { settleDeskOf } from '@/lib/agents/settle-desk';
 import type { Tone } from '@/components/ui';
 
 export type AgentState = 'stop' | 'warn' | 'ok' | 'idle';
@@ -53,6 +54,12 @@ export function roleLineOf(agent: Agent): string {
     case 'strategy': return '시장 정보 · 전략 · 기획';
     case 'operator': return '현장 진행 · 운영사 소통';
     case 'owner': return '현장 진행 · 사업자 소통';
-    case 'settlement': return '기성 수금 · 협력사 지급 · 열린구매';
+    case 'settlement': {
+      /* 전기차 정산 담당은 둘이다(lib/agents/settle-desk — 2026-12-07) — 맡은 구분을 적는다. 태양광 정산 담당은 그대로 */
+      const desk = settleDeskOf(agent);
+      if (!desk) return '기성 수금 · 협력사 지급 · 열린구매';
+      const extra = desk.agit.filter((k) => !(desk.payout as readonly string[]).includes(k));
+      return [...(desk.receivables ? ['기성 수금'] : []), `${desk.payout.join(' · ')} 지급 · 열린구매`, ...extra].join(' · ');
+    }
   }
 }

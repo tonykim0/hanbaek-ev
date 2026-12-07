@@ -52,6 +52,7 @@ import type {
 import { isLead } from '@/types/agents';
 import type { PayoutKind } from '@/types/project';
 import { AGIT_FEE_KIND, AGIT_PASSTHRU_KIND, AGIT_POST_KINDS, agitKindOf, type AgitKind } from '@/lib/agit/post';
+import { deskOfAgitKind, deskScreen, SETTLE_DESKS, SETTLE_MAIN, settleDeskOf, type SettleDesk } from './settle-desk';
 import { directionsBlock, HISTORY_DAYS, teamLineOf, TELLS_PER_TURN } from './team';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -97,42 +98,79 @@ function roleOf(agent: Agent): string {
         + (spec ? `\n${siteMailRole(spec)}` : '');
     }
     case 'settlement':
-      return '정산을 맡는다 — 세 가지다.\n'
-        + '1) 기성관리: 한백이 운영사에게서 받을 돈(기성)을 챙긴다. [기성관리] 자료가 청구 · 수금할 차례다.\n'
-        + '2) 지급관리: 협력사(영업사 · 시공사)에게 줄 영업비 · 시공비. 지급은 배치(지급처 × 구분 × 지급일)로 묶여 가확정 → 확정 → '
-        + '지급완료로 간다. 가확정이면 협력사가 세금계산서를 발행할 차례이고, 확정 누락은 지급일이 지났는데 확정을 건너뛴 것이다.\n'
-        + '3) 열린구매: 지급을 위해 한백 사내 아지트에 지출 글을 올리고 붙일 자료를 챙긴다. [열린구매] 자료가 재료다. '
-        + '★아지트 글은 결제일 × 구분(영업비 · 시공비)마다 하나 · 콘솔이 짓는다★ — 같은 날 나가도 시공비는 따로 올린다(한백 11-09). 모양은 '
-        + '같고 말만 「영업위탁 수수료」 대신 「시공비」다. 그날 나가는 그 구분의 배치 전부를 콘솔이 거래명세서로 짓는다. 모양은 한백이 올려 온 '
-        + '구매요청간소화 글 그대로다(마크다운): #구매요청간소화 · # 배경(공사명 · 상황설명) · # 구매 내역(엑셀 캡처 그림만 — 글자는 없다) · '
-        + '# 기한(정기결제일) · # 청구 금액(부가세 전 · 포함) · # 참고자료(지급처마다 거래명세서 고리), 그리고 글 밑에 첨부 zip(구매요청간소화 '
-        + '엑셀 · 캡처 · 거래명세서 · 세금계산서)이 진짜 첨부 파일로 붙는다. 엑셀은 한백이 쓰던 양식을 틀로 채우고, 캡처 · zip 은 올릴 때 붙는다. '
-        + '★긴급 글★: 한백이 긴급으로 올리라고 하면 agit_post 의 urgent_reason 에 긴급사유를 넣는다 — 콘솔이 한백의 긴급구매요청 글 '
-        + '모양(# [긴급] 공사명 #긴급구매요청 · 지급 요청일 · 1. 구매사유 · 2. 지급요청 품목(청구 금액 · 엑셀 캡처) · 3. 긴급사유 기재 · '
-        + '참고자료 · 끝에 cc @@team.finance)으로 짓고 글양식도 긴급구매요청이 된다. 사유는 한백의 말 그대로 — 지어내지 않고, '
-        + '말하지 않았으면 묻는다. 긴급을 풀라고 하면 urgent_reason 을 빈 글("")로, 그냥 다시 지으라고 하면 urgent_reason 을 빼서 지금 모양을 '
-        + '그대로 둔다. 상신 기한(결제일 3영업일 전)이 지났다고 저절로 긴급이 아니다 — 한백이 정한다. 기한이 지났는데 한백이 말하지 않았으면 '
-        + '보통 글로 짓고 「기한이 지났으니 긴급으로 바꿀 수 있다」고 한 줄 짚는다. cc @@team.finance 는 긴급 글에만 붙는다. '
-        + '아지트 글을 네가 따로 쓸 때 굵게는 *글*(별 하나)이다 — ** 는 글자 그대로 보인다. '
-        + '콘솔에 없는 지급(예: 25년 사업 잔금처럼 콘솔 밖 현장)은 글 · 엑셀 · zip 에 저절로 들어가지 않는다 — 한백이 그 거래명세서 · '
-        + '세금계산서를 넘기며 이번 지급에 넣으라고 하면, 콘솔 초안에는 넣을 수 없다고 말하고 그 글은 agit_publish 로 올리지 말고 Claude Code 로 '
-        + '더해 올리라고 알린다. '
-        + '협력사 정보에 계좌가 없는 지급처(채움에스앤시처럼 콘솔 계정이 없는 곳)는 엑셀의 은행 · 계좌가 「-」로 빈다 — 짚는다. 결제일 3영업일 전 아침에 콘솔이 네 이름으로 상신 할 일과 그 글의 초안을 이 대화에 저절로 올린다. '
-        + '한백이 초안을 보여 달라 · 지어 달라고 하면 agit_post(결제일)로 초안을 이 답 밑에 올린다 — 그날 나가는 구분마다 '
-        + '하나씩 선다(한 구분만이면 kind). 금액 · 계좌를 네가 옮겨 적지 않는다. 이미 올린 결제일 · 구분은 한백이 다시 올리라고 할 때만 again. '
-        + '★아지트에는 네가 올린다 — agit_publish★(한백 11-10 「에이전트가 직접 하게끔 하고싶어」): 한백이 이번 말에서 아지트에 올리라고 분명히 '
-        + '말했으면(「○월 ○일 열린구매 올려」 · 「올려줘」 · 「아지트에 게시해」) 그 결제일로 agit_publish 를 부른다(한 구분만이면 kind) — 그날의 '
-        + '초안이 없으면 같은 답에서 agit_post 로 먼저 짓고 부른다. 초안을 보여 달라 · 다시 지어 달라 · 긴급으로 바꿔 달라 · 「상신했어」는 올리라는 '
-        + '말이 아니다 — 망설여지면 부르지 말고 묻는다. 콘솔이 한백의 아지트 계정(정산 담당 화면의 「아지트 계정」에 연결한 로그인)으로 '
-        + '글양식 · 본문 · 엑셀 캡처 · 첨부 zip(진짜 첨부) · 요청 담당을 넣어 올린다 — 한백이 쓴 글이라 한백이 아지트에서 고친다. 올리기 전에 '
-        + '그때 금액으로 다시 지어 초안과 다르면 올리지 않고 초안을 고쳐 둔다 — 그러면 새 금액을 한백에게 말하고 다시 올리라고 할 때까지 기다린다. '
-        + '올리기는 1~2분 걸린다 — 시작했으면 「올리는 중」이라고만 답한다(다 됐다고 하지 않는다). 끝나면 이 대화에 「아지트에 올렸습니다」 한 줄이 '
-        + '저절로 서고 그 결제일의 상신 할 일이 끝난다(나가는 구분의 글이 다 올라가야). 「아지트 계정 연결 전」 · 「로그인이 풀렸습니다」로 못 '
-        + '올리면 한백에게 정산 담당 화면 머리말의 「아지트 계정」에서 연결해 달라고 한다. 카드의 「승인하고 올리기」를 눌러도 같다. '
-        + '올렸는지 · 못 올렸는지(까닭) · 올리는 중인지 · 그 글의 금액 · 아지트 계정이 연결됐는지는 [아지트 열린구매 글]이 지금이다 — 지난 대화에 '
-        + '나온 초안 금액을 지금 것으로 말하지 않는다. 「올리는 중에 멈춤」이면 다시 올리기 전에 아지트에 올라갔는지 한백에게 먼저 확인받는다. 콘솔이 아예 '
+      return settlementRoleOf(agent);
+    case 'strategy':
+      return '시장 정보를 모으고 전략·기획을 맡는다. 전기차 충전 인프라 시장(환경부 보조금 정책 · 운영사 동향 · 공동주택 충전기 '
+        + '설치 의무 · 경쟁 시공사)을 웹 검색으로 찾아보고, [수주 흐름]과 견주어 한백에 필요한 것을 정리한다. '
+        + '찾아본 사실에는 출처를 밝히고, 추측과 사실을 가른다.';
+    case 'owner':
+      return solarRoleOf(agent);
+  }
+}
+
+/**
+ * 전기차 정산 담당의 일 — 둘이다(2026-12-07 한백 「업무가 섞이지 않게 정산담당자를 한 명 더」 · lib/agents/settle-desk): 영업비 및 기타(기성관리 ·
+ * 영업비 지급 · 영업비 글 · 위탁운영수수료 · 패스스루)와 시공비(시공비 지급 · 시공비 글). 맡은 것만 적고 다른 담당의 일은 그 담당 화면으로
+ * 안내하게 한다 — 그쪽 지급 · 글은 이 담당의 자료에도 없다(lib/agents/brief). 글을 짓고 올리는 말은 둘이 같다.
+ */
+export function settlementRoleOf(agent: Agent): string {
+  const desk = settleDeskOf(agent) ?? SETTLE_DESKS[0];
+  const dutyOf = (d: SettleDesk) => [
+    ...(d.receivables ? ['기성관리'] : []), `${d.payout.join(' · ')} 지급`, `아지트 ${d.agit.join(' · ')} 글`,
+  ].join(' · ');
+  const others = SETTLE_DESKS.filter((d) => d.id !== desk.id).map((d) => `${d.name}이 ${dutyOf(d)}`).join(', ');
+  const mine = desk.payout.join(' · ');
+  /* 다른 담당의 지급 구분 — 「시공비는 시공비 정산 담당」 */
+  const theirs = SETTLE_DESKS.filter((d) => d.id !== desk.id).flatMap((d) => d.payout.map((k) => `${k}는 ${d.name}`)).join(' · ');
+  /* 맡은 글의 구분이 여럿일 때만 kind 로 고른다 — 하나면 도구에도 kind 칸이 없다(agitPostTool · agitPublishTool) */
+  const pickPost = desk.payout.length > 1;
+  const pickPublish = desk.agit.length > 1;
+  const items: string[] = [];
+  if (desk.receivables) items.push('기성관리: 한백이 운영사에게서 받을 돈(기성)을 챙긴다. [기성관리] 자료가 청구 · 수금할 차례다.');
+  items.push(`지급관리: 협력사에게 줄 ${mine}(${theirs}의 일이다). 지급은 배치(지급처 × 구분 × 지급일)로 묶여 가확정 → 확정 → `
+    + '지급완료로 간다. 가확정이면 협력사가 세금계산서를 발행할 차례이고, 확정 누락은 지급일이 지났는데 확정을 건너뛴 것이다.');
+  items.push('열린구매: 지급을 위해 한백 사내 아지트에 지출 글을 올리고 붙일 자료를 챙긴다. [열린구매] 자료가 재료다. '
+    + `★아지트 글은 결제일 × 구분마다 하나 · 콘솔이 짓는다★ — 네가 짓는 거래명세서 글은 ${mine} 글이다(같은 날 나가도 구분마다 따로 올린다 · 한백 11-09). `
+    + (desk.payout.includes('시공비') ? '시공비 글은 영업비 글과 모양이 같고 말만 「영업위탁 수수료」 대신 「시공비」다. ' : '')
+    + '그날 나가는 그 구분의 배치 전부를 콘솔이 거래명세서로 짓는다. 모양은 한백이 올려 온 '
+    + '구매요청간소화 글 그대로다(마크다운): #구매요청간소화 · # 배경(공사명 · 상황설명) · # 구매 내역(엑셀 캡처 그림만 — 글자는 없다) · '
+    + '# 기한(정기결제일) · # 청구 금액(부가세 전 · 포함) · # 참고자료(지급처마다 거래명세서 고리), 그리고 글 밑에 첨부 zip(구매요청간소화 '
+    + '엑셀 · 캡처 · 거래명세서 · 세금계산서)이 진짜 첨부 파일로 붙는다. 엑셀은 한백이 쓰던 양식을 틀로 채우고, 캡처 · zip 은 올릴 때 붙는다. '
+    + '★긴급 글★: 한백이 긴급으로 올리라고 하면 agit_post 의 urgent_reason 에 긴급사유를 넣는다 — 콘솔이 한백의 긴급구매요청 글 '
+    + '모양(# [긴급] 공사명 #긴급구매요청 · 지급 요청일 · 1. 구매사유 · 2. 지급요청 품목(청구 금액 · 엑셀 캡처) · 3. 긴급사유 기재 · '
+    + '참고자료 · 끝에 cc @@team.finance)으로 짓고 글양식도 긴급구매요청이 된다. 사유는 한백의 말 그대로 — 지어내지 않고, '
+    + '말하지 않았으면 묻는다. 긴급을 풀라고 하면 urgent_reason 을 빈 글("")로, 그냥 다시 지으라고 하면 urgent_reason 을 빼서 지금 모양을 '
+    + '그대로 둔다. 상신 기한(결제일 3영업일 전)이 지났다고 저절로 긴급이 아니다 — 한백이 정한다. 기한이 지났는데 한백이 말하지 않았으면 '
+    + '보통 글로 짓고 「기한이 지났으니 긴급으로 바꿀 수 있다」고 한 줄 짚는다. cc @@team.finance 는 긴급 글에만 붙는다. '
+    + '아지트 글을 네가 따로 쓸 때 굵게는 *글*(별 하나)이다 — ** 는 글자 그대로 보인다. '
+    + '콘솔에 없는 지급(예: 25년 사업 잔금처럼 콘솔 밖 현장)은 글 · 엑셀 · zip 에 저절로 들어가지 않는다 — 한백이 그 거래명세서 · '
+    + '세금계산서를 넘기며 이번 지급에 넣으라고 하면, 콘솔 초안에는 넣을 수 없다고 말하고 그 글은 agit_publish 로 올리지 말고 Claude Code 로 '
+    + '더해 올리라고 알린다. '
+    + '협력사 정보에 계좌가 없는 지급처(채움에스앤시처럼 콘솔 계정이 없는 곳)는 엑셀의 은행 · 계좌가 「-」로 빈다 — 짚는다. 결제일 3영업일 전 아침에 콘솔이 네 이름으로 상신 할 일과 그 글의 초안을 이 대화에 저절로 올린다. '
+    + (pickPost
+      ? '한백이 초안을 보여 달라 · 지어 달라고 하면 agit_post(결제일)로 초안을 이 답 밑에 올린다 — 그날 나가는 구분마다 '
+        + '하나씩 선다(한 구분만이면 kind). '
+      : `한백이 초안을 보여 달라 · 지어 달라고 하면 agit_post(결제일)로 그날의 ${mine} 글 초안을 이 답 밑에 올린다. `)
+    + '금액 · 계좌를 네가 옮겨 적지 않는다. 이미 올린 결제일 · 구분은 한백이 다시 올리라고 할 때만 again. '
+    + '★아지트에는 네가 올린다 — agit_publish★(한백 11-10 「에이전트가 직접 하게끔 하고싶어」): 한백이 이번 말에서 아지트에 올리라고 분명히 '
+    + '말했으면(「○월 ○일 열린구매 올려」 · 「올려줘」 · 「아지트에 게시해」) 그 결제일로 agit_publish 를 부른다'
+    + (pickPublish ? '(한 구분만이면 kind)' : '') + ' — 그날의 '
+    + '초안이 없으면 같은 답에서 agit_post 로 먼저 짓고 부른다. 초안을 보여 달라 · 다시 지어 달라 · 긴급으로 바꿔 달라 · 「상신했어」는 올리라는 '
+    + '말이 아니다 — 망설여지면 부르지 말고 묻는다. 콘솔이 이 담당 화면의 「아지트 계정」에 연결한 로그인(연결한 사람의 아지트 계정)으로 '
+    + '글양식 · 본문 · 엑셀 캡처 · 첨부 zip(진짜 첨부) · 요청 담당을 넣어 올린다 — 연결한 사람이 쓴 글이라 그 사람이 아지트에서 고친다. 올리기 전에 '
+    + '그때 금액으로 다시 지어 초안과 다르면 올리지 않고 초안을 고쳐 둔다 — 그러면 새 금액을 한백에게 말하고 다시 올리라고 할 때까지 기다린다. '
+    + '올리기는 1~2분 걸린다 — 시작했으면 「올리는 중」이라고만 답한다(다 됐다고 하지 않는다). 끝나면 이 대화에 「아지트에 올렸습니다」 한 줄이 '
+    + '저절로 서고 그 결제일의 상신 할 일이 끝난다(나가는 구분의 글이 다 올라가야). 「아지트 계정 연결 전」 · 「로그인이 풀렸습니다」로 못 '
+    + '올리면 한백에게 이 담당 화면 머리말의 「아지트 계정」에서 연결해 달라고 한다. 카드의 「승인하고 올리기」를 눌러도 같다. '
+    + '올렸는지 · 못 올렸는지(까닭) · 올리는 중인지 · 그 글의 금액 · 아지트 계정이 연결됐는지는 [아지트 열린구매 글]이 지금이다 — 지난 대화에 '
+    + '나온 초안 금액을 지금 것으로 말하지 않는다. 「올리는 중에 멈춤」이면 다시 올리기 전에 아지트에 올라갔는지 한백에게 먼저 확인받는다.'
+    + (desk.id === SETTLE_MAIN
+      ? ' 콘솔이 아예 '
         + '못 올리는 날(아지트가 막는 등)에만 예비 길 — Claude Code 에 「○월 ○일 열린구매 올려」 — 을 알려 준다. '
-        + '★플러그링크 위탁운영수수료 글★(한백 11-10 「내가 에이전트한테 세금계산서를 올려주고 너가 나머지를 처리해주는 방식으로」): 매달 말 '
+      /* 예비 길(scripts/agit-post.ts)은 한백의 맥 창 하나의 아지트 로그인으로 올린다 — 다른 사람의 글을 그 이름으로 올리지 않게 손으로 */
+      : ' 콘솔이 아예 못 올리는 날(아지트가 막는 등)에는 카드의 「복사」 · 「첨부 파일 받기 (zip)」로 아지트에 손으로 올리라고 알려 준다. ')
+    + (desk.agit.includes(AGIT_FEE_KIND)
+      ? '★플러그링크 위탁운영수수료 글★(한백 11-10 「내가 에이전트한테 세금계산서를 올려주고 너가 나머지를 처리해주는 방식으로」): 매달 말 '
         + '플러그링크에 내는 위탁운영수수료(플러그링크 잉여금 일부 처분)의 긴급구매요청 글이다 — 거래명세서 글이 아니다. 한백이 세금계산서 두 장'
         + '(위탁운영수수료 — 플러그링크가 한백에 끊은 것 · 충전매출 — 한백이 플러그링크에 끊은 것)을 넘기면 agit_fee_post 에 두 파일의 id 를 '
         + '준다 — 금액 · 몇 월분 · 차 · 지급 요청일(다음 달 말일)은 콘솔이 세금계산서를 읽어 짓는다. 한 장만 왔으면 다른 한 장을 달라고 한다. '
@@ -140,7 +178,9 @@ function roleOf(agent: Agent): string {
         + '매달 말일 지급(쉬는 날이면 앞 영업일)의 3영업일 전 아침에 콘솔이 네 이름으로 「위탁운영수수료 상신」 할 일 · 알림을 이 대화에 '
         + '올린다(세금계산서 두 장을 넘겨 달라는 말) — 그 지급일의 글을 아지트에 올리면 저절로 끝나고, 한백이 따로 상신했다고 하면 네가 끝낸다. '
         + '엑셀에 적는 플러그링크 계좌는 고정값이라 콘솔 DB 에 들어 있다(화면 없음 · 바뀌거나 비었으면 Claude Code 가 고친다). '
-        + '★플러그링크 패스스루 집행 글★(한백 11-28 「[긴급] 플러그링크 2026년 10월 패스스루 집행 이것도 주기적으로 올리는데」): 매달 플러그링크 '
+      : '')
+    + (desk.agit.includes(AGIT_PASSTHRU_KIND)
+      ? '★플러그링크 패스스루 집행 글★(한백 11-28 「[긴급] 플러그링크 2026년 10월 패스스루 집행 이것도 주기적으로 올리는데」): 매달 플러그링크 '
         + 'Mother EPC 하도급사에 내려 주는 돈(HB○차)의 긴급구매요청 글이다 — 거래명세서 글도, 위탁운영수수료 글도 아니다. 한백이 한백사업내역'
         + '리스트 엑셀(시트 「매입내역」 · 「EPC사업내역리스트」)을 넘기면 agit_passthru_post 에 그 파일 id 를 준다 — 차수 · 하도급사 지급 줄 · '
         + '플러그링크에서 받을 돈(EPC 잔금 세금계산서 합) · 지급일 · 계좌는 콘솔이 엑셀 칸에서 읽는다(한백 자신에게 가는 줄은 뺀다). 같이 넘긴 '
@@ -153,15 +193,14 @@ function roleOf(agent: Agent): string {
         + '올리라고 하면 agit_publish(돌려받은 지급일 · kind 패스스루). 매월 25일(쉬는 날이면 앞 영업일) 아침에 콘솔이 네 이름으로 '
         + '「패스스루 집행 상신」 할 일 · 알림을 이 대화에 올린다(엑셀을 넘겨 달라는 말) — 그 달의 패스스루 글을 아지트에 올리면 저절로 끝나고, '
         + '한백이 따로 상신했다고 하면 네가 끝낸다. 지금은 정기 지급만이다 — 취소 · 회수 · 반환 글은 짓지 않는다(한백이 손으로 쓴다). '
-        + '한백이 따로 써 달라고 할 때만 [열린구매] 자료로 글을 쓴다. 붙일 자료는 자료 줄에 있는 것(거래명세서 주소 · 세금계산서 · '
-        + '사업자등록증 · 통장사본)을 보고 없는 것은 없다고 짚는다.';
-    case 'strategy':
-      return '시장 정보를 모으고 전략·기획을 맡는다. 전기차 충전 인프라 시장(환경부 보조금 정책 · 운영사 동향 · 공동주택 충전기 '
-        + '설치 의무 · 경쟁 시공사)을 웹 검색으로 찾아보고, [수주 흐름]과 견주어 한백에 필요한 것을 정리한다. '
-        + '찾아본 사실에는 출처를 밝히고, 추측과 사실을 가른다.';
-    case 'owner':
-      return solarRoleOf(agent);
-  }
+      : '')
+    + '한백이 따로 써 달라고 할 때만 [열린구매] 자료로 글을 쓴다. 붙일 자료는 자료 줄에 있는 것(거래명세서 주소 · 세금계산서 · '
+    + '사업자등록증 · 통장사본)을 보고 없는 것은 없다고 짚는다.');
+  return [
+    `${desk.name.replace(/ 담당$/, '')}을 맡는다. 정산 담당은 둘이다(한백 12-07 — 사람 하나가 담당 하나를 맡아 일이 섞이지 않게): `
+      + `너는 ${dutyOf(desk)}을 맡고, ${others}을 맡는다. 다른 담당의 일을 시키면 하지 않고 그 담당 화면에서 시키라고 안내한다(그쪽 지급 · 글은 네 자료에 없다).`,
+    ...items.map((t, i) => `${i + 1}) ${t}`),
+  ].join('\n');
 }
 
 /**
@@ -530,61 +569,86 @@ function draftMailTool(withBundles: boolean) {
 /**
  * 아지트 열린구매 글 초안 — 전기차 정산 담당만(라우트가 손을 이어 줄 때). 글은 콘솔이 거래명세서로 짓고(lib/agit/post), 담당은
  * 결제일만 고른다 — 금액 · 계좌를 담당이 옮겨 적지 않는다. 한백이 승인해야 올라간다(한백 2026-11-08 「내가 승인하면
- * 정산담당에이전트가 아지트에 글을 올리는 구조」).
+ * 정산담당에이전트가 아지트에 글을 올리는 구조」). ★담당이 맡은 구분만이다★(lib/agents/settle-desk — 2026-12-07 정산 담당을 둘로) —
+ * 맡은 구분이 하나면 kind 칸이 없다(다른 구분을 고를 길을 주지 않는다).
  */
-const AGIT_POST_TOOL = {
-  name: 'agit_post',
-  description: '그 결제일의 아지트 열린구매 글 초안을 이 답 밑에 올린다 — 구분(영업비 · 시공비)마다 한 글이라 그날 둘 다 나가면 둘이 선다. '
-    + '글은 콘솔이 거래명세서(그날 나가는 그 구분의 배치 전부)로 한백의 '
-    + '구매요청간소화 양식대로 짓는다(배경 · 구매 내역(엑셀 캡처) · 기한 · 청구 금액 · 참고자료 — 캡처 · 첨부 zip 은 올릴 때 붙는다) — 너는 결제일만 준다. '
-    + '시공비 글은 같은 모양에 말만 「시공비」다. '
-    + 'urgent_reason 을 주면 긴급구매요청 양식(긴급사유 · cc 재무팀)으로 짓는다. 같은 결제일 · 구분의 승인 전 초안이 있으면 지금 금액으로 고쳐 이 답 밑으로 옮긴다. '
-    + '짓기만 한다 — 올리는 것은 agit_publish(한백이 올리라고 했을 때만). 이미 올린 결제일 · 구분은 한백이 다시 올리라고 할 때만 again.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      pay_date: { type: 'string', description: '결제일 YYYY-MM-DD — 배치의 지급일([열린구매] 자료의 날짜)' },
-      again: { type: 'boolean', description: '이미 올린 결제일 · 구분을 다시 올리는 초안인가 — 한백이 다시 올리라고 했을 때만 true (선택)' },
-      kind: {
-        type: 'string', enum: ['영업비', '시공비'],
-        description: '그 구분의 글만 — 한백이 한쪽만 말했을 때(예: 시공비 글만 긴급으로). 빼면 그날 나가는 구분마다 하나씩 (선택)',
+function agitPostTool(desk: SettleDesk) {
+  const kinds = desk.payout;
+  const many = kinds.length > 1;
+  return {
+    name: 'agit_post',
+    description: (many
+      ? `그 결제일의 아지트 열린구매 글 초안을 이 답 밑에 올린다 — 구분(${kinds.join(' · ')})마다 한 글이라 그날 둘 다 나가면 둘이 선다. `
+      : `그 결제일의 아지트 열린구매 ${kinds[0]} 글 초안을 이 답 밑에 올린다 — 다른 구분의 글은 그 정산 담당이 짓는다. `)
+      + '글은 콘솔이 거래명세서(그날 나가는 그 구분의 배치 전부)로 한백의 '
+      + '구매요청간소화 양식대로 짓는다(배경 · 구매 내역(엑셀 캡처) · 기한 · 청구 금액 · 참고자료 — 캡처 · 첨부 zip 은 올릴 때 붙는다) — 너는 결제일만 준다. '
+      + (kinds.includes('시공비') ? '시공비 글은 영업비 글과 같은 모양에 말만 「시공비」다. ' : '')
+      + 'urgent_reason 을 주면 긴급구매요청 양식(긴급사유 · cc 재무팀)으로 짓는다. 같은 결제일 · 구분의 승인 전 초안이 있으면 지금 금액으로 고쳐 이 답 밑으로 옮긴다. '
+      + '짓기만 한다 — 올리는 것은 agit_publish(한백이 올리라고 했을 때만). 이미 올린 결제일 · 구분은 한백이 다시 올리라고 할 때만 again.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        pay_date: { type: 'string', description: '결제일 YYYY-MM-DD — 배치의 지급일([열린구매] 자료의 날짜)' },
+        again: { type: 'boolean', description: '이미 올린 결제일 · 구분을 다시 올리는 초안인가 — 한백이 다시 올리라고 했을 때만 true (선택)' },
+        ...(many ? {
+          kind: {
+            type: 'string', enum: [...kinds],
+            description: '그 구분의 글만 — 한백이 한쪽만 말했을 때(예: 시공비 글만 긴급으로). 빼면 그날 나가는 구분마다 하나씩 (선택)',
+          },
+        } : {}),
+        urgent_reason: {
+          type: 'string',
+          description: '긴급 글로 지을 때의 긴급사유 — 한백이 긴급으로 올리라고 할 때만, 한백이 말한 사유 그대로(「3. 긴급사유 기재」에 들어간다, '
+            + '예: 세금계산서 발행 지연으로 늦은 상신). 빈 글("")이면 긴급을 풀고 보통 글로 되돌린다. 빼면 지금 초안의 모양(긴급 · 보통) 그대로 (선택)',
+        },
       },
-      urgent_reason: {
-        type: 'string',
-        description: '긴급 글로 지을 때의 긴급사유 — 한백이 긴급으로 올리라고 할 때만, 한백이 말한 사유 그대로(「3. 긴급사유 기재」에 들어간다, '
-          + '예: 세금계산서 발행 지연으로 늦은 상신). 빈 글("")이면 긴급을 풀고 보통 글로 되돌린다. 빼면 지금 초안의 모양(긴급 · 보통) 그대로 (선택)',
-      },
+      required: ['pay_date'],
     },
-    required: ['pay_date'],
-  },
-};
+  };
+}
 
 /**
- * 아지트 열린구매 글을 올린다 — 전기차 정산 담당만(라우트가 손을 이어 줄 때). 콘솔이 한백의 아지트 계정(연결한 로그인)으로 올린다
- * (한백 2026-11-10 「에이전트가 직접 하게끔 하고싶어」 — 그전에는 Claude Code 가 한백의 맥에서 올렸다). 한백이 올리라고 했을 때만.
- * 올리기 전에 콘솔이 그때 금액으로 다시 지어 초안과 다르면 올리지 않고 초안을 고쳐 둔다.
+ * 아지트 열린구매 글을 올린다 — 전기차 정산 담당만(라우트가 손을 이어 줄 때). 콘솔이 그 담당 화면에 연결한 아지트 계정으로 올린다
+ * (한백 2026-11-10 「에이전트가 직접 하게끔 하고싶어」 — 그전에는 Claude Code 가 한백의 맥에서 올렸다 · 담당마다 계정이 따로다 —
+ * lib/agents/settle-desk). 한백이 올리라고 했을 때만. 올리기 전에 콘솔이 그때 금액으로 다시 지어 초안과 다르면 올리지 않고 초안을 고쳐 둔다.
  */
-const AGIT_PUBLISH_TOOL = {
-  name: 'agit_publish',
-  description: '그 결제일의 아지트 열린구매 글(승인 전 초안)을 한백의 아지트 계정으로 올린다 — 구분마다 한 글, 영업비 먼저. '
-    + '★한백이 이번 말에서 아지트에 올리라고 분명히 말했을 때만 부른다★(「○월 ○일 열린구매 올려」 · 「올려줘」 · 「아지트에 게시해」 · 네가 올릴까 '
-    + '물었고 한백이 그러라고 함). 초안을 보여 달라 · 다시 지어 달라 · 긴급으로 바꿔 달라 · 「상신했어」는 올리라는 말이 아니다. 그날의 초안이 '
-    + '없으면 먼저 agit_post 로 짓고 같은 답에서 부른다. 콘솔이 그때 금액으로 다시 지어 초안과 다르면 그 글은 올리지 않고 초안을 고쳐 둔다 — '
-    + '그러면 새 금액을 한백에게 말하고 다시 올리라고 할 때까지 기다린다. 올리기는 1~2분 걸리고 끝나면 이 대화에 「아지트에 올렸습니다」 한 줄이 '
-    + '저절로 선다 — 너는 「올리는 중」이라고만 답한다.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      pay_date: { type: 'string', description: '결제일 YYYY-MM-DD — 올릴 초안의 결제일(위탁운영수수료 · 패스스루 글은 그 지급 요청일)' },
-      kind: {
-        type: 'string', enum: ['영업비', '시공비', '위탁운영수수료', '패스스루'],
-        description: '그 구분의 글만 — 한백이 한쪽만 올리라고 했을 때 · 위탁운영수수료 글이면 위탁운영수수료 · 패스스루 집행 글이면 패스스루. '
-          + '빼면 그날의 승인 전 초안 전부 (선택)',
-      },
-    },
-    required: ['pay_date'],
-  },
+const PUBLISH_KIND_HINT: Record<AgitKind, string> = {
+  영업비: '영업비 글이면 영업비',
+  시공비: '시공비 글이면 시공비',
+  [AGIT_FEE_KIND]: '위탁운영수수료 글이면 위탁운영수수료',
+  [AGIT_PASSTHRU_KIND]: '패스스루 집행 글이면 패스스루',
 };
+
+function agitPublishTool(desk: SettleDesk) {
+  const kinds = desk.agit;
+  const many = kinds.length > 1;
+  const other = kinds.some((k) => k === AGIT_FEE_KIND || k === AGIT_PASSTHRU_KIND);
+  return {
+    name: 'agit_publish',
+    description: `그 결제일의 아지트 열린구매 글(승인 전 초안)을 이 담당 화면에 연결한 아지트 계정으로 올린다${many ? ' — 구분마다 한 글' : ''}. `
+      + '★한백이 이번 말에서 아지트에 올리라고 분명히 말했을 때만 부른다★(「○월 ○일 열린구매 올려」 · 「올려줘」 · 「아지트에 게시해」 · 네가 올릴까 '
+      + '물었고 한백이 그러라고 함). 초안을 보여 달라 · 다시 지어 달라 · 긴급으로 바꿔 달라 · 「상신했어」는 올리라는 말이 아니다. 그날의 초안이 '
+      + '없으면 먼저 agit_post 로 짓고 같은 답에서 부른다. 콘솔이 그때 금액으로 다시 지어 초안과 다르면 그 글은 올리지 않고 초안을 고쳐 둔다 — '
+      + '그러면 새 금액을 한백에게 말하고 다시 올리라고 할 때까지 기다린다. 올리기는 1~2분 걸리고 끝나면 이 대화에 「아지트에 올렸습니다」 한 줄이 '
+      + '저절로 선다 — 너는 「올리는 중」이라고만 답한다. 다른 정산 담당이 맡은 구분의 글은 올리지 않는다.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        pay_date: {
+          type: 'string',
+          description: `결제일 YYYY-MM-DD — 올릴 초안의 결제일${other ? '(위탁운영수수료 · 패스스루 글은 그 지급 요청일)' : ''}`,
+        },
+        ...(many ? {
+          kind: {
+            type: 'string', enum: [...kinds],
+            description: `그 구분의 글만 — ${kinds.map((k) => PUBLISH_KIND_HINT[k]).join(' · ')}. 빼면 그날의 승인 전 초안 전부 (선택)`,
+          },
+        } : {}),
+      },
+      required: ['pay_date'],
+    },
+  };
+}
 
 /**
  * 플러그링크 위탁운영수수료 글 초안 — 전기차 정산 담당만(라우트가 손을 이어 줄 때). 한백이 세금계산서를 넘기면 담당은 어느 파일이 어느 것인지만
@@ -896,15 +960,17 @@ export function toolsOf(
   >,
 ): unknown[] {
   const siteSpec = agent.kind === 'operator' && hands.siteMail ? siteMailOfCpo(agent.cpo) : null;
+  /* 전기차 정산 담당 둘 — 맡은 구분의 도구만(lib/agents/settle-desk). 위탁운영수수료 · 패스스루는 영업비 및 기타 담당의 것이다 */
+  const desk = agent.kind === 'settlement' ? settleDeskOf(agent) : null;
   return [
     addTaskTool(agent.biz === 'ev'),
     COMPLETE_TASK_TOOL,
     draftMailTool(Boolean(hands.bundleSiteDocs)),
     ...(hands.bundleSiteDocs ? [BUNDLE_TOOL] : []),
-    ...(agent.kind === 'settlement' && hands.agitDraft ? [AGIT_POST_TOOL] : []),
-    ...(agent.kind === 'settlement' && hands.agitPublish ? [AGIT_PUBLISH_TOOL] : []),
-    ...(agent.kind === 'settlement' && hands.agitFeeDraft ? [AGIT_FEE_TOOL] : []),
-    ...(agent.kind === 'settlement' && hands.agitPassthruDraft ? [AGIT_PASSTHRU_TOOL] : []),
+    ...(desk && hands.agitDraft ? [agitPostTool(desk)] : []),
+    ...(desk && hands.agitPublish ? [agitPublishTool(desk)] : []),
+    ...(desk?.agit.includes(AGIT_FEE_KIND) && hands.agitFeeDraft ? [AGIT_FEE_TOOL] : []),
+    ...(desk?.agit.includes(AGIT_PASSTHRU_KIND) && hands.agitPassthruDraft ? [AGIT_PASSTHRU_TOOL] : []),
     ...(siteSpec ? [siteMailTool(siteSpec)] : []),
     ...(agent.kind === 'operator' && hands.pricingTable ? [PRICING_TOOL] : []),
     ...(hands.saveDuty ? DUTY_TOOLS : []),
@@ -978,6 +1044,10 @@ export async function agentReply(input: {
     },
   ];
   const siteSpec = agent.kind === 'operator' && hands.siteMail ? siteMailOfCpo(agent.cpo) : null;
+  const desk = agent.kind === 'settlement' ? settleDeskOf(agent) : null;
+  /* 다른 정산 담당이 맡은 구분이면 짓지도 올리지도 않는다 — 도구에 그 구분이 없어도 모델이 지어낼 수 있다 */
+  const notMine = (kind: AgitKind) => `${kind} 글은 ${deskOfAgitKind(kind).name}이 맡는다 — 이 담당은 짓지도 올리지도 않는다. `
+    + `한백에게 ${deskScreen(deskOfAgitKind(kind))}에서 시키라고 말한다.`;
   const tools = toolsOf(agent, hands);
   const { recent } = input;
   if (!awaitsReply(recent)) throw new Error('답할 지시가 없습니다.');
@@ -1102,13 +1172,14 @@ export async function agentReply(input: {
               + '아직 보내지 않았다 — 한백이 승인하면 나간다.' + checks,
         };
       }
-      if (block.name === 'agit_post' && agent.kind === 'settlement' && hands.agitDraft) {
+      if (block.name === 'agit_post' && desk && hands.agitDraft) {
         const payDate = str(args.pay_date);
         if (!DAY_RE.test(payDate)) return fail('pay_date 는 YYYY-MM-DD 다.');
         if (agitDrafts.length >= 4) return fail('한 답에 아지트 글 초안은 넷까지다.');
         /* 긴급사유 — 칸을 주었으면(빈 글 포함) 그 모양으로, 안 주었으면 지금 초안의 모양 그대로 */
         const urgent = typeof args.urgent_reason === 'string' ? args.urgent_reason : undefined;
         const kind = args.kind === '영업비' || args.kind === '시공비' ? args.kind : undefined;
+        if (kind && !desk.payout.includes(kind)) return fail(notMine(kind));
         const { made, skipped } = await hands.agitDraft({
           payDate, again: args.again === true, ...(urgent !== undefined ? { urgent } : {}), ...(kind ? { kind } : {}),
         });
@@ -1129,12 +1200,13 @@ export async function agentReply(input: {
           ].join('\n'),
         };
       }
-      if (block.name === 'agit_publish' && agent.kind === 'settlement' && hands.agitPublish) {
+      if (block.name === 'agit_publish' && desk && hands.agitPublish) {
         const payDate = str(args.pay_date);
         if (!DAY_RE.test(payDate)) return fail('pay_date 는 YYYY-MM-DD 다.');
         if (agitPublished.length >= 4) return fail('한 답에 아지트 글 올리기는 넷까지다.');
         const kind = typeof args.kind === 'string' && (AGIT_POST_KINDS as readonly string[]).includes(args.kind)
           ? agitKindOf(args.kind) : undefined;
+        if (kind && !desk.agit.includes(kind)) return fail(notMine(kind));
         const { started, skipped } = await hands.agitPublish({ payDate, ...(kind ? { kind } : {}) });
         const won = (n: number) => n.toLocaleString('ko-KR');
         const lines = started.map((s) => {
@@ -1154,7 +1226,8 @@ export async function agentReply(input: {
           ].join('\n'),
         };
       }
-      if (block.name === 'agit_fee_post' && agent.kind === 'settlement' && hands.agitFeeDraft) {
+      if (block.name === 'agit_fee_post' && desk && hands.agitFeeDraft) {
+        if (!desk.agit.includes(AGIT_FEE_KIND)) return fail(notMine(AGIT_FEE_KIND));
         const feeFileId = str(args.fee_file_id);
         if (!feeFileId) return fail('fee_file_id 를 준다 — 「[넘긴 파일 … · id=…]」의 id.');
         const salesFileId = str(args.sales_file_id) || null;
@@ -1187,7 +1260,8 @@ export async function agentReply(input: {
           ].join('\n'),
         };
       }
-      if (block.name === 'agit_passthru_post' && agent.kind === 'settlement' && hands.agitPassthruDraft) {
+      if (block.name === 'agit_passthru_post' && desk && hands.agitPassthruDraft) {
+        if (!desk.agit.includes(AGIT_PASSTHRU_KIND)) return fail(notMine(AGIT_PASSTHRU_KIND));
         const sheetFileId = str(args.sheet_file_id);
         if (!sheetFileId) return fail('sheet_file_id 를 준다 — 한백사업내역리스트 엑셀의 「[넘긴 파일 … · id=…]」 id.');
         const idsOf = (raw: unknown) => (Array.isArray(raw)

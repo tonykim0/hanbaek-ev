@@ -13,8 +13,11 @@ import type { MailAccountInfo } from '@/types/agents';
 import type { Biz } from '@/lib/biz';
 import { Btn, Err, FIELD_BASE, Tag, TEXT } from '@/components/ui';
 
-/** @param biz 그 사업의 보내는 메일 — 전기차 · 태양광이 따로 연결한다(store/agent-mail, 2026-11-04) */
-export function MailAccount({ account, biz }: { account: MailAccountInfo | null; biz: Biz }) {
+/**
+ * @param biz 그 사업의 보내는 메일 — 전기차 · 태양광이 따로 연결한다(store/agent-mail, 2026-11-04)
+ * @param agentId 제 메일을 쥐는 담당이면 그 담당의 메일(시공비 정산 담당 — lib/agents/settle-desk, 2026-12-07). 다른 담당이면 사업의 메일이다
+ */
+export function MailAccount({ account, biz, agentId }: { account: MailAccountInfo | null; biz: Biz; agentId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState(account?.email ?? '');
@@ -29,7 +32,7 @@ export function MailAccount({ account, biz }: { account: MailAccountInfo | null;
       const res = await fetch('/api/agents/mail-account', {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(method === 'POST' ? { email, password, biz } : { biz }),
+        body: JSON.stringify(method === 'POST' ? { email, password, biz, agent: agentId } : { biz, agent: agentId }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {

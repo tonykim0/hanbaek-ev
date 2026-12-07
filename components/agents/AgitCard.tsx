@@ -15,6 +15,9 @@
  * ★첨부 파일 받기★(한백 2026-11-08 「개별 파일로 하나의 zip으로」) — 올릴 때 붙는 것과 같은 zip 을 손에 받아 본다(…/files — 10~20초).
  * ★긴급 글★(한백 2026-11-09) — 머리에 「긴급」 꼬리표 · 승인 확인에 cc 재무팀. 긴급으로 바꾸는 것은 정산 담당에게 사유와 함께 말한다.
  * ★구분★(같은 날 「seperate post … 영업위탁수수료 -> 시공비」) — 글은 결제일 × 구분마다 하나라 같은 날 영업비 · 시공비 카드가 따로 선다.
+ * ★올리는 계정은 그 구분을 맡은 정산 담당의 것이다★(2026-12-07 정산 담당을 둘로 — lib/agents/settle-desk): 시공비 글은 시공비 정산 담당 화면에
+ * 연결한 계정 · 요청 담당으로 올라간다. 단추 이름 · 확인 창은 그 담당의 연결을 말하고, 다른 담당의 글이 이 대화에 서 있으면(나누기 전에 지은
+ * 초안) 단추 이름에 그 담당 이름을 단다.
  */
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -43,17 +46,22 @@ const monthDayOf = (day: string): string => `${Number(day.slice(5, 7))}월 ${Num
 export interface AgitAccountState {
   /** 아지트 계정의 로그인을 쥐고 있는가 */
   connected: boolean;
+  /** 연결한 아지트 ID — 확인 창에 「아지트 계정 …」으로(누구 이름으로 올라가는지) */
+  login: string | null;
   /** 올리다가 로그인이 풀렸으면 그 까닭 */
   expired: string | null;
   /** 플러그링크 계좌를 넣어 두었는가 — 위탁운영수수료 글의 엑셀에 든다(lib/agit/fee) */
   feePayee: boolean;
 }
 
-export function AgitCard({ post, assignees, account }: {
+export function AgitCard({ post, assignees, account, owner }: {
   post: AgitPostRecord;
-  /** 지금 정해 둔 요청 담당 — 올릴 때 붙는다 */
+  /** 지금 정해 둔 요청 담당 — 올릴 때 붙는다(그 글을 맡은 정산 담당의 것) */
   assignees: string[];
+  /** 그 글을 맡은 정산 담당의 아지트 계정 */
   account: AgitAccountState;
+  /** 그 글을 맡은 담당이 이 대화의 담당이 아니면 그 담당 이름 — 단추 이름에 단다 */
+  owner?: string | null;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -75,10 +83,11 @@ export function AgitCard({ post, assignees, account }: {
       : `지급 ${post.batches}건 · 공급가액 ${won(post.total)}원`;
   /* 올린 글은 그때 붙인 사람, 아직이면 지금 정해 둔 사람 */
   const who = post.status === 'posted' || post.status === 'sending' ? post.assignees : assignees;
-  /* 못 올리는 까닭이 단추 이름이다(규칙 3) */
-  const blocked = account.expired ? '아지트 로그인 풀림 — 다시 연결'
-    : !account.connected ? '아지트 계정 연결 전 — 올릴 수 없음'
-      : assignees.length === 0 ? '요청 담당 미지정 — 올릴 수 없음'
+  /* 못 올리는 까닭이 단추 이름이다(규칙 3) — 다른 담당의 글이면 어느 담당 화면의 일인지까지 */
+  const whose = owner ? `${owner}의 ` : '';
+  const blocked = account.expired ? `${whose}아지트 로그인 풀림 — 다시 연결`
+    : !account.connected ? `${whose}아지트 계정 연결 전 — 올릴 수 없음`
+      : assignees.length === 0 ? `${whose}요청 담당 미지정 — 올릴 수 없음`
         : fee && !account.feePayee ? '플러그링크 계좌 미지정 — 올릴 수 없음'
           : null;
 
@@ -243,7 +252,7 @@ export function AgitCard({ post, assignees, account }: {
       <Confirm
         open={asking}
         title={`아지트에 올립니다 — ${agitPostName(post)}${post.urgent ? ' · 긴급' : ''}`}
-        detail={`${sum} · 요청 담당 ${assigneesLabel(assignees)}${post.urgent ? ' · cc 재무팀' : ''} · 한백 아지트 계정으로`}
+        detail={`${sum} · 요청 담당 ${assigneesLabel(assignees)}${post.urgent ? ' · cc 재무팀' : ''} · 아지트 계정 ${account.login ?? '—'}`}
         confirmLabel="올리기"
         busy={publishing}
         busyLabel="시작하는 중…"

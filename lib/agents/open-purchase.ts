@@ -16,6 +16,8 @@
  * 아지트 계정으로 올린다(lib/agit/publish — 2026-11-10 「에이전트가 직접 하게끔 하고싶어」 · 11-09 의 Claude Code 길은 예비로 남았다) — 올리면
  * 이 할 일이 저절로 끝난다
  * (store/agit finishAgitPost 가 이 열쇠로 찾는다). 글을 지을 수 없으면(지급 0건 · 지급처 미정) 그 까닭을 적는다.
+ * ★정산 담당마다 따로 알린다★(2026-12-07 — 영업비 및 기타 · 시공비, lib/agents/settle-desk): 같은 결제일에 담당마다 할 일 · 말 · 알림 하나씩,
+ * 그 담당이 맡은 구분의 배치 · 초안만 적는다(openPurchasePlan 의 own). 열쇠는 같다 — 담당마다 가른다(agentRemind · finishAgitPost 가 담당으로 찾는다).
  */
 import { REGULAR_PAY_DAYS, type Batch } from '@/lib/payout-board';
 import { PAYOUT_KINDS, type PayoutKind } from '@/types/project';
@@ -26,8 +28,6 @@ import { monthShift } from '@/lib/date';
 import { won } from '@/lib/format';
 import { josa } from '@/lib/site-mail';
 
-/** 알리는 담당 — migrations/0109 가 심은 정산 담당(0110 이 열린구매를 합쳤다) */
-export const OPEN_PURCHASE_AGENT = 'settlement';
 /** 정기결제 며칠(영업일) 전까지 상신하는가 — 한백 「3영업일 전」 */
 export const OPEN_PURCHASE_LEAD = 3;
 
@@ -99,7 +99,7 @@ function agitLines(
   agit: readonly { kind: PayoutKind; blocked: string | null }[]
 ): string[] {
   const ok = agit.filter((a) => !a.blocked).map((a) => a.kind);
-  const say = `「승인하고 올리기」를 누르거나 「${monthDay(due.payDate)} 열린구매 올려」라고 하시면 그때 금액으로 다시 지어 한백 아지트 계정으로 올립니다.`;
+  const say = `「승인하고 올리기」를 누르거나 「${monthDay(due.payDate)} 열린구매 올려」라고 하시면 그때 금액으로 다시 지어 이 담당 화면에 연결한 아지트 계정으로 올립니다.`;
   const posted = ok.length === 0
     ? ''
     : ok.length === 1
@@ -114,22 +114,31 @@ function agitLines(
 }
 
 /**
- * 그날 남길 것 — 할 일 · 대화의 말 · 알림. batches 는 그 결제일의 배치(가확정 · 확정)만 넘긴다.
+ * 그날 남길 것 — 할 일 · 대화의 말 · 알림. batches 는 그 결제일의 배치(가확정 · 확정)만 넘긴다 — 담당이 맡은 구분(own)의 것만 센다.
  * 나가기 전이라 상태는 둘뿐이다 — 확정했으면 「확정」, 아니면 「가확정」(lib/payout-board batchStateOf 의 앞날 쪽).
  */
 export function openPurchasePlan(
   due: OpenPurchaseDue,
   today: string,
-  batches: readonly Batch[],
+  dayBatches: readonly Batch[],
   /**
    * 아지트 글 초안 — 구분(영업비 · 시공비)마다 하나(lib/agit/post). blocked 는 지을 수 없는 까닭(AgitPostText.blocked)이고 null 이면 이 말 밑에
    * 올린다. 빼면 배치가 있는 구분마다 올린 것으로 본다
    */
-  agit: readonly { kind: PayoutKind; blocked: string | null }[] = kindsIn(batches).map((kind) => ({ kind, blocked: null }))
+  agit?: readonly { kind: PayoutKind; blocked: string | null }[],
+  /**
+   * 알리는 담당이 맡은 지급 구분(lib/agents/settle-desk) — 빼면 둘 다. 하나면 제목 · 합계 · 말에 그 구분을 단다(「… 정기결제 · 시공비」 — 같은
+   * 결제일에 담당마다 할 일 · 알림이 하나씩 서므로 어느 것인지 보이게)
+   */
+  own: readonly PayoutKind[] = PAYOUT_KINDS
 ): RemindPlan {
-  const title = `열린구매 상신 — ${monthDay(due.payDate)} 정기결제`;
+  const only = own.length === 1 ? own[0] : null;
+  const batches = dayBatches.filter((b) => own.includes(b.kind));
+  const drafts = agit ?? kindsIn(batches).map((kind) => ({ kind, blocked: null }));
+  const tag = only ? `${only} ` : '';
+  const title = `열린구매 상신 — ${monthDay(due.payDate)} 정기결제${only ? ` · ${only}` : ''}`;
   const total = batches.reduce((n, b) => n + b.total, 0);
-  const sum = batches.length ? `지급 ${batches.length}건 · 공급가액 ${won(total)}원` : '지급 0건';
+  const sum = batches.length ? `${tag}지급 ${batches.length}건 · 공급가액 ${won(total)}원` : `${tag}지급 0건`;
   const late = today > due.deadline;
   const shifted = due.payDay !== due.payDate
     ? `${monthDay(due.payDate)}은 ${josa(offReason(due.payDate), '이라', '라')} 앞 영업일 ${dayLabel(due.payDay)}에 나간다고 보고 셌습니다.`
@@ -149,9 +158,9 @@ export function openPurchasePlan(
       : `${dayLabel(due.payDate)} 정기결제 — 오늘이 열린구매 상신 기한입니다(${OPEN_PURCHASE_LEAD}영업일 전).`,
     shifted,
     years.length ? `${years.join(' · ')}년 공휴일 표가 없어 주말만 빼고 셌습니다.` : '',
-    batches.length ? `그날 ${sum}` : '그날 지급할 배치가 0건입니다 — 가확정한 지급이 없습니다.',
+    batches.length ? `그날 ${sum}` : `그날 지급할 ${tag}배치가 0건입니다 — 가확정한 ${tag}지급이 없습니다.`,
     ...rows,
-    ...agitLines(due, batches, agit),
+    ...agitLines(due, batches, drafts),
   ].filter(Boolean).join('\n');
 
   return {

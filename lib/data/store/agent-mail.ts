@@ -40,6 +40,7 @@ import {
 import type { AgentFile, AgentMail, AgentMailStatus, AgentMessageMeta, MailAccountInfo } from '@/types/agents';
 import { AGENT_MAIL_STATUSES, agentAuditKey } from '@/types/agents';
 import { asBiz, type Biz } from '@/lib/biz';
+import { settleDeskOf } from '@/lib/agents/settle-desk';
 import type { ProjectRepository, SiteMailResult } from '../repository';
 import { assertAdmin, type TxLike } from './shared';
 import { notifyAgentAlarm, retractAgentAlarm } from './notifications';
@@ -53,6 +54,15 @@ import { blobPathOf } from '@/lib/blob/path';
 const ACCOUNT_ID: Record<Biz, string> = { ev: 'mail', solar: 'mail-solar' };
 /** 감사기록의 칸 이름 — 사업마다 */
 const ACCOUNT_FIELD: Record<Biz, string> = { ev: '보내는 메일', solar: '보내는 메일(태양광)' };
+/**
+ * 그 자리의 메일 줄 — 제 메일을 쥐는 담당(시공비 정산 담당 — 한백 2026-12-07 「보내는 메일이 지금은 나혼자만 설정되어있는데, 이걸 다른 사람도
+ * 써야해서」 · lib/agents/settle-desk mailBox)이면 그 담당의 줄, 아니면 그 사업의 줄. ★빌리지 않는다★ — 그 담당의 메일이 비었으면 사업의 메일로
+ * 보내지 않고 「연결 전」이다(사업의 메일은 다른 사람의 주소다)
+ */
+function boxOf(biz: Biz, agentId?: string | null): { id: string; field: string } {
+  const desk = agentId ? settleDeskOf({ id: agentId, biz }) : null;
+  return desk?.mailBox ?? { id: ACCOUNT_ID[biz], field: ACCOUNT_FIELD[biz] };
+}
 /** 보내는 중에서 이만큼 멈췄으면 다시 잡을 수 있다 */
 export const STALE_SENDING_MS = 10 * 60 * 1000;
 
@@ -335,9 +345,9 @@ export const agentMailStore: Pick<
     return mailsOf(rows);
   },
 
-  async getMailAccount(actor, biz: Biz = 'ev'): Promise<MailAccountInfo | null> {
+  async getMailAccount(actor, biz: Biz = 'ev', agentId?: string): Promise<MailAccountInfo | null> {
     assertAdmin(actor, '메일 계정');
-    const [row] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, ACCOUNT_ID[biz])).limit(1);
+    const [row] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, boxOf(biz, agentId).id)).limit(1);
     return row ? { email: row.email, connectedAt: stampOf(row.connectedAt), connectedBy: row.connectedBy } : null;
   },
 
@@ -348,40 +358,42 @@ export const agentMailStore: Pick<
     const token = seal(input.secret, getSecret());
     const server = input.server;
     const biz = input.biz ?? 'ev';
+    const box = boxOf(biz, input.agentId);
     const db = getDb();
     await db.transaction(async (tx) => {
-      const [old] = await tx.select({ email: mailAccounts.email }).from(mailAccounts).where(eq(mailAccounts.id, ACCOUNT_ID[biz])).for('update');
+      const [old] = await tx.select({ email: mailAccounts.email }).from(mailAccounts).where(eq(mailAccounts.id, box.id)).for('update');
       await tx.insert(mailAccounts)
-        .values({ id: ACCOUNT_ID[biz], email, token, server, connectedBy: actor.name })
+        .values({ id: box.id, email, token, server, connectedBy: actor.name })
         .onConflictDoUpdate({
           target: mailAccounts.id,
           set: { email, token, server, connectedBy: actor.name, connectedAt: new Date() },
         });
       await writeAudit(tx, {
-        projectId: null, actor, action: '메일 계정 연결', field: ACCOUNT_FIELD[biz], oldValue: old?.email ?? null, newValue: email,
+        projectId: null, actor, action: '메일 계정 연결', field: box.field, oldValue: old?.email ?? null, newValue: email,
       });
     });
-    const saved = await agentMailStore.getMailAccount(actor, biz);
+    const saved = await agentMailStore.getMailAccount(actor, biz, input.agentId);
     if (!saved) throw new Error('연결을 저장하지 못했습니다.');
     return saved;
   },
 
-  async deleteMailAccount(actor, biz: Biz = 'ev'): Promise<{ email: string } | null> {
+  async deleteMailAccount(actor, biz: Biz = 'ev', agentId?: string): Promise<{ email: string } | null> {
     assertAdmin(actor, '메일 계정');
+    const box = boxOf(biz, agentId);
     const db = getDb();
     return db.transaction(async (tx) => {
-      const [gone] = await tx.delete(mailAccounts).where(eq(mailAccounts.id, ACCOUNT_ID[biz])).returning();
+      const [gone] = await tx.delete(mailAccounts).where(eq(mailAccounts.id, box.id)).returning();
       if (!gone) return null;
-      await writeAudit(tx, { projectId: null, actor, action: '메일 계정 끊음', field: ACCOUNT_FIELD[biz], oldValue: gone.email, newValue: null });
+      await writeAudit(tx, { projectId: null, actor, action: '메일 계정 끊음', field: box.field, oldValue: gone.email, newValue: null });
       return { email: gone.email };
     });
   },
 
-  /** 그 담당의 사업의 보내는 메일 — 태양광 담당의 초안은 태양광 계정으로만 나간다 */
+  /** 그 담당의 보내는 메일 — 태양광 담당의 초안은 태양광 계정으로만, 시공비 정산 담당의 초안은 그 담당의 메일로만 나간다(boxOf) */
   async mailCredential(actor, agentId: string): Promise<{ email: string; secret: string }> {
     assertAdmin(actor, '메일 보내기');
     const { biz } = await agentLabelOf(agentId);
-    const [row] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, ACCOUNT_ID[biz])).limit(1);
+    const [row] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, boxOf(biz, agentId).id)).limit(1);
     if (!row) throw new Error(NO_ACCOUNT);
     const secret = unseal(row.token, getSecret());
     if (!secret) throw new Error('메일 연결을 풀 수 없습니다(콘솔의 열쇠가 바뀌었습니다) — 「보내는 메일」에서 다시 연결해 주세요.');

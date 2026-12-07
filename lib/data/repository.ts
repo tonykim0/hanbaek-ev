@@ -630,40 +630,48 @@ export interface ProjectRepository {
    * 보내는 계정은 콘솔에 연결한 한백의 다음(카카오) 메일 하나다(lib/agents/smtp — 메일 주소 + 카카오 앱 비밀번호).
    * 앱 비밀번호는 잠가 두고, 보낼 때만 mailCredential 이 푼다.
    */
-  /** 콘솔이 메일을 보내는 계정 — 없으면 null. 비밀번호는 싣지 않는다 */
-  /** 그 사업의 보내는 메일 — 빼면 전기차 */
-  getMailAccount(actor: Actor, biz?: Biz): Promise<MailAccountInfo | null>;
+  /**
+   * 콘솔이 메일을 보내는 계정 — 없으면 null. 비밀번호는 싣지 않는다. 그 사업의 보내는 메일(빼면 전기차) — agentId 가 제 메일을 쥐는 담당
+   * (시공비 정산 담당 · lib/agents/settle-desk mailBox)이면 그 담당의 것. 연결 · 끊기도 같다
+   */
+  getMailAccount(actor: Actor, biz?: Biz, agentId?: string): Promise<MailAccountInfo | null>;
   /** 메일 연결 — 라우트가 로그인을 해 본 뒤에 부른다. 앱 비밀번호를 잠가 둔다(한 줄이다 — 다시 연결하면 갈아 끼운다) */
-  saveMailAccount(input: { email: string; secret: string; server: string; biz?: Biz }, actor: Actor): Promise<MailAccountInfo>;
+  saveMailAccount(input: { email: string; secret: string; server: string; biz?: Biz; agentId?: string }, actor: Actor): Promise<MailAccountInfo>;
   /** 연결 끊기 — 없었으면 null */
-  deleteMailAccount(actor: Actor, biz?: Biz): Promise<{ email: string } | null>;
+  deleteMailAccount(actor: Actor, biz?: Biz, agentId?: string): Promise<{ email: string } | null>;
   /*
    * 아지트 열린구매 글 (store/agit · migrations/0126 · 0130) — 결제일 × 구분마다 한 글을 거래명세서로 짓고(lib/agit/post) 정산 담당이 초안을
    * 올리면 한백이 승인해 ★콘솔이 한백의 아지트 계정으로★ 올린다(lib/agit/publish). 그 로그인(쿠키)은 잠가 두고 올릴 때만 agitSessionFor 가
    * 푼다. 모두 관리자(에이전트 화면이 관리자만이다).
    */
-  /** 아지트 연결 · 요청 담당 — 아무것도 없으면 연결 전 · 담당 0명. 로그인 쿠키는 싣지 않는다 */
-  getAgitHook(actor: Actor): Promise<AgitHookInfo>;
+  /**
+   * 아지트 연결 · 요청 담당 — 아무것도 없으면 연결 전 · 담당 0명. 로그인 쿠키는 싣지 않는다. ★정산 담당마다 한 줄★(lib/agents/settle-desk —
+   * agentId 를 빼면 영업비 및 기타 · 정산 담당이 아니면 던진다). 아래 연결 · 끊기 · 쓰기도 같다
+   */
+  getAgitHook(actor: Actor, agentId?: string): Promise<AgitHookInfo>;
   /**
    * 아지트 계정 연결 — 라우트가 서버 브라우저로 로그인해 본 뒤에 그 쿠키를 잠가 둔다(한 줄 — 다시 연결하면 갈아 끼우고 담당자는 남는다).
    * 비밀번호는 오지 않는다
    */
-  saveAgitSession(input: { login: string; cookies: AgitCookie[] }, actor: Actor): Promise<AgitHookInfo>;
+  saveAgitSession(input: { login: string; cookies: AgitCookie[]; agentId?: string }, actor: Actor): Promise<AgitHookInfo>;
   /** 요청 담당자 — 아지트 ID 를 쉼표 · 띄어쓰기로(빈 글이면 비운다). 연결 전에도 넣는다. ID 가 틀리면 사람 말로 던진다 */
-  saveAgitAssignees(input: { assignees: string }, actor: Actor): Promise<AgitHookInfo>;
+  saveAgitAssignees(input: { assignees: string; agentId?: string }, actor: Actor): Promise<AgitHookInfo>;
   /**
    * 위탁운영수수료를 받는 플러그링크의 계좌(lib/agit/fee — 그 글의 엑셀에 적는다) — 은행 · 계좌 · 예금주. null 이면 지운다. 틀리면 사람 말로
    * 던진다. 감사기록에는 계좌 끝 넉 자리만. ★화면 · API 가 없다★ — 고정값이라 Claude Code 의 스크립트만 부른다(한백 2026-11-11)
    */
   saveAgitFeePayee(input: { bank?: unknown; account?: unknown; holder?: unknown } | null, actor: Actor): Promise<AgitHookInfo>;
   /** 끊기 — 로그인만 비운다(요청 담당은 남는다). 연결한 적이 없으면 false */
-  deleteAgitSession(actor: Actor): Promise<boolean>;
-  /** 올릴 때만 — 풀어 둔 로그인 쿠키(at = 연결한 때 · 아래 둘이 그 연결인지 견준다). 연결 전 · 풀림 · 풀 수 없으면 사람 말로 던진다 */
-  agitSessionFor(actor: Actor): Promise<{ cookies: AgitCookie[]; login: string; at: Date }>;
+  deleteAgitSession(actor: Actor, agentId?: string): Promise<boolean>;
+  /**
+   * 올릴 때만 — 풀어 둔 로그인 쿠키(at = 연결한 때 · 아래 둘이 그 연결인지 견준다). 연결 전 · 풀림 · 풀 수 없으면 사람 말로 던진다.
+   * agentId 는 그 글을 맡은 정산 담당(lib/agents/settle-desk deskOfAgitKind)
+   */
+  agitSessionFor(actor: Actor, agentId?: string): Promise<{ cookies: AgitCookie[]; login: string; at: Date }>;
   /** 올린 뒤 — 아지트가 바꿔 준 쿠키를 이어 쥔다(그사이 다시 연결했으면 덮지 않는다) */
-  touchAgitSession(input: { cookies: AgitCookie[]; at: Date }, actor: Actor): Promise<void>;
+  touchAgitSession(input: { cookies: AgitCookie[]; at: Date; agentId?: string }, actor: Actor): Promise<void>;
   /** 올리다가 아지트가 로그인 화면으로 보냈다 — 쿠키를 버리고 까닭을 남긴다(카드 · 연결 줄이 「다시 연결」을 말한다) */
-  expireAgitSession(input: { why: string; at: Date }, actor: Actor): Promise<void>;
+  expireAgitSession(input: { why: string; at: Date; agentId?: string }, actor: Actor): Promise<void>;
   /** 그 대화의 말들 밑에 선 글 — 만든 차례 */
   listAgitPosts(actor: Actor, messageIds: string[]): Promise<AgitPostRecord[]>;
   /** 글 한 줄 — 없으면 null */
@@ -709,7 +717,10 @@ export interface ProjectRepository {
     input: { id: string; body: string; total: number; batches: number; assignees: string[]; urgent: string | null },
     actor: Actor
   ): Promise<AgitPostRecord>;
-  /** 올리기 끝 — 결과를 적는다. 올렸으면 대화에 한 줄 · 그 결제일에 안 올린 글(다른 구분)이 없으면 정산 담당의 상신 할 일을 끝낸다 · body 가 오면 올린 글(엑셀 캡처 · zip 주소가 든 것)로 바꿔 둔다 */
+  /**
+   * 올리기 끝 — 결과를 적는다. 올렸으면 그 글을 맡은 정산 담당의 대화에 한 줄 · 그 담당이 맡은 구분 중 그 결제일에 안 올린 글이 없으면 그 담당의
+   * 상신 할 일을 끝낸다 · body 가 오면 올린 글(엑셀 캡처 · zip 주소가 든 것)로 바꿔 둔다
+   */
   finishAgitPost(
     input: {
       id: string; result: { ok: true; agitId?: string; agitUrl?: string } | { ok: false; error: string }; body?: string;
@@ -718,8 +729,7 @@ export interface ProjectRepository {
     },
     actor: Actor
   ): Promise<AgitPostRecord>;
-  /** 보낼 때만 — 풀어 둔 앱 비밀번호와 주소. 연결이 없거나 풀 수 없으면 사람 말로 던진다 */
-  /** 그 담당의 사업의 보내는 메일 */
+  /** 보낼 때만 — 풀어 둔 앱 비밀번호와 주소. 연결이 없거나 풀 수 없으면 사람 말로 던진다. 그 담당의 메일(제 메일을 쥐는 담당) · 아니면 그 사업의 메일 */
   mailCredential(actor: Actor, agentId: string): Promise<{ email: string; secret: string }>;
   /** 메일 초안 올리기 — 에이전트가 대화 중에(lib/agents/brain draft_mail). 붙일 파일은 그 담당에게 넘긴 파일만 */
   addAgentMail(

@@ -13,6 +13,8 @@
  * 동시에 두 번 시작해도 한 번 · 못 올렸으면 「못 올림」(할 일은 그대로 · 다시 시작) · 로그인이 풀리면 연결도 「풀림」 · 남긴 주소는 아지트 글
  * 주소만 · 올리면 상신 할 일이 끝나고 대화에 한 줄. ★아지트(로그인 · 쓰는 칸)는 가짜다★ — 서버 브라우저(lib/agit/agit-web)를 바꿔 끼우고
  * fetch 는 막아 본다. 비밀번호 · 쿠키 값은 지어낸 것이다.
+ * ★정산 담당이 둘이다★(한백 2026-12-07 — 영업비 및 기타 · 시공비, lib/agents/settle-desk): 계정 · 요청 담당은 담당마다 따로(agent 로 가른다 ·
+ * 다른 담당의 것을 빌리지 않는다) · 시공비 글은 시공비 정산 담당의 계정 · 요청 담당으로 올라가고 그 담당의 대화 · 할 일에 남는다.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq, gte, inArray, like, sql } from 'drizzle-orm';
@@ -93,7 +95,8 @@ const D = '2098-03-17';
 const D2 = '2098-03-18';
 /** 크론이 초안까지 올리는 정기결제일 — 그 기한 날 아침으로 크론을 부른다 */
 const D3 = '2098-03-10';
-const D3_TITLE = '열린구매 상신 — 3월 10일 정기결제';
+const D3_TITLE = '열린구매 상신 — 3월 10일 정기결제 · 영업비';
+const D3_CONS_TITLE = '열린구매 상신 — 3월 10일 정기결제 · 시공비';
 /** 첨부 zip 시험의 결제일 */
 const D4 = '2098-03-19';
 /** 긴급 글 시험의 결제일 */
@@ -108,9 +111,15 @@ const D9 = '2098-03-27';
 const D10 = '2098-03-30';
 const D11 = '2098-03-31';
 const AGENT = 'settlement';
+/** 시공비 정산 담당 — migrations/0146 */
+const CONS = 'settlement-cons';
+const NAME = '영업비 및 기타 정산 담당';
+const CONS_NAME = '시공비 정산 담당';
+/** 담당마다의 아지트 연결 줄(lib/agents/settle-desk) */
+const HOOKS = ['agit', 'agit:settlement-cons'];
 const TITLE = `[시험 ${RUN}] 열린구매 상신`;
 const started = new Date();
-let savedHook: typeof agitHooks.$inferSelect | undefined;
+let savedHooks: Array<typeof agitHooks.$inferSelect> = [];
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 const stubFetch = (impl: Fetch) => {
@@ -123,17 +132,18 @@ async function sweep() {
   const db = getDb();
   const keys = [openPurchaseKey(D), openPurchaseKey(D2), openPurchaseKey(D3), openPurchaseKey(D6), openPurchaseKey(D8), openPurchaseKey(D10)];
   await db.delete(agitPosts).where(inArray(agitPosts.payDate, [D, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11]));
-  await db.delete(agentTasks).where(and(eq(agentTasks.agentId, AGENT), inArray(agentTasks.kind, keys)));
-  await db.delete(agentMessages).where(and(eq(agentMessages.agentId, AGENT), sql`${agentMessages.meta}->>'remind' in (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})`));
-  await db.delete(agentMessages).where(and(eq(agentMessages.agentId, AGENT), like(agentMessages.body, '3월 __일 지급 %열린구매 %글을 아지트에 올렸습니다%')));
-  await db.delete(notifications).where(and(eq(notifications.agentId, AGENT), inArray(notifications.title, [TITLE, D3_TITLE])));
-  await db.delete(auditLog).where(and(inArray(auditLog.field, ['아지트', '정산 담당']), gte(auditLog.at, started)));
+  const both = [AGENT, CONS];
+  await db.delete(agentTasks).where(and(inArray(agentTasks.agentId, both), inArray(agentTasks.kind, keys)));
+  await db.delete(agentMessages).where(and(inArray(agentMessages.agentId, both), sql`${agentMessages.meta}->>'remind' in (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})`));
+  await db.delete(agentMessages).where(and(inArray(agentMessages.agentId, both), like(agentMessages.body, '3월 __일 지급 %열린구매 %글을 아지트에 올렸습니다%')));
+  await db.delete(notifications).where(and(inArray(notifications.agentId, both), inArray(notifications.title, [TITLE, D3_TITLE, D3_CONS_TITLE])));
+  await db.delete(auditLog).where(and(inArray(auditLog.field, ['아지트', '아지트(시공비 정산)', NAME, CONS_NAME]), gte(auditLog.at, started)));
 }
 
 beforeAll(async () => {
-  [savedHook] = await getDb().select().from(agitHooks).where(eq(agitHooks.id, 'agit'));
-  /* 연결 없는 데서 시작한다 — 개발 DB 에 실제 연결(로컬 시험)이 있어도 같게 · 끝나면 그 줄을 되돌린다(afterAll) */
-  await getDb().delete(agitHooks).where(eq(agitHooks.id, 'agit'));
+  savedHooks = await getDb().select().from(agitHooks).where(inArray(agitHooks.id, HOOKS));
+  /* 연결 없는 데서 시작한다(담당 둘 다) — 개발 DB 에 실제 연결(로컬 시험)이 있어도 같게 · 끝나면 그 줄들을 되돌린다(afterAll) */
+  await getDb().delete(agitHooks).where(inArray(agitHooks.id, HOOKS));
   await sweep();
 });
 afterEach(() => {
@@ -144,14 +154,14 @@ afterEach(() => {
 afterAll(async () => {
   await sweep();
   const db = getDb();
-  await db.delete(agitHooks).where(eq(agitHooks.id, 'agit'));
-  if (savedHook) await db.insert(agitHooks).values(savedHook);
+  await db.delete(agitHooks).where(inArray(agitHooks.id, HOOKS));
+  if (savedHooks.length) await db.insert(agitHooks).values(savedHooks);
 });
 
-/** 상신 알림 — 크론이 남기는 것과 같은 길(store/agents agentRemind). 그 말의 id 가 초안이 설 자리다 */
-async function remind(payDate: string): Promise<string> {
+/** 상신 알림 — 크론이 남기는 것과 같은 길(store/agents agentRemind). 그 말의 id 가 초안이 설 자리다 · agentId 는 알리는 정산 담당 */
+async function remind(payDate: string, agentId = AGENT): Promise<string> {
   const r = await repo.agentRemind({
-    agentId: AGENT, key: openPurchaseKey(payDate),
+    agentId, key: openPurchaseKey(payDate),
     task: { title: TITLE, note: null, due: payDate },
     say: `${TITLE} — 대화`,
     alarm: { title: TITLE, body: `${RUN} 본문` },
@@ -167,8 +177,11 @@ async function draftUnder(payDate: string, messageId: string | null, again = fal
   return repo.draftAgitPost({ payDate, kind, body: d.text, total: d.total, batches: d.batches, again, messageId, urgent: d.urgent }, admin);
 }
 
-const openTask = async (payDate: string) => (await getDb().select({ doneAt: agentTasks.doneAt }).from(agentTasks)
-  .where(and(eq(agentTasks.agentId, AGENT), eq(agentTasks.kind, openPurchaseKey(payDate)))))[0];
+const openTask = async (payDate: string, agentId = AGENT) => (await getDb().select({ doneAt: agentTasks.doneAt }).from(agentTasks)
+  .where(and(eq(agentTasks.agentId, agentId), eq(agentTasks.kind, openPurchaseKey(payDate)))))[0];
+/** 그 담당의 대화에 남은 「올렸습니다」 줄 */
+const postedSays = (agentId: string, head: string) => getDb().select({ body: agentMessages.body, role: agentMessages.role, author: agentMessages.author })
+  .from(agentMessages).where(and(eq(agentMessages.agentId, agentId), like(agentMessages.body, `${head}%`)));
 
 const claim = (id: string, seen: unknown) => call(claimRoute, { params: { id }, body: seen === undefined ? {} : { seen } });
 const finish = (id: string, body: unknown) => call(finishRoute, { params: { id }, body });
@@ -190,8 +203,13 @@ async function settled(id: string): Promise<NonNullable<Awaited<ReturnType<typeo
   }
   throw new Error(`올리기가 끝나지 않았다 — ${id}`);
 }
-/** 한백의 아지트 계정을 연결해 둔다(라우트를 거치면 위 시험이 본다 — 여기서는 저장소로) */
-const connect = () => repo.saveAgitSession({ login: 'kiko.x', cookies: web.cookies() }, admin);
+/**
+ * 아지트 계정을 연결해 둔다(라우트를 거치면 위 시험이 본다 — 여기서는 저장소로). agentId 를 주면 그 정산 담당의 줄 — 시공비 정산 담당은 다른 사람
+ * (다른 로그인 · 다른 쿠키)이다
+ */
+const connect = (agentId?: string) => agentId === CONS
+  ? repo.saveAgitSession({ login: 'remi.o', cookies: web.cookies(`c-${web.run}`), agentId }, admin)
+  : repo.saveAgitSession({ login: 'kiko.x', cookies: web.cookies() }, admin);
 
 describe('아지트 계정 연결 · 요청 담당', () => {
   it('열람 전용 · 협력사는 연결도 담당도 찾기 · 올리기 · 남기기도 못 한다', async () => {
@@ -261,6 +279,43 @@ describe('아지트 계정 연결 · 요청 담당', () => {
     const [audit] = await getDb().select().from(auditLog)
       .where(and(eq(auditLog.action, '아지트 담당자'), eq(auditLog.newValue, 'kiko.x, ella.a'), gte(auditLog.at, started)));
     expect(audit).toBeDefined();
+  });
+
+  it('정산 담당마다 따로 — 시공비 정산 담당의 계정 · 요청 담당은 agent 로 · 서로 안 건드린다 · 정산 담당이 아니면 아지트에 묻기 전에 422 (한백 12-07)', async () => {
+    await signIn(USERS.admin);
+    await connect();
+    const main = await repo.getAgitHook(admin);
+    expect(main).toMatchObject({ connected: true, login: 'kiko.x' });
+
+    /* 시공비 담당은 처음엔 연결 전 · 담당 미지정 — 영업비 및 기타의 것을 빌리지 않는다 */
+    expect(await repo.getAgitHook(admin, CONS)).toMatchObject({ connected: false, login: null, assignees: [] });
+    await expect(repo.agitSessionFor(admin, CONS)).rejects.toThrow(/아지트 계정 연결 전 — 시공비 정산 담당 화면/);
+
+    /* 정산 담당이 아니면 — 아지트에 로그인해 보기 전에 거절한다 */
+    const logins = web.logins.length;
+    for (const agent of ['strategy', 'op-nice', 'solar-settlement']) {
+      const no = await call(putAccount, { method: 'PUT', body: { login: 'remi.o', password: PASSWORD, agent } });
+      expect(no.status, agent).toBe(422);
+      expect(no.json?.error).toMatch(/정산 담당만/);
+      expect((await call(patchHook, { method: 'PATCH', body: { assignees: 'remi.o', agent } })).status, agent).toBe(422);
+    }
+    expect(web.logins).toHaveLength(logins);
+
+    /* 연결 · 요청 담당 — 그 담당의 줄에만 · 감사기록은 그 담당의 칸 이름 */
+    const ok = await call(putAccount, { method: 'PUT', body: { login: 'remi.o', password: PASSWORD, agent: CONS } });
+    expect(ok.status).toBe(200);
+    expect(ok.json?.hook).toMatchObject({ connected: true, login: 'remi.o', connectedBy: USERS.admin.name });
+    expect((await call(patchHook, { method: 'PATCH', body: { assignees: 'remi.o', agent: CONS } })).json?.hook).toMatchObject({ assignees: ['remi.o'] });
+    expect(await repo.getAgitHook(admin)).toEqual(main);
+    const audits = await getDb().select().from(auditLog).where(and(eq(auditLog.field, '아지트(시공비 정산)'), gte(auditLog.at, started)));
+    expect(audits.map((a) => [a.action, a.newValue])).toEqual(expect.arrayContaining([['아지트 계정 연결', 'remi.o'], ['아지트 담당자', 'remi.o']]));
+    expect(JSON.stringify(audits)).not.toContain(PASSWORD);
+
+    /* 끊기도 그 담당만 — 영업비 및 기타는 그대로 */
+    expect((await call(deleteAccount, { method: 'DELETE', body: { agent: CONS } })).status).toBe(200);
+    expect(await repo.getAgitHook(admin, CONS)).toMatchObject({ connected: false, login: null, assignees: ['remi.o'] });
+    expect(await repo.getAgitHook(admin)).toEqual(main);
+    expect((await repo.agitSessionFor(admin)).login).toBe('kiko.x');
   });
 });
 
@@ -347,7 +402,7 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
     });
   });
 
-  it('크론 — 상신 기한 날 아침에 알림의 말 밑에 초안이 선다 · 다시 돌아도 하나', async () => {
+  it('크론 — 상신 기한 날 아침에 알림의 말 밑에 초안이 선다 · 다시 돌아도 하나 · 시공비 정산 담당은 제 알림만(시공비 0건이면 초안 없이)', async () => {
     await signIn(USERS.admin);
     await withPayableProject(async ({ id, org }) => {
       await repo.runPayoutBatch([{ projectId: id, kind: '영업비' }], D3, admin);
@@ -355,8 +410,9 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
       const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const morning = new Date(`${openPurchaseOf(D3).deadline}T00:00:00Z`); // 한국 시각 오전 9시
       const ran = await runAgentReminders(morning);
-      expect(ran.reminded).toContain(D3);
+      expect(ran.reminded).toEqual(expect.arrayContaining([`${D3} 영업비`, `${D3} 시공비`]));
       expect(ran.drafted).toContain(`${D3} 영업비`);
+      expect(ran.drafted).not.toContain(`${D3} 시공비`);
       expect((await runAgentReminders(morning)).drafted).toEqual([]);
       quiet.mockRestore();
 
@@ -365,10 +421,25 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
       expect(said.body).toContain('아지트 열린구매 영업비 글 초안을 아래에 올렸습니다 — 「승인하고 올리기」를 누르거나 「3월 10일 열린구매 올려」');
       const cards = await repo.listAgitPosts(admin, [said.id]);
       expect(cards).toHaveLength(1);
-      expect(cards[0]).toMatchObject({ status: 'draft', payDate: D3, batches: 1, postedBy: '정산 담당' });
+      expect(cards[0]).toMatchObject({ status: 'draft', payDate: D3, batches: 1, postedBy: NAME });
       expect(cards[0].body).toContain(`> [${org}](`);
       expect(cards[0].body).toContain('# 참고자료'); // 구매요청간소화 글(마크다운) · cc 는 긴급 글에만
       expect(cards[0].title).toBe('98년 2월 전기차 충전 인프라 구축사업 영업위탁 수수료 1차');
+      const [task] = await getDb().select().from(agentTasks).where(and(eq(agentTasks.agentId, AGENT), eq(agentTasks.kind, openPurchaseKey(D3))));
+      expect(task).toMatchObject({ title: D3_TITLE, author: NAME, doneAt: null });
+
+      /* 시공비 정산 담당 — 같은 결제일 · 같은 열쇠로 제 할 일 · 말 · 알림이 따로. 그날 시공비 배치가 없어 초안은 없다 */
+      const [consSaid] = await getDb().select().from(agentMessages)
+        .where(and(eq(agentMessages.agentId, CONS), sql`${agentMessages.meta}->>'remind' = ${openPurchaseKey(D3)}`));
+      expect(consSaid).toMatchObject({ role: 'auto', author: CONS_NAME });
+      expect(consSaid.body).toContain('그날 지급할 시공비 배치가 0건입니다 — 가확정한 시공비 지급이 없습니다.');
+      expect(consSaid.body).not.toContain('초안을 아래에 올렸습니다');
+      expect(await repo.listAgitPosts(admin, [consSaid.id])).toEqual([]);
+      const [consTask] = await getDb().select().from(agentTasks).where(and(eq(agentTasks.agentId, CONS), eq(agentTasks.kind, openPurchaseKey(D3))));
+      expect(consTask).toMatchObject({ title: D3_CONS_TITLE, author: CONS_NAME, doneAt: null });
+      expect(consTask.note).toMatch(/시공비 지급 0건$/);
+      expect(await getDb().select({ id: notifications.id }).from(notifications)
+        .where(and(eq(notifications.agentId, CONS), eq(notifications.title, D3_CONS_TITLE)))).not.toHaveLength(0);
     });
   });
 
@@ -479,9 +550,10 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
     });
   });
 
-  it('시공비는 따로 — 같은 날 영업비 · 시공비 글이 둘 · 각자 올리고 둘 다 올려야 상신 할 일이 끝난다 · 초안이 없는 구분을 짚는다', async () => {
+  it('시공비는 따로 — 같은 날 영업비 · 시공비 글이 둘 · 시공비 글은 시공비 정산 담당의 요청 담당 · 대화 · 할 일 · 담당마다 제 글이 올라가면 끝난다 · 초안이 없는 구분을 짚는다', async () => {
     await signIn(USERS.admin);
     await repo.saveAgitAssignees({ assignees: 'kiko.x, ella.a' }, admin);
+    await repo.saveAgitAssignees({ assignees: '', agentId: CONS }, admin);
     await withPayableProject(async ({ id, org }) => {
       await repo.runPayoutBatch([{ projectId: id, kind: '영업비' }], D6, admin);
       /* 시공비 1차 — 설치완료까지 밀지 않고 원장 줄을 바로 넣는다(지급 줄은 저장소가 사람 손을 안 받는다 · 줄은 dropFixture 가 걷는다) */
@@ -490,9 +562,11 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
         id: crypto.randomUUID(), projectId: id, kind: '시공비', category: '1차', amount: 3_000_000, step: 1, at: D6, note: null,
         createdAt: stampOf(new Date()),
       });
+      /* 정산 담당마다 제 상신 알림 — 영업비 글은 영업비 및 기타의 말 밑, 시공비 글은 시공비 담당의 말 밑 */
       const said = await remind(D6);
+      const consSaid = await remind(D6, CONS);
       const sales = (await draftUnder(D6, said)).post;
-      const build = (await draftUnder(D6, said, false, undefined, '시공비')).post;
+      const build = (await draftUnder(D6, consSaid, false, undefined, '시공비')).post;
       expect(build.id).not.toBe(sales.id);
       expect(sales).toMatchObject({ kind: '영업비', batches: 1, title: '98년 2월 전기차 충전 인프라 구축사업 영업위탁 수수료 (3월 24일 지급)' });
       expect(build).toMatchObject({ kind: '시공비', batches: 1, total: 3_000_000, title: '98년 2월 전기차 충전 인프라 구축사업 시공비 (3월 24일 지급)' });
@@ -502,13 +576,16 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
       expect(build.body).not.toContain(`> [${org}](`);
       expect(sales.body).not.toContain(`> [${cons}](`);
       /* 같은 구분을 다시 지으면 그 줄 — 다른 구분의 줄은 그대로 */
-      expect((await draftUnder(D6, said, false, undefined, '시공비')).post.id).toBe(build.id);
-      expect((await repo.listAgitPosts(admin, [said])).map((p) => p.kind)).toEqual(['영업비', '시공비']);
+      expect((await draftUnder(D6, consSaid, false, undefined, '시공비')).post.id).toBe(build.id);
+      expect((await repo.listAgitPosts(admin, [said])).map((p) => p.kind)).toEqual(['영업비']);
+      expect((await repo.listAgitPosts(admin, [consSaid])).map((p) => p.kind)).toEqual(['시공비']);
+      expect((await repo.listAgitPosts(admin, [said, consSaid])).map((p) => p.kind)).toEqual(['영업비', '시공비']);
 
       /* 찾기 — 구분마다 하나 · 영업비 먼저 · kind 로 하나만 */
       const fetcher = noFetch();
       expect(await (await find(D6)).json()).toMatchObject({
-        posts: [{ post: { id: sales.id, kind: '영업비' } }, { post: { id: build.id, kind: '시공비' } }], missing: [],
+        posts: [{ post: { id: sales.id, kind: '영업비' }, assignees: ['kiko.x', 'ella.a'] }, { post: { id: build.id, kind: '시공비' }, assignees: [] }],
+        missing: [], assignees: ['kiko.x', 'ella.a'],
       });
       expect(await (await find(D6, '시공비')).json()).toMatchObject({ posts: [{ post: { id: build.id } }], missing: [] });
       expect((await findRoute(new Request(`http://test.local/api/agit/posts?payDate=${D6}&kind=x`))).status).toBe(400);
@@ -520,28 +597,40 @@ describe('정산 담당의 초안 → (예비 길) Claude Code 가 한백 계정
       expect(res.headers.get('Content-Disposition')).toContain(encodeURIComponent('98년 2월 시공비 3월 24일 지급.zip'));
       expect(pdfCalls).toEqual([[`/payments/statement?org=${encodeURIComponent(cons)}&date=${D6}&kind=${encodeURIComponent('시공비')}`]]);
 
-      /* 둘을 같이 시작해도 서로 안 막는다(잠금은 결제일 · 구분마다) */
+      /* 시공비 글은 시공비 정산 담당의 요청 담당으로 — 비었으면 그 담당 화면을 말한다(영업비 및 기타의 것을 빌리지 않는다) */
+      const noOne = await claim(build.id, build.body);
+      expect(noOne.status).toBe(422);
+      expect(noOne.json?.error).toMatch(/요청 담당 미지정 — 시공비 정산 담당 화면/);
+      expect((await repo.getAgitPost(admin, build.id))?.status).toBe('draft');
+      await repo.saveAgitAssignees({ assignees: 'remi.o', agentId: CONS }, admin);
+      expect(await (await find(D6, '시공비')).json()).toMatchObject({ posts: [{ post: { id: build.id }, assignees: ['remi.o'] }] });
+
+      /* 둘을 같이 시작해도 서로 안 막는다(잠금은 결제일 · 구분마다) · 요청 담당은 글마다 그 담당의 것 */
       const both = await Promise.all([claim(sales.id, sales.body), claim(build.id, build.body)]);
       expect(both.map((r) => r.status)).toEqual([200, 200]);
+      expect(both.map((r) => r.json?.assignees)).toEqual([['kiko.x', 'ella.a'], ['remi.o']]);
 
-      /* 영업비만 올리면 할 일은 열린 채 · 대화에 남은 글을 말한다 */
+      /* 영업비를 올리면 영업비 및 기타의 할 일이 끝난다 — 시공비 글은 시공비 담당의 일이라 남은 글로 말하지 않는다 */
       expect((await finish(sales.id, { ok: true, url: WALL })).status).toBe(200);
-      expect((await openTask(D6))?.doneAt).toBeNull();
-      const [first] = await getDb().select({ body: agentMessages.body }).from(agentMessages)
-        .where(and(eq(agentMessages.agentId, AGENT), like(agentMessages.body, '3월 24일 지급 영업비 열린구매 글을 아지트에 올렸습니다%')));
-      expect(first.body).toContain('남은 글: 시공비 — 다 올리면 상신 할 일이 끝납니다.');
+      expect((await openTask(D6))?.doneAt).not.toBeNull();
+      expect((await openTask(D6, CONS))?.doneAt).toBeNull();
+      const [first] = await postedSays(AGENT, '3월 24일 지급 영업비 열린구매 글을 아지트에 올렸습니다');
+      expect(first).toMatchObject({ role: 'auto', author: NAME });
+      expect(first.body).not.toContain('남은 글');
+      expect(await postedSays(CONS, '3월 24일 지급 영업비')).toEqual([]);
       expect(await (await find(D6)).json()).toMatchObject({ posts: [{ post: { id: build.id, status: 'sending' } }], missing: [] });
       /* 정산 담당이 부를 때 읽는 글(lib/agents/brief agitLines) — 영업비 먼저 · 안 올린 글은 결제일이 from 앞이어도 */
       expect((await repo.recentAgitPosts(admin, D6)).filter((p) => p.payDate === D6).map((p) => [p.kind, p.status]))
         .toEqual([['영업비', 'posted'], ['시공비', 'sending']]);
       expect((await repo.recentAgitPosts(admin, D7)).filter((p) => p.payDate === D6).map((p) => p.kind)).toEqual(['시공비']);
 
-      /* 시공비까지 올리면 끝난다 */
+      /* 시공비를 올리면 시공비 담당의 대화에 한 줄 · 그 담당의 할 일이 끝난다 */
       expect((await finish(build.id, { ok: true, url: `${WALL}3` })).status).toBe(200);
-      expect((await openTask(D6))?.doneAt).not.toBeNull();
-      const [second] = await getDb().select({ body: agentMessages.body }).from(agentMessages)
-        .where(and(eq(agentMessages.agentId, AGENT), like(agentMessages.body, '3월 24일 지급 시공비 열린구매 글을 아지트에 올렸습니다%')));
+      expect((await openTask(D6, CONS))?.doneAt).not.toBeNull();
+      const [second] = await postedSays(CONS, '3월 24일 지급 시공비 열린구매 글을 아지트에 올렸습니다');
+      expect(second).toMatchObject({ role: 'auto', author: CONS_NAME });
       expect(second.body).not.toContain('남은 글');
+      expect(await postedSays(AGENT, '3월 24일 지급 시공비')).toEqual([]);
       expect(await (await find(D6)).json()).toMatchObject({ posts: [], missing: [] });
       /* 다 올린 지난 글은 from 앞이면 빠진다 */
       expect((await repo.recentAgitPosts(admin, D7)).some((p) => p.payDate === D6)).toBe(false);
@@ -679,10 +768,12 @@ describe('콘솔이 한백의 아지트 계정으로 올린다 (한백 2026-11-1
     });
   });
 
-  it('정산 담당의 손(agit_publish) — 승인 라우트를 한백의 로그인으로 부른다 · 그날의 글 전부를 영업비 먼저 하나씩 · 둘 다 올라가야 할 일이 끝난다', async () => {
+  it('정산 담당의 손(agit_publish) — 승인 라우트를 한백의 로그인으로 부른다 · 영업비 먼저 하나씩 · 글마다 맡은 정산 담당의 계정 · 요청 담당으로 · 담당마다 할 일이 끝난다', async () => {
     await signIn(USERS.admin);
     await repo.saveAgitAssignees({ assignees: 'kiko.x' }, admin);
+    await repo.saveAgitAssignees({ assignees: 'remi.o', agentId: CONS }, admin);
     await connect();
+    await connect(CONS);
     await withPayableProject(async ({ id }) => {
       await repo.runPayoutBatch([{ projectId: id, kind: '영업비' }], D10, admin);
       await getDb().insert(payoutEntries).values({
@@ -690,8 +781,9 @@ describe('콘솔이 한백의 아지트 계정으로 올린다 (한백 2026-11-1
         createdAt: stampOf(new Date()),
       });
       const said = await remind(D10);
+      const consSaid = await remind(D10, CONS);
       const sales = (await draftUnder(D10, said)).post;
-      const build = (await draftUnder(D10, said, false, undefined, '시공비')).post;
+      const build = (await draftUnder(D10, consSaid, false, undefined, '시공비')).post;
       web.posts.length = 0;
       const asked: Request[] = [];
       const fetcher = (async (url: URL | string, init?: RequestInit) => {
@@ -709,12 +801,27 @@ describe('콘솔이 한백의 아지트 계정으로 올린다 (한백 2026-11-1
       expect(await settled(build.id)).toMatchObject({ status: 'posted' });
       expect(web.posts.map((p) => (p.zip as { name: string }).name))
         .toEqual(['98년 2월 영업위탁 수수료 3월 30일 지급.zip', '98년 2월 시공비 3월 30일 지급.zip']);
+      /* 영업비 글은 영업비 및 기타의 로그인 · 요청 담당, 시공비 글은 시공비 담당의 것 — 승인한 사람이 같아도 */
+      expect(web.posts.map((p) => [p.assignees, p.cookies])).toEqual([
+        [['kiko.x'], web.cookies()],
+        [['remi.o'], web.cookies(`c-${web.run}`)],
+      ]);
+      expect(await settled(build.id)).toMatchObject({ assignees: ['remi.o'] });
       expect((await openTask(D10))?.doneAt).not.toBeNull();
+      expect((await openTask(D10, CONS))?.doneAt).not.toBeNull();
+      expect(await postedSays(AGENT, '3월 30일 지급 영업비 열린구매 글을 아지트에 올렸습니다')).toHaveLength(1);
+      expect(await postedSays(CONS, '3월 30일 지급 시공비 열린구매 글을 아지트에 올렸습니다')).toHaveLength(1);
+      /* 아지트가 바꿔 준 쿠키도 그 담당의 줄에 — 서로 덮지 않는다 */
+      expect((await repo.agitSessionFor(admin)).login).toBe('kiko.x');
+      expect((await repo.agitSessionFor(admin, CONS)).login).toBe('remi.o');
 
-      /* 시작 못 한 까닭은 그대로 돌려준다 — 담당이 한백에게 말한다 */
+      /* 시작 못 한 까닭은 그대로 돌려준다 — 담당이 한백에게 말한다. 시공비 담당이 끊겼으면 영업비 및 기타의 계정으로 대신 올리지 않는다 */
+      await repo.deleteAgitSession(admin, CONS);
+      const noCons = await requestAgitPublish(caller, [{ id: build.id, seen: build.body }], fetcher);
+      expect(noCons.error).toMatch(/아지트 계정 연결 전 — 시공비 정산 담당 화면/);
       await repo.deleteAgitSession(admin);
       const none = await requestAgitPublish(caller, [{ id: sales.id, seen: sales.body }], fetcher);
-      expect(none.error).toMatch(/아지트 계정 연결 전/);
+      expect(none.error).toMatch(/아지트 계정 연결 전 — 영업비 및 기타 정산 담당 화면/);
     });
   });
 });

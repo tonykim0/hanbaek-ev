@@ -97,7 +97,7 @@ describe('열린구매 상신 — 무엇을', () => {
       '- 대상전력 · 시공비 1건 · 9,545,000원 · 확정',
       '- 에코일렉 · 영업비 2건 · 2,800,000원 · 가확정 · 세금계산서 없음',
       '아지트 열린구매 글 초안 2개(영업비 · 시공비 — 구분마다 따로)를 아래에 올렸습니다 — 「승인하고 올리기」를 누르거나 「11월 10일 열린구매 올려」라고 '
-        + '하시면 그때 금액으로 다시 지어 한백 아지트 계정으로 올립니다. 다 올리면 이 할 일이 저절로 끝납니다.',
+        + '하시면 그때 금액으로 다시 지어 이 담당 화면에 연결한 아지트 계정으로 올립니다. 다 올리면 이 할 일이 저절로 끝납니다.',
     ]);
     expect(plan.alarm).toEqual({
       title: '열린구매 상신 — 11월 10일 정기결제', body: '오늘 11월 5일(목)까지 상신 · 지급 2건 · 공급가액 12,345,000원',
@@ -120,9 +120,36 @@ describe('열린구매 상신 — 무엇을', () => {
     ]);
     expect(plan.say.split('\n').slice(-2)).toEqual([
       '아지트 열린구매 시공비 글 초안을 아래에 올렸습니다 — 「승인하고 올리기」를 누르거나 「11월 10일 열린구매 올려」라고 하시면 그때 금액으로 '
-        + '다시 지어 한백 아지트 계정으로 올립니다. 올리면 이 할 일이 저절로 끝납니다.',
+        + '다시 지어 이 담당 화면에 연결한 아지트 계정으로 올립니다. 올리면 이 할 일이 저절로 끝납니다.',
       '아지트 열린구매 영업비 글 초안은 올리지 않았습니다(지급처 미정 배치 — 올릴 수 없음) — 배치가 서면 초안을 올려 달라고 말해 주세요.',
     ]);
+  });
+
+  it('정산 담당마다 — 맡은 구분의 배치 · 초안만, 제목 · 합계에 그 구분 (2026-12-07 정산 담당 둘)', () => {
+    const day = [
+      batch({ org: '대상전력', kind: '시공비', count: 1, total: 9_545_000, finalized: true, invoice: INVOICE }),
+      batch({ org: '에코일렉', kind: '영업비', count: 2, total: 2_800_000 }),
+    ];
+    const cons = openPurchasePlan(NOV10, '2026-11-05', day, undefined, ['시공비']);
+    /* 열쇠는 같다 — 담당마다 가른다(store/agents agentRemind · store/agit finishAgitPost) */
+    expect(cons.key).toBe('open-purchase:2026-11-10');
+    expect(cons.task).toEqual({
+      title: '열린구매 상신 — 11월 10일 정기결제 · 시공비', note: '시공비 지급 1건 · 공급가액 9,545,000원', due: '2026-11-05',
+    });
+    expect(cons.say).toContain('그날 시공비 지급 1건 · 공급가액 9,545,000원');
+    expect(cons.say).toContain('- 대상전력 · 시공비 1건 · 9,545,000원 · 확정');
+    expect(cons.say).not.toContain('에코일렉');
+    expect(cons.say).toContain('아지트 열린구매 시공비 글 초안을 아래에 올렸습니다');
+    expect(cons.alarm.title).toBe('열린구매 상신 — 11월 10일 정기결제 · 시공비');
+
+    const main = openPurchasePlan(NOV10, '2026-11-05', day, undefined, ['영업비']);
+    expect(main.task.title).toBe('열린구매 상신 — 11월 10일 정기결제 · 영업비');
+    expect(main.say).toContain('- 에코일렉 · 영업비 2건 · 2,800,000원 · 가확정 · 세금계산서 없음');
+    expect(main.say).not.toContain('대상전력');
+
+    const none = openPurchasePlan(NOV10, '2026-11-05', [day[1]], undefined, ['시공비']);
+    expect(none.say).toContain('그날 지급할 시공비 배치가 0건입니다 — 가확정한 시공비 지급이 없습니다.');
+    expect(none.task.note).toBe('시공비 지급 0건');
   });
 
   it('기한이 지났으면 지났다고', () => {

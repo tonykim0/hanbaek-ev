@@ -22,6 +22,9 @@
  * 올리면 그 대화에 자동의 한 줄이 남고(담당이 다음에 불릴 때 올렸다는 것을 안다), 그 결제일에 나가는 구분의 글이 다 올라갔으면 정산 담당의
  * 그 결제일 「열린구매 상신」 할 일이 끝난다(lib/agents/open-purchase 의 열쇠 — agent_tasks.kind · 할 일은 결제일마다 하나다).
  *
+ * ★정산 담당이 둘이다★(2026-12-07 · lib/agents/settle-desk · migrations/0146) — 영업비 및 기타 · 시공비. 연결 줄(로그인 · 요청 담당)이 담당마다
+ * 따로고(agentId — 빼면 영업비 및 기타), 글은 그 구분을 맡은 담당의 줄로 올라가며 올린 한 줄 · 끝내는 상신 할 일도 그 담당의 것이다.
+ *
  * ★긴급 글은 줄의 긴급사유(urgent_reason · migrations/0128)가 정한다★(한백 2026-11-09 「긴급에 대한 템플릿도 따로 만들어줘」) — 승인 때
  * 글을 다시 지을 때도 이 칸으로 짓는다(글에서 거꾸로 읽지 않는다). 초안을 다시 지으면 부른 쪽이 준 모양으로 칸을 고친다 —
  * 모양을 그대로 두려면 부른 쪽이 openAgitPost 로 지금 칸을 읽어 그대로 준다(lib/agit/load agitUrgentFor).
@@ -33,7 +36,8 @@ import { agentMessages, agents, agentTasks, agitHooks, agitPosts } from '@/lib/d
 import { stampOf } from '@/lib/date';
 import { getSecret } from '@/lib/auth/secret';
 import { seal, unseal } from '@/lib/agents/secret-box';
-import { OPEN_PURCHASE_AGENT, openPurchaseKey } from '@/lib/agents/open-purchase';
+import { openPurchaseKey } from '@/lib/agents/open-purchase';
+import { deskOfAgitKind, deskOfHook, deskScreen } from '@/lib/agents/settle-desk';
 import { agentAuditKey, type AgentMessageMeta } from '@/types/agents';
 import {
   AGIT_FEE_KIND, AGIT_MAX_ASSIGNEES, AGIT_PASSTHRU_KIND, AGIT_POST_KINDS, AGIT_POST_STATUSES, agitAssigneesOf, agitKindOf, agitPostedSay, agitPostName, agitTitleOf,
@@ -46,8 +50,13 @@ import { PAYOUT_KINDS, type PayoutKind } from '@/types/project';
 import type { ProjectRepository } from '../repository';
 import { assertAdmin, assertHanbaek } from './shared';
 
-const HOOK_ID = 'agit';
-/** 감사기록의 칸 이름 */
+/**
+ * 연결 줄은 정산 담당마다 하나다(lib/agents/settle-desk — 한백 2026-12-07 정산 담당을 둘로): 영업비 및 기타 'agit'(처음부터의 줄) ·
+ * 시공비 'agit:settlement-cons'(migrations/0146). 글은 그 구분을 맡은 담당의 줄(로그인 · 요청 담당)로 올라간다. 플러그링크 계좌는 위탁운영수수료
+ * 글의 것이라 영업비 및 기타의 줄에만 있다.
+ */
+const hookOf = (agentId?: string | null) => deskOfHook(agentId).agitHook;
+/** 글의 감사기록 칸 이름 — 연결 줄의 칸 이름은 담당마다(hookOf(…).field) */
 const AUDIT_FIELD = '아지트';
 /**
  * 「올리는 중」이 이보다 오래면 멈춘 것으로 본다 — 서버가 올리는 일(첨부 zip 짓기 · 쓰는 칸 채우기 · 작성하기)은 한 함수 안에서 끝나고 그 함수는
@@ -133,9 +142,9 @@ export const agitStore: Pick<
   | 'listAgitPosts' | 'getAgitPost' | 'openAgitPost' | 'openAgitPosts' | 'postedAgitKinds' | 'recentAgitPosts' | 'draftAgitPost' | 'linkAgitPosts'
   | 'claimAgitPost' | 'finishAgitPost'
 > = {
-  async getAgitHook(actor): Promise<AgitHookInfo> {
+  async getAgitHook(actor, agentId): Promise<AgitHookInfo> {
     assertHanbaek(actor, '아지트 연결');
-    const [row] = await getDb().select().from(agitHooks).where(eq(agitHooks.id, HOOK_ID)).limit(1);
+    const [row] = await getDb().select().from(agitHooks).where(eq(agitHooks.id, hookOf(agentId).id)).limit(1);
     return hookInfoOf(row);
   },
 
@@ -146,16 +155,17 @@ export const agitStore: Pick<
     if (input.cookies.length === 0) throw new Error('아지트 로그인 쿠키가 없습니다 — 다시 연결해 주세요.');
     const session = seal(JSON.stringify(input.cookies), getSecret());
     const until = agitSessionUntil(input.cookies);
+    const hook = hookOf(input.agentId);
     await getDb().transaction(async (tx) => {
-      const [old] = await tx.select({ login: agitHooks.sessionLogin }).from(agitHooks).where(eq(agitHooks.id, HOOK_ID)).for('update');
+      const [old] = await tx.select({ login: agitHooks.sessionLogin }).from(agitHooks).where(eq(agitHooks.id, hook.id)).for('update');
       const set = { session, sessionLogin: login, sessionBy: actor.name, sessionAt: new Date(), sessionUntil: until, sessionError: null };
-      await tx.insert(agitHooks).values({ id: HOOK_ID, ...set }).onConflictDoUpdate({ target: agitHooks.id, set });
+      await tx.insert(agitHooks).values({ id: hook.id, ...set }).onConflictDoUpdate({ target: agitHooks.id, set });
       /* 쿠키는 적지 않는다 — 감사기록을 읽는 사람이 한백의 이름으로 아지트에 글을 쓰게 된다 */
       await writeAudit(tx, {
-        projectId: null, actor, action: '아지트 계정 연결', field: AUDIT_FIELD, oldValue: old?.login ?? null, newValue: login,
+        projectId: null, actor, action: '아지트 계정 연결', field: hook.field, oldValue: old?.login ?? null, newValue: login,
       });
     });
-    return agitStore.getAgitHook(actor);
+    return agitStore.getAgitHook(actor, input.agentId);
   },
 
   async saveAgitAssignees(input, actor): Promise<AgitHookInfo> {
@@ -167,61 +177,66 @@ export const agitStore: Pick<
         ? `아지트 ID 가 아닙니다 — ${bad.slice(0, 3).join(', ')} (영문 · 숫자 · 점, 20자까지)`
         : `담당자는 ${AGIT_MAX_ASSIGNEES}명까지입니다.`);
     }
+    const hook = hookOf(input.agentId);
     await getDb().transaction(async (tx) => {
-      const [old] = await tx.select({ assignees: agitHooks.assignees }).from(agitHooks).where(eq(agitHooks.id, HOOK_ID)).for('update');
+      const [old] = await tx.select({ assignees: agitHooks.assignees }).from(agitHooks).where(eq(agitHooks.id, hook.id)).for('update');
       /* 연결 전이면 담당자만 든 줄을 세운다(주소 칸은 빈 채) */
-      await tx.insert(agitHooks).values({ id: HOOK_ID, assignees })
+      await tx.insert(agitHooks).values({ id: hook.id, assignees })
         .onConflictDoUpdate({ target: agitHooks.id, set: { assignees } });
       await writeAudit(tx, {
-        projectId: null, actor, action: '아지트 담당자', field: AUDIT_FIELD,
+        projectId: null, actor, action: '아지트 담당자', field: hook.field,
         oldValue: old?.assignees?.length ? old.assignees.join(', ') : null, newValue: assignees.length ? assignees.join(', ') : null,
       });
     });
-    return agitStore.getAgitHook(actor);
+    return agitStore.getAgitHook(actor, input.agentId);
   },
 
   async saveAgitFeePayee(input, actor): Promise<AgitHookInfo> {
     assertAdmin(actor, '플러그링크 계좌');
     /* 빈 칸 셋이면 지운다(되돌릴 길 — 화면 규칙 7) · 아니면 은행 · 계좌 · 예금주를 다 받는다 */
     const payee: AgitFeePayee | null = input ? agitFeePayeeOf(input) : null;
+    /* 위탁운영수수료 글을 맡은 담당(영업비 및 기타)의 줄 */
+    const hook = deskOfAgitKind(AGIT_FEE_KIND).agitHook;
     await getDb().transaction(async (tx) => {
-      const [old] = await tx.select({ feePayee: agitHooks.feePayee }).from(agitHooks).where(eq(agitHooks.id, HOOK_ID)).for('update');
-      await tx.insert(agitHooks).values({ id: HOOK_ID, feePayee: payee })
+      const [old] = await tx.select({ feePayee: agitHooks.feePayee }).from(agitHooks).where(eq(agitHooks.id, hook.id)).for('update');
+      await tx.insert(agitHooks).values({ id: hook.id, feePayee: payee })
         .onConflictDoUpdate({ target: agitHooks.id, set: { feePayee: payee } });
       /* 계좌는 끝 넉 자리만 적는다 — 감사기록은 여러 사람이 읽는다 */
       await writeAudit(tx, {
-        projectId: null, actor, action: '플러그링크 계좌', field: AUDIT_FIELD,
+        projectId: null, actor, action: '플러그링크 계좌', field: hook.field,
         oldValue: old?.feePayee ? feePayeeLabel(old.feePayee) : null, newValue: payee ? feePayeeLabel(payee) : null,
       });
     });
-    return agitStore.getAgitHook(actor);
+    return agitStore.getAgitHook(actor, deskOfAgitKind(AGIT_FEE_KIND).id);
   },
 
-  async deleteAgitSession(actor): Promise<boolean> {
+  async deleteAgitSession(actor, agentId): Promise<boolean> {
     assertAdmin(actor, '아지트 연결');
+    const hook = hookOf(agentId);
     return getDb().transaction(async (tx) => {
       /* 로그인만 비운다 — 요청 담당은 남는다(다시 연결하면 그대로 쓴다) */
       const gone = await tx.update(agitHooks)
         .set({ session: null, sessionLogin: null, sessionBy: null, sessionAt: null, sessionUntil: null, sessionError: null })
-        .where(and(eq(agitHooks.id, HOOK_ID), isNotNull(agitHooks.sessionLogin))).returning({ login: agitHooks.sessionLogin });
+        .where(and(eq(agitHooks.id, hook.id), isNotNull(agitHooks.sessionLogin))).returning({ login: agitHooks.sessionLogin });
       if (!gone.length) return false;
       await writeAudit(tx, {
-        projectId: null, actor, action: '아지트 연결 끊음', field: AUDIT_FIELD, oldValue: gone[0].login, newValue: null,
+        projectId: null, actor, action: '아지트 연결 끊음', field: hook.field, oldValue: gone[0].login, newValue: null,
       });
       return true;
     });
   },
 
-  async agitSessionFor(actor): Promise<{ cookies: AgitCookie[]; login: string; at: Date }> {
+  async agitSessionFor(actor, agentId): Promise<{ cookies: AgitCookie[]; login: string; at: Date }> {
     assertAdmin(actor, '아지트 올리기');
-    const [row] = await getDb().select().from(agitHooks).where(eq(agitHooks.id, HOOK_ID)).limit(1);
+    const desk = deskOfHook(agentId);
+    const [row] = await getDb().select().from(agitHooks).where(eq(agitHooks.id, desk.agitHook.id)).limit(1);
     if (row?.sessionError) throw new Error(`${row.sessionError}`);
     if (!row?.session || !row.sessionLogin || !row.sessionAt) {
-      throw new Error('아지트 계정 연결 전 — 정산 담당 화면의 「아지트 계정」에서 한백의 아지트 계정을 연결해 주세요.');
+      throw new Error(`아지트 계정 연결 전 — ${deskScreen(desk)}의 「아지트 계정」에서 올릴 사람의 아지트 계정을 연결해 주세요.`);
     }
     const plain = unseal(row.session, getSecret());
     const cookies = plain ? (JSON.parse(plain) as AgitCookie[]) : null;
-    if (!cookies?.length) throw new Error('아지트 연결을 풀 수 없습니다(서버 열쇠가 바뀜) — 「아지트 계정」에서 다시 연결해 주세요.');
+    if (!cookies?.length) throw new Error(`아지트 연결을 풀 수 없습니다(서버 열쇠가 바뀜) — ${deskScreen(desk)}의 「아지트 계정」에서 다시 연결해 주세요.`);
     return { cookies, login: row.sessionLogin, at: row.sessionAt };
   },
 
@@ -231,19 +246,20 @@ export const agitStore: Pick<
     /* 그사이 다시 연결했으면(새 로그인) 덮지 않는다 — 읽은 연결(at)일 때만 */
     await getDb().update(agitHooks)
       .set({ session: seal(JSON.stringify(input.cookies), getSecret()), sessionUntil: agitSessionUntil(input.cookies) })
-      .where(and(eq(agitHooks.id, HOOK_ID), eq(agitHooks.sessionAt, input.at), isNull(agitHooks.sessionError)));
+      .where(and(eq(agitHooks.id, hookOf(input.agentId).id), eq(agitHooks.sessionAt, input.at), isNull(agitHooks.sessionError)));
   },
 
   async expireAgitSession(input, actor): Promise<void> {
     assertAdmin(actor, '아지트 올리기');
+    const hook = hookOf(input.agentId);
     await getDb().transaction(async (tx) => {
       /* 풀린 쿠키는 버린다 — 누가 연결했는지는 남겨 「다시 연결」로 보인다 */
       const gone = await tx.update(agitHooks).set({ session: null, sessionUntil: null, sessionError: input.why.slice(0, 300) })
-        .where(and(eq(agitHooks.id, HOOK_ID), eq(agitHooks.sessionAt, input.at), isNull(agitHooks.sessionError)))
+        .where(and(eq(agitHooks.id, hook.id), eq(agitHooks.sessionAt, input.at), isNull(agitHooks.sessionError)))
         .returning({ login: agitHooks.sessionLogin });
       if (!gone.length) return;
       await writeAudit(tx, {
-        projectId: null, actor, action: '아지트 로그인 풀림', field: AUDIT_FIELD, oldValue: gone[0].login, newValue: input.why.slice(0, 300),
+        projectId: null, actor, action: '아지트 로그인 풀림', field: hook.field, oldValue: gone[0].login, newValue: input.why.slice(0, 300),
       });
     });
   },
@@ -424,13 +440,14 @@ export const agitStore: Pick<
         newValue: `${title}${row.assignees?.length ? ` · 담당 ${row.assignees.join(', ')}` : ''}`,
       });
 
-      /* 정산 담당 — 대화에 한 줄 · 그 결제일에 나가는 구분(input.kinds)의 글이 다 올라갔으면 상신 할 일을 끝낸다(할 일은 결제일마다
-       * 하나 — 영업비 글만 올리고 시공비 글이 남았으면 할 일은 열린 채). 담당이 없는 DB(옛 개발 DB)면 건너뛴다 */
+      /* 그 글을 맡은 정산 담당(lib/agents/settle-desk — 구분이 정한다) — 대화에 한 줄 · 그 결제일에 나가는 구분(input.kinds) 중 그 담당이
+       * 맡은 것의 글이 다 올라갔으면 그 담당의 상신 할 일을 끝낸다(할 일은 담당 × 결제일마다 하나). 담당이 없는 DB(옛 개발 DB)면 건너뛴다 */
+      const kind = agitKindOf(row.kind);
+      const desk = deskOfAgitKind(kind);
       const [agent] = await tx.select({ id: agents.id, name: agents.name, biz: agents.biz }).from(agents)
-        .where(eq(agents.id, OPEN_PURCHASE_AGENT)).limit(1);
+        .where(eq(agents.id, desk.id)).limit(1);
       if (!agent) return;
       const key = agentAuditKey(agent);
-      const kind = agitKindOf(row.kind);
       const said = agitPostedSay(
         { payDate: row.payDate, kind, title: agitTitleOf(row.body), total: row.total, batches: row.batches, urgent: row.urgentReason },
         actor.name
@@ -440,7 +457,7 @@ export const agitStore: Pick<
       const own = !isPayoutKind(kind);
       const postedKinds = new Set((await tx.select({ kind: agitPosts.kind }).from(agitPosts)
         .where(and(eq(agitPosts.payDate, row.payDate), eq(agitPosts.status, 'posted')))).map((r) => agitKindOf(r.kind)));
-      const left = own ? [] : (input.kinds ?? [kind]).filter((k) => !postedKinds.has(k));
+      const left = own ? [] : (input.kinds ?? [kind]).filter((k) => desk.agit.includes(k) && !postedKinds.has(k));
       const taskKey = kind === AGIT_FEE_KIND ? feeRemindKey(row.payDate)
         : kind === AGIT_PASSTHRU_KIND ? passthruRemindKey(row.passthru?.month ?? row.payDate.slice(0, 7))
           : openPurchaseKey(row.payDate);

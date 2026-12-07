@@ -21,8 +21,10 @@
  * (draft_mail attach_bundle_ids · lib/agents/bundle-run — 한백 2026-11-05 「프로젝트마다 저장되어있는 파일을 한꺼번에 불러와서
  * 압축해서 이메일로」 · 「B로하자」 — 첨부로만).
  * 전기차 정산 담당은 agit_post 로 결제일의 아지트 열린구매 글 초안을 올린다(lib/agit — 글은 콘솔이 짓는다 · 한백 2026-11-08 「내가
- * 승인하면 정산담당에이전트가 아지트에 글을 올리는 구조」). 그 초안도 이 답 밑에 선다. ★한백이 올리라고 하면 agit_publish 로 한백의 아지트
- * 계정으로 올린다★(한백 2026-11-10 「에이전트가 직접 하게끔 하고싶어」 — 승인 라우트 app/api/agit/publish 를 이 요청의 로그인으로 부른다).
+ * 승인하면 정산담당에이전트가 아지트에 글을 올리는 구조」). 그 초안도 이 답 밑에 선다. ★한백이 올리라고 하면 agit_publish 로 그 담당 화면에
+ * 연결한 아지트 계정으로 올린다★(한백 2026-11-10 「에이전트가 직접 하게끔 하고싶어」 — 승인 라우트 app/api/agit/publish 를 이 요청의 로그인으로
+ * 부른다). ★정산 담당은 둘이고 맡은 구분만 짓고 올린다★(2026-12-07 — lib/agents/settle-desk): 영업비 및 기타는 영업비 · 위탁운영수수료 ·
+ * 패스스루, 시공비는 시공비. 다른 담당의 구분이면 거절한다(모델이 도구에 없는 구분을 지어낼 수 있다).
  */
 import { getRepository } from '@/lib/data';
 import { adminWrite } from '@/lib/api/write-route';
@@ -32,14 +34,14 @@ import { loadAgentBrief } from '@/lib/agents/scope';
 import { siteMailOfCpo } from '@/lib/site-mail';
 import { requestSiteMail } from '@/lib/site-mail-run';
 import { agitUrgentFor, draftKindsOf, loadAgitDraft, loadAgitKinds } from '@/lib/agit/load';
-import { agitPostName, payDateName, type AgitKind } from '@/lib/agit/post';
+import { AGIT_FEE_KIND, AGIT_PASSTHRU_KIND, agitPostName, payDateName, type AgitKind } from '@/lib/agit/post';
 import { requestAgitPublish } from '@/lib/agit/publish';
 import { draftAgitFeePost } from '@/lib/agit/fee-run';
 import { draftAgitPassthruPost } from '@/lib/agit/passthru-run';
 import { passthruPayOf, passthruVatOf } from '@/lib/agit/passthru';
 import { isUnexpectedError } from '@/lib/api/errors';
 import type { PayoutKind } from '@/types/project';
-import { OPEN_PURCHASE_AGENT } from '@/lib/agents/open-purchase';
+import { deskOfAgitKind, settleDeskOf } from '@/lib/agents/settle-desk';
 import { awaitsReply, queryOf, searchText } from '@/lib/agents/memory';
 import { bundleFileOf, bundleSiteDocs } from '@/lib/agents/bundle-run';
 import {
@@ -103,6 +105,9 @@ async function answer(
   /* 이 답에서 올린 아지트 글 초안 — 답을 남긴 뒤 그 답 밑으로 잇는다 */
   const agitDrafted: string[] = [];
   const siteSpec = detail.agent.kind === 'operator' ? siteMailOfCpo(detail.agent.cpo) : null;
+  /* 전기차 정산 담당이면 그 자리 — 맡은 구분의 아지트 글만 짓고 올린다(lib/agents/settle-desk) */
+  const desk = settleDeskOf(detail.agent);
+  const notMine = (kind: AgitKind) => new Error(`${kind} 글은 ${deskOfAgitKind(kind).name}이 맡는다 — 그 담당 화면에서 시킨다.`);
   /* 운영사 담당은 그 운영사의 단가표를 읽는다(읽기만 — 부를 때만 저장소에서) */
   const operatorCpo = detail.agent.kind === 'operator' ? detail.agent.cpo : null;
   const turn = await agentReply({
@@ -151,11 +156,15 @@ async function answer(
         return searchText(hits, total, query);
       },
       readFile: (id) => repo.agentFileOf(agentId, id, actor),
-      /* 아지트 열린구매 글 초안 — 전기차 정산 담당만. 글은 콘솔이 거래명세서로 짓는다 */
-      ...(agentId === OPEN_PURCHASE_AGENT && biz === 'ev' ? {
-        /* 구분(영업비 · 시공비)마다 한 글 — kind 를 빼면 그날 나가는 구분마다(lib/agit/post). 한 구분이 막혀도 다른 구분은 짓는다 */
+      /* 아지트 열린구매 글 초안 — 전기차 정산 담당만(맡은 구분만). 글은 콘솔이 거래명세서로 짓는다 */
+      ...(desk ? {
+        /*
+         * 구분(영업비 · 시공비)마다 한 글 — kind 를 빼면 그날 나가는 구분 중 이 담당이 맡은 것마다(lib/agit/post · load draftKindsOf).
+         * 한 구분이 막혀도 다른 구분은 짓는다
+         */
         agitDraft: async (q: { payDate: string; again: boolean; urgent?: string | null; kind?: PayoutKind }) => {
-          const kinds = q.kind ? [q.kind] : draftKindsOf(await loadAgitKinds(actor, q.payDate));
+          if (q.kind && !desk.payout.includes(q.kind)) throw notMine(q.kind);
+          const kinds = q.kind ? [q.kind] : draftKindsOf(await loadAgitKinds(actor, q.payDate), desk.payout);
           const made: { id: string; plan: 'create' | 'refresh' | 'keep'; name: string; kind: PayoutKind; batches: number; total: number; urgent: string | null }[] = [];
           const skipped: { kind: PayoutKind; why: string }[] = [];
           for (const kind of kinds) {
@@ -194,6 +203,7 @@ async function answer(
         agitFeeDraft: async (q: {
           feeFileId: string; salesFileId: string | null; inDate: string | null; month: string | null; payDate: string | null; again: boolean;
         }) => {
+          if (!desk.agit.includes(AGIT_FEE_KIND)) throw notMine(AGIT_FEE_KIND);
           const fileOf = async (id: string, what: string) => {
             const f = await repo.agentFileOf(agentId, id, actor);
             if (!f) throw new Error(`${what}(id=${id})를 이 대화에서 찾지 못했다 — 「[넘긴 파일 … · id=…]」의 id 를 쓴다.`);
@@ -221,6 +231,7 @@ async function answer(
           sheetFileId: string; invoiceFileIds: string[]; attachFileIds: string[]; round: number | null; inDate: string | null;
           payDate: string | null; again: boolean;
         }) => {
+          if (!desk.agit.includes(AGIT_PASSTHRU_KIND)) throw notMine(AGIT_PASSTHRU_KIND);
           const fileOf = async (id: string, what: string) => {
             const f = await repo.agentFileOf(agentId, id, actor);
             if (!f) throw new Error(`${what}(id=${id})를 이 대화에서 찾지 못했다 — 「[넘긴 파일 … · id=…]」의 id 를 쓴다.`);
@@ -244,9 +255,13 @@ async function answer(
           };
         },
         agitPublish: async (q: { payDate: string; kind?: AgitKind }) => {
-          const open = (await repo.openAgitPosts(actor, q.payDate)).filter((p) => !q.kind || p.kind === q.kind);
+          if (q.kind && !desk.agit.includes(q.kind)) throw notMine(q.kind);
+          /* 이 담당이 맡은 구분의 초안만 — 같은 날 다른 담당의 글은 그 담당(그 사람의 아지트 계정)이 올린다 */
+          const open = (await repo.openAgitPosts(actor, q.payDate))
+            .filter((p) => desk.agit.includes(p.kind) && (!q.kind || p.kind === q.kind));
           if (open.length === 0) {
-            throw new Error(`${payDateName(q.payDate)}${q.kind ? ` ${q.kind}` : ''} 의 올릴 초안이 없다 — 이미 올렸거나 초안 전이다(agit_post 로 먼저 짓는다).`);
+            const what = q.kind ?? (desk.agit.length === 1 ? desk.agit[0] : null);
+            throw new Error(`${payDateName(q.payDate)}${what ? ` ${what}` : ''} 의 올릴 초안이 없다 — 이미 올렸거나 초안 전이다(agit_post 로 먼저 짓는다).`);
           }
           const res = await requestAgitPublish(caller, open.map((p) => ({ id: p.id, seen: p.body })));
           if (res.error) throw new Error(res.error);

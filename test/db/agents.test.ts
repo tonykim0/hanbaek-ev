@@ -283,7 +283,7 @@ describe('사업마다의 조직도 (migrations/0118)', () => {
     const ev = await repo.listAgents(admin);
     const solar = await repo.listAgents(admin, 'solar');
     expect(ev.every((a) => a.biz === 'ev')).toBe(true);
-    expect(ev.map((a) => a.id)).toEqual(expect.arrayContaining(['strategy', 'op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement']));
+    expect(ev.map((a) => a.id)).toEqual(expect.arrayContaining(['strategy', 'op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement', 'settlement-cons']));
     expect(solar.map((a) => [a.id, a.kind, a.biz, a.company, a.name])).toEqual([
       ['solar-strategy', 'strategy', 'solar', null, '전략·기획 담당'],
       ['solar-tyranteye', 'owner', 'solar', '타이런트아이', '타이런트아이 담당'],
@@ -344,7 +344,7 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
     const ev = await repo.agentTeam(admin, 'ev');
     const solar = await repo.agentTeam(admin, 'solar');
     expect(ev.lead?.id).toBe('strategy');
-    expect(ev.members.map((a) => a.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement']);
+    expect(ev.members.map((a) => a.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement', 'settlement-cons']);
     expect(solar.lead?.id).toBe('solar-strategy');
     expect(solar.members.map((a) => a.id)).toEqual(['solar-tyranteye', 'solar-henergy', 'solar-lumora', 'solar-settlement']);
   });
@@ -411,7 +411,7 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
 
     /* 팀장이 읽을 때 — 실무자 여섯 */
     const logs = await repo.agentTeamLog(admin, 'ev', { days: 14, perMember: 6, exclude: 'strategy' });
-    expect(logs.map((l) => l.agent.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement']);
+    expect(logs.map((l) => l.agent.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement', 'settlement-cons']);
     /* 실무자가 읽을 때 — 팀장과 다른 실무자들(2026-11-05 부터 팀원 모두가 서로 읽는다) */
     const fromNice = await repo.agentTeamLog(admin, 'ev', { days: 14, perMember: 6, exclude: 'op-nice' });
     expect(fromNice.map((l) => l.agent.id)).toContain('strategy');
@@ -434,7 +434,7 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
 
   it('팀원에게 말을 남긴다(tell_teammate) — 받은 담당의 대화에 「팀원」의 말로 서고, 팀원들도 읽는다. 다른 사업 · 자기 자신은 거절', async () => {
     const body = `${mark} HB-2026-033 계약서 접수 — 영업비 1차가 열립니다`;
-    expect(await repo.tellAgent({ fromId: 'op-nice', toId: 'settlement', body }, admin)).toEqual({ id: 'settlement', name: '정산 담당' });
+    expect(await repo.tellAgent({ fromId: 'op-nice', toId: 'settlement', body }, admin)).toEqual({ id: 'settlement', name: '영업비 및 기타 정산 담당' });
 
     const thread = await repo.agentRecent('settlement', admin);
     const got = thread.at(-1)!;

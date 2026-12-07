@@ -10,6 +10,8 @@
  * 11-08 의 「아지트 연결」(웹훅 주소)은 걷었다 — 봇 글은 한백이 고칠 수 없고 파일을 못 붙였다.
  * 요청 담당은 한 번 정해 두고 모든 글에 붙인다(쉼표로 여럿 · 비우면 지운다 — 화면 규칙 7). ★둘은 따로다★ — 담당은 연결 전에도 넣고 끊어도
  * 남는다(한백 「담당자는 미리 넣어둘수없나」). 둘 중 하나라도 비면 초안 카드의 단추가 그 까닭을 말한다.
+ * ★정산 담당마다 따로다★(2026-12-07 — 영업비 및 기타 · 시공비, lib/agents/settle-desk): 그 담당이 맡은 글은 그 담당 화면에 연결한 사람의 이름으로
+ * 올라간다(agentId 를 라우트에 같이 보낸다).
  */
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -31,7 +33,7 @@ async function send(url: string, method: 'PUT' | 'PATCH' | 'DELETE', body?: unkn
   }
 }
 
-function AccountRow({ hook }: { hook: AgitHookInfo }) {
+function AccountRow({ hook, agentId }: { hook: AgitHookInfo; agentId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [login, setLogin] = useState('');
@@ -42,7 +44,7 @@ function AccountRow({ hook }: { hook: AgitHookInfo }) {
   async function connect() {
     setBusy('connect');
     setError(null);
-    const err = await send('/api/agit/account', 'PUT', { login, password });
+    const err = await send('/api/agit/account', 'PUT', { login, password, agent: agentId });
     setBusy(null);
     /* 비밀번호는 화면에도 남기지 않는다 — 되든 안 되든 비운다 */
     setPassword('');
@@ -54,7 +56,7 @@ function AccountRow({ hook }: { hook: AgitHookInfo }) {
   async function disconnect() {
     setBusy('disconnect');
     setError(null);
-    const err = await send('/api/agit/account', 'DELETE');
+    const err = await send('/api/agit/account', 'DELETE', { agent: agentId });
     setBusy(null);
     if (err) return setError(err);
     router.refresh();
@@ -117,7 +119,7 @@ function AccountRow({ hook }: { hook: AgitHookInfo }) {
   );
 }
 
-function AssigneeRow({ hook }: { hook: AgitHookInfo }) {
+function AssigneeRow({ hook, agentId }: { hook: AgitHookInfo; agentId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
@@ -128,7 +130,7 @@ function AssigneeRow({ hook }: { hook: AgitHookInfo }) {
   async function save() {
     setBusy(true);
     setError(null);
-    const err = await send('/api/agit/hook', 'PATCH', { assignees: value });
+    const err = await send('/api/agit/hook', 'PATCH', { assignees: value, agent: agentId });
     setBusy(false);
     if (err) return setError(err);
     setOpen(false);
@@ -168,11 +170,11 @@ function AssigneeRow({ hook }: { hook: AgitHookInfo }) {
   );
 }
 
-export function AgitAccount({ hook }: { hook: AgitHookInfo }) {
+export function AgitAccount({ hook, agentId }: { hook: AgitHookInfo; agentId: string }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <AccountRow hook={hook} />
-      <AssigneeRow hook={hook} />
+      <AccountRow hook={hook} agentId={agentId} />
+      <AssigneeRow hook={hook} agentId={agentId} />
     </div>
   );
 }

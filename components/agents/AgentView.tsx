@@ -15,7 +15,7 @@ import { AgentWeeks } from '@/components/agents/AgentWeeks';
 import { AgentMark } from '@/components/agents/kit';
 import { MailAccount } from '@/components/agents/MailAccount';
 import { AgitAccount } from '@/components/agents/AgitAccount';
-import { OPEN_PURCHASE_AGENT } from '@/lib/agents/open-purchase';
+import { SETTLE_DESKS, settleDeskOf } from '@/lib/agents/settle-desk';
 import { ReadAgentAlarms } from '@/components/agents/ReadAgentAlarms';
 import { roleLineOf, stateOf } from '@/components/agents/status';
 import { NowLine, StateBadge } from '@/components/agents/AgentState';
@@ -27,6 +27,8 @@ import { NowLine, StateBadge } from '@/components/agents/AgentState';
  * 내가 담당자별로 지정할거야」 · 「주단위로 뭐했는지도 과거 이력 조회」 · 「파일업로드 기능도」 — 모양은 components/agents/kit)
  * 담당이 올린 메일 초안은 대화의 그 답 밑에 서고 한백이 승인해야 나간다 — 보내는 메일(한백의 다음 메일)은 머리말 밑 한 줄이다(MailAccount).
  * 전기차 정산 담당은 아지트 열린구매 글 초안도 그렇다(AgitCard · 한백 2026-11-08) — 아지트 연결 · 요청 담당은 그 밑 두 줄(AgitAccount).
+ * ★정산 담당 둘은 보내는 메일 · 아지트 계정 · 요청 담당을 따로 쥔다★(2026-12-07 — 영업비 및 기타 · 시공비, lib/agents/settle-desk): 시공비 정산
+ * 담당의 메일 · 아지트 줄은 그 담당의 것이고, 영업비 및 기타는 그전 그대로(메일은 전기차 팀의 것 · 아지트는 처음부터의 한 줄).
  *
  * 사업마다의 팀 화면 밑에 선다(/admin/agents/[id] 전기차 · /solar/agents/[id] 태양광 — 2026-11-04). 다른 사업의 주소로 열면 제
  * 사업의 주소로 보낸다(알림 줄 · 옛 링크가 사업을 모르고 열어도 제 틀 · 제 팀으로 간다).
@@ -54,16 +56,19 @@ export async function AgentView({ biz, id, week }: { biz: Biz; id: string; week:
   if (agent.biz !== biz) redirect(`${BIZ_AGENTS[agent.biz]}/${agent.id}${week ? `?week=${encodeURIComponent(week)}` : ''}`);
   const home = `${BIZ_AGENTS[agent.biz]}/${agent.id}`;
   const [side, account, memos] = await Promise.all([
-    loadAgentSide(biz, actor), getRepository().getMailAccount(actor, biz), getRepository().agentMemos(actor, agent.id),
+    loadAgentSide(biz, actor), getRepository().getMailAccount(actor, biz, agent.id), getRepository().agentMemos(actor, agent.id),
   ]);
-  /* 아지트 열린구매 글 — 전기차 정산 담당만. 실린 말 밑의 초안과 연결 · 요청 담당 */
-  const withAgit = agent.id === OPEN_PURCHASE_AGENT && agent.biz === 'ev';
-  const [agitHook, agitPosts] = withAgit
+  /* 아지트 열린구매 글 — 전기차 정산 담당만. 실린 말 밑의 초안과 연결 · 요청 담당. 연결은 정산 담당 둘 다 읽는다 — 카드는 그 글을 맡은
+   * 담당의 연결을 본다(나누기 전에 이 대화에 지은 다른 구분의 초안이 있다) */
+  const desk = settleDeskOf(agent);
+  const withAgit = desk !== null;
+  const [agitHooks, agitPosts] = withAgit
     ? await Promise.all([
-      getRepository().getAgitHook(actor),
+      Promise.all(SETTLE_DESKS.map((d) => getRepository().getAgitHook(actor, d.id))),
       getRepository().listAgitPosts(actor, detail.messages.map((m) => m.id)),
     ])
-    : [null, []];
+    : [[], []];
+  const agitHook = desk ? agitHooks[SETTLE_DESKS.findIndex((d) => d.id === desk.id)] ?? null : null;
   const lead = isLead(agent.kind);
   const headline = side.headline(agent);
   const open = detail.tasks.filter((t) => !t.doneAt);
@@ -114,8 +119,8 @@ export async function AgentView({ biz, id, week }: { biz: Biz; id: string; week:
           </div>
         </div>
         <div className="mt-4 flex flex-col gap-1.5">
-          <MailAccount account={account} biz={biz} />
-          {withAgit && agitHook && <AgitAccount hook={agitHook} />}
+          <MailAccount account={account} biz={biz} agentId={agent.id} />
+          {withAgit && agitHook && <AgitAccount hook={agitHook} agentId={agent.id} />}
         </div>
       </header>
 
@@ -138,10 +143,13 @@ export async function AgentView({ biz, id, week }: { biz: Biz; id: string; week:
             today={side.today}
             agit={withAgit ? {
               posts: agitPosts,
-              account: {
-                connected: agitHook?.connected ?? false, expired: agitHook?.expired ?? null, feePayee: Boolean(agitHook?.feePayee),
-              },
-              assignees: agitHook?.assignees ?? [],
+              desks: Object.fromEntries(SETTLE_DESKS.map((d, i) => {
+                const h = agitHooks[i];
+                return [d.id, {
+                  account: { connected: h?.connected ?? false, login: h?.login ?? null, expired: h?.expired ?? null, feePayee: Boolean(h?.feePayee) },
+                  assignees: h?.assignees ?? [],
+                }];
+              })),
             } : undefined}
           />
         </div>

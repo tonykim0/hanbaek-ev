@@ -14,7 +14,8 @@ import { won } from '@/lib/format';
 import { formatAccountNo } from '@/lib/bank-account';
 import { normalizeOrg } from '@/lib/roles';
 import { CONSOLE_URL } from '@/lib/portal-intake';
-import { agitPostName, type AgitHookInfo, type AgitPostRecord } from '@/lib/agit/post';
+import { AGIT_FEE_KIND, agitPostName, type AgitHookInfo, type AgitPostRecord } from '@/lib/agit/post';
+import { deskScreen, SETTLE_DESKS, settleDeskOf, type SettleDesk } from './settle-desk';
 import { feeMonthName } from '@/lib/agit/fee';
 import { passthruMonthName, passthruPayOf } from '@/lib/agit/passthru';
 import type { CpoName, ProjectSummary } from '@/types/project';
@@ -52,7 +53,10 @@ export interface ScopeData {
   partners?: Map<string, PartnerLine>;
   /** 배치 열쇠(lib/payout-board batchKey) → 현장 몫. 정산 담당을 부를 때만 채운다 */
   batchLines?: Map<string, BatchLine[]>;
-  /** 아지트 계정 · 글(결제일 from 이후와 안 올린 것 전부 — store recentAgitPosts). 정산 담당을 부를 때만 채운다 */
+  /**
+   * 아지트 계정 · 글(결제일 from 이후와 안 올린 것 전부 — store recentAgitPosts). 정산 담당을 부를 때만 채운다. 계정은 그 정산 담당의 것이고(2026-12-07
+   * — lib/agents/settle-desk), 글은 다 실려 오고 settlementBrief 가 그 담당의 구분만 적는다
+   */
   agit?: { account: AgitHookInfo; posts: AgitPostRecord[]; from: string };
 }
 
@@ -161,22 +165,40 @@ function agitStateOf(p: AgitPostRecord): string {
   return `못 올림 — ${p.error ?? '까닭 없음'}`;
 }
 
+/** 정산 담당의 자리 — 모르는 정산 담당(시험의 담당 등)은 영업비 및 기타(그전의 정산 담당) */
+const deskOrMain = (agent: Agent): SettleDesk => settleDeskOf(agent) ?? SETTLE_DESKS[0];
+
+/** 다른 정산 담당이 맡은 것 — 「시공비는 시공비 정산 담당」. 자료에 없는 것을 「없다」고 말하지 않게 */
+function othersOf(desk: SettleDesk, pick: (d: SettleDesk) => readonly string[]): string {
+  return SETTLE_DESKS.filter((d) => d.id !== desk.id)
+    .map((d) => [pick(d).filter((k) => !pick(desk).includes(k)), d.name] as const)
+    .filter(([kinds]) => kinds.length > 0)
+    .map(([kinds, name]) => `${kinds.join(' · ')}는 ${name}`)
+    .join(' · ');
+}
+
 /**
  * 아지트 계정과 글 — 지금 콘솔에 있는 그대로. 담당은 이것이 없으면 지난 대화의 초안 금액을 지금 것으로 알고 「초안과 금액이 다르다」고
  * 했다(2026-11-10 시험 — 그 금액은 전날 시험의 것이었다). 공급가액은 그 글을 지을(올린) 때의 것이다 — 올릴 때 콘솔이 다시 지어 견준다.
+ * 그 정산 담당의 계정과 그 담당이 맡은 구분의 글만(desk — 빼면 영업비 및 기타, 2026-12-07).
  */
-export function agitLines(agit: NonNullable<ScopeData['agit']>): string[] {
+export function agitLines(agit: NonNullable<ScopeData['agit']>, desk: SettleDesk = SETTLE_DESKS[0]): string[] {
   const { account: a } = agit;
+  const where = `${deskScreen(desk)}의 「아지트 계정」`;
   const state = a.expired
-    ? '로그인 풀림 — 한백이 정산 담당 화면의 「아지트 계정」에서 다시 연결해야 올린다'
-    : a.connected ? `연결됨(로그인 ${a.until ?? '-'}까지)` : '연결 전 — 한백이 정산 담당 화면의 「아지트 계정」에서 연결해야 올린다';
+    ? `로그인 풀림 — 한백이 ${where}에서 다시 연결해야 올린다`
+    : a.connected ? `연결됨(로그인 ${a.until ?? '-'}까지)` : `연결 전 — 한백이 ${where}에서 연결해야 올린다`;
+  const posts = agit.posts.filter((p) => desk.agit.includes(p.kind));
+  const others = othersOf(desk, (d) => d.agit);
   const out = [
-    `[아지트 열린구매 글 — 지금 콘솔의 초안 · 올린 글(결제일 ${agit.from} 이후, 안 올린 것은 다). 올렸는지 · 금액은 지난 대화가 아니라 이것으로 말한다]`,
+    `[아지트 열린구매 글 — 지금 콘솔의 초안 · 올린 글(결제일 ${agit.from} 이후, 안 올린 것은 다)${others ? ` · ${others}의 글이라 여기 없다` : ''}. 올렸는지 · 금액은 지난 대화가 아니라 이것으로 말한다]`,
     `아지트 계정 ${state} · 요청 담당 ${a.assignees.length ? `${a.assignees.length}명` : '미지정 — 올릴 수 없음'}`
-      + ` · 플러그링크 계좌(위탁운영수수료 글 · 고정값) ${a.feePayee ? '있음' : '미지정 — 위탁운영수수료 글을 올릴 수 없음(Claude Code 가 넣는다)'}`,
+      + (desk.agit.includes(AGIT_FEE_KIND)
+        ? ` · 플러그링크 계좌(위탁운영수수료 글 · 고정값) ${a.feePayee ? '있음' : '미지정 — 위탁운영수수료 글을 올릴 수 없음(Claude Code 가 넣는다)'}`
+        : ''),
   ];
-  if (agit.posts.length === 0) out.push('- 없음');
-  for (const p of agit.posts) {
+  if (posts.length === 0) out.push('- 없음');
+  for (const p of posts) {
     /* 위탁운영수수료 글은 몇 차 · 몇 월분 · 세금계산서 두 장의 금액, 패스스루 글은 HB 차 · 달 · 받을 돈 · 하도급 지급 — 거래명세서 글은 지급 건수 · 공급가액 */
     const amount = p.fee
       ? `${p.fee.round}차(${feeMonthName(p.fee.month)}) · 위탁운영수수료 공급가액 ${won(p.fee.fee.supply)}원 · 합계 ${won(p.fee.fee.total)}원`
@@ -206,27 +228,36 @@ export function statementUrl(b: Pick<Batch, 'org' | 'paidAt' | 'kind'>): string 
  *   열린구매  아직 나가지 않은 배치마다 지출 글의 재료 — 지급처 사업자·계좌, 현장 몫, 붙일 자료(거래명세서 주소 · 세금계산서 ·
  *             사업자등록증 · 통장사본이 콘솔에 있는지). 협력사 정보는 부를 때만 읽는다(scope withPayees)
  */
-function settlementBrief(data: ScopeData): string {
-  const out = [`[기성관리 — 한백이 운영사에게서 받을 돈의 할 일 ${data.receivables.length}건, ${data.today} 콘솔 기준]`];
-  /*
-   * 줄마다 관리번호와 운영사를 단다 — 청구 메일은 운영사에게 가는데, 할 일 줄에는 현장 이름뿐이라 에이전트가 「어느 운영사 건인지
-   * 자료에 없다」고 했다(2026-11-03 메일 초안 첫 시험). 할 일의 id 는 「갈래|현장 id」다(lib/todo-receivables).
-   */
-  const siteOf = new Map(data.projects.map((p) => [p.id, p]));
-  for (const r of data.receivables) {
-    const p = siteOf.get(r.id.slice(r.id.indexOf('|') + 1));
-    out.push(`- ${[p?.mgmtNo, r.name, p && `운영사 ${p.cpo}`, r.kind, r.what, r.urgencyLabel].filter(Boolean).join(' · ')}`);
+function settlementBrief(data: ScopeData, desk: SettleDesk): string {
+  const out: string[] = [];
+  if (desk.receivables) {
+    out.push(`[기성관리 — 한백이 운영사에게서 받을 돈의 할 일 ${data.receivables.length}건, ${data.today} 콘솔 기준]`);
+    /*
+     * 줄마다 관리번호와 운영사를 단다 — 청구 메일은 운영사에게 가는데, 할 일 줄에는 현장 이름뿐이라 에이전트가 「어느 운영사 건인지
+     * 자료에 없다」고 했다(2026-11-03 메일 초안 첫 시험). 할 일의 id 는 「갈래|현장 id」다(lib/todo-receivables).
+     */
+    const siteOf = new Map(data.projects.map((p) => [p.id, p]));
+    for (const r of data.receivables) {
+      const p = siteOf.get(r.id.slice(r.id.indexOf('|') + 1));
+      out.push(`- ${[p?.mgmtNo, r.name, p && `운영사 ${p.cpo}`, r.kind, r.what, r.urgencyLabel].filter(Boolean).join(' · ')}`);
+    }
+    if (data.receivables.length === 0) out.push('- 없음');
+  } else {
+    /* 맡지 않은 것은 자료에 없다 — 「없다」가 아니라 누구의 일인지를 말하게 */
+    out.push(`[기성관리 — 맡지 않는다(${SETTLE_DESKS.filter((d) => d.receivables).map((d) => d.name).join(' · ')}의 일), ${data.today} 콘솔 기준]`);
   }
-  if (data.receivables.length === 0) out.push('- 없음');
 
+  /* 맡은 구분의 배치만 — 2026-12-07 정산 담당을 둘로(lib/agents/settle-desk) */
+  const batches = data.batches.filter((b) => desk.payout.includes(b.kind));
+  const others = othersOf(desk, (d) => d.payout);
   const since = daysBefore(data.today, PAID_LOOKBACK_DAYS);
   const groups = new Map<BatchState, Batch[]>();
-  for (const b of data.batches) {
+  for (const b of batches) {
     const state = batchStateOf(b);
     if (state === '지급완료' && b.paidAt < since) continue;
     groups.set(state, [...(groups.get(state) ?? []), b]);
   }
-  out.push('', '[지급관리 — 협력사 영업비·시공비 배치(지급처 × 구분 × 지급일)]');
+  out.push('', `[지급관리 — 협력사 ${desk.payout.join('·')} 배치(지급처 × 구분 × 지급일)${others ? ` · ${others}의 일이라 여기 없다` : ''}]`);
   for (const state of STATE_ORDER) {
     const rows = (groups.get(state) ?? []).sort((a, b) => a.paidAt.localeCompare(b.paidAt));
     const title = state === '지급완료' ? `지급완료 (최근 ${PAID_LOOKBACK_DAYS}일)` : state;
@@ -235,7 +266,7 @@ function settlementBrief(data: ScopeData): string {
   }
 
   /* 아직 나가지 않은 것 — 가확정 · 확정(지급일 전) · 확정 누락(지급일이 지났는데 확정을 건너뜀) */
-  const due = data.batches
+  const due = batches
     .filter((b) => batchStateOf(b) !== '지급완료')
     .sort((a, b) => a.paidAt.localeCompare(b.paidAt) || (a.org ?? '').localeCompare(b.org ?? '', 'ko'));
   out.push('', '[열린구매 — 나갈 지급마다 아지트 지출 글의 재료 · 금액은 콘솔의 공급가액]');
@@ -264,7 +295,7 @@ function settlementBrief(data: ScopeData): string {
       partner ? (partner.hasBankbook ? '통장사본 있음' : '통장사본 없음') : null,
     ].filter(Boolean).join(' · ')}`);
   }
-  if (data.agit) out.push('', ...agitLines(data.agit));
+  if (data.agit) out.push('', ...agitLines(data.agit, desk));
   return out.join('\n');
 }
 
@@ -304,7 +335,7 @@ function strategyBrief(data: ScopeData): string {
 export function briefOf(agent: Agent, data: ScopeData): string {
   switch (agent.kind) {
     case 'operator': return agent.cpo ? operatorBrief(data, agent.cpo) : '[운영사가 지정되지 않은 담당]';
-    case 'settlement': return settlementBrief(data);
+    case 'settlement': return settlementBrief(data, deskOrMain(agent));
     case 'strategy': return strategyBrief(data);
     /* 태양광의 갈래 — 전기차 자료를 읽지 않는다(lib/agents/solar-brief 가 그 자리다) */
     case 'owner': return '[태양광 사업자 담당 — 전기차 자료 없음]';
@@ -327,13 +358,14 @@ export function headlineOf(agent: Agent, data: ScopeData): AgentHeadline {
     };
   }
   if (agent.kind === 'settlement') {
-    /* 받을 돈 · 줄 돈 · 막힌 것 — 나갈 지급은 아직 지급완료가 아닌 배치(열린구매 글을 쓸 것)다 */
-    const states = data.batches.map(batchStateOf);
+    /* 받을 돈 · 줄 돈 · 막힌 것 — 나갈 지급은 아직 지급완료가 아닌 배치(열린구매 글을 쓸 것)다. 정산 담당마다 맡은 것만(lib/agents/settle-desk) */
+    const desk = deskOrMain(agent);
+    const states = data.batches.filter((b) => desk.payout.includes(b.kind)).map(batchStateOf);
     const missed = states.filter((s) => s === '확정 누락').length;
     const due = states.filter((s) => s !== '지급완료').length;
     return {
       counts: [
-        { label: '받을 기성', value: `${data.receivables.length}건` },
+        ...(desk.receivables ? [{ label: '받을 기성', value: `${data.receivables.length}건` }] : []),
         { label: '나갈 지급', value: `${due}건` },
         { label: '확정 누락', value: `${missed}`, ...(missed ? { tone: 'stop' as const } : {}) },
       ],

@@ -76,8 +76,14 @@ export async function loadAgitKinds(actor: Actor, payDate: string): Promise<Payo
   return AGIT_KINDS.filter((k) => batches.some((b) => b.kind === k));
 }
 
-/** 초안을 지을 구분 — 나가는 구분이 없으면 영업비 하나(지급 0건의 글 — 「올릴 것 없음」으로 까닭을 말한다) */
-export const draftKindsOf = (kinds: readonly PayoutKind[]): PayoutKind[] => (kinds.length ? [...kinds] : ['영업비']);
+/**
+ * 초안을 지을 구분 — 나가는 구분 중 그 담당이 맡은 것(own — lib/agents/settle-desk, 빼면 둘 다). 없으면 맡은 구분의 첫째 하나(지급 0건의 글 —
+ * 「올릴 것 없음」으로 까닭을 말한다)
+ */
+export const draftKindsOf = (kinds: readonly PayoutKind[], own: readonly PayoutKind[] = AGIT_KINDS): PayoutKind[] => {
+  const mine = kinds.filter((k) => own.includes(k));
+  return mine.length ? mine : [own[0] ?? '영업비'];
+};
 
 /**
  * 초안을 지을 모양 — 긴급사유를 주면 그것(빈 글이면 보통 글로 되돌림), 안 주면(undefined) 그 결제일 · 구분의 열린 초안의 모양을 그대로 둔다.

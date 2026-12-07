@@ -38,7 +38,9 @@ function site(id: string, over: Partial<ProjectSummary> = {}): ProjectSummary {
 }
 
 const SK: Agent = { id: 'op-sk', kind: 'operator', biz: 'ev', company: null, cpo: 'SK일렉링크', name: 'SK일렉링크 담당' };
-const SETTLE: Agent = { id: 'settlement', kind: 'settlement', biz: 'ev', company: null, cpo: null, name: '정산 담당' };
+/* 정산 담당 둘(2026-12-07 — lib/agents/settle-desk): 영업비 및 기타 · 시공비 */
+const SETTLE: Agent = { id: 'settlement', kind: 'settlement', biz: 'ev', company: null, cpo: null, name: '영업비 및 기타 정산 담당' };
+const CONS: Agent = { id: 'settlement-cons', kind: 'settlement', biz: 'ev', company: null, cpo: null, name: '시공비 정산 담당' };
 const PLAN: Agent = { id: 'strategy', kind: 'strategy', biz: 'ev', company: null, cpo: null, name: '전략·기획 담당' };
 
 const data = (over: Partial<ScopeData> = {}): ScopeData => ({ today: TODAY, projects: [], batches: [], receivables: [], ...over });
@@ -117,20 +119,31 @@ describe('정산 담당이 읽는 것 — 기성관리 · 지급관리 · 열린
     expect(text).toContain('- HB-2026-201 · 청주 리버파크자이 · 운영사 나이스인프라 · 기성 청구 · 1차 6,600,000원 · 착공 충족 · 청구 가능 155일');
   });
 
-  it('지급관리 — 상태별로 묶고, 오래된 지급완료는 뺀다', () => {
-    const text = briefOf(SETTLE, data({ batches }));
-    expect(text).toContain('[기성관리 — 한백이 운영사에게서 받을 돈의 할 일 0건');
-    expect(text).toContain('확정 누락 1건:');
-    expect(text).toContain(`- ${shift(-3)} · 에코일렉 · 시공비 · 1건 · 공급가액 3,000,000원 · 세금계산서 없음`);
-    expect(text).toContain('가확정 1건:');
-    expect(text).toContain('지급완료 (최근 31일) 1건:');
-    expect(text).not.toContain('옛업체');
+  it('지급관리 — 담당마다 맡은 구분만, 상태별로 묶고 오래된 지급완료는 뺀다 (2026-12-07 정산 담당 둘)', () => {
+    const cons = briefOf(CONS, data({ batches }));
+    expect(cons).toContain('[기성관리 — 맡지 않는다(영업비 및 기타 정산 담당의 일)');
+    expect(cons).toContain('[지급관리 — 협력사 시공비 배치(지급처 × 구분 × 지급일) · 영업비는 영업비 및 기타 정산 담당의 일이라 여기 없다]');
+    expect(cons).toContain('확정 누락 1건:');
+    expect(cons).toContain(`- ${shift(-3)} · 에코일렉 · 시공비 · 1건 · 공급가액 3,000,000원 · 세금계산서 없음`);
+    expect(cons).toContain('지급완료 (최근 31일) 1건:');
+    expect(cons).not.toContain('옛업체');
+    expect(cons).not.toContain('대상전력');   // 영업비 — 영업비 및 기타 정산 담당의 것
+
+    const main = briefOf(SETTLE, data({ batches }));
+    expect(main).toContain('[기성관리 — 한백이 운영사에게서 받을 돈의 할 일 0건');
+    expect(main).toContain('[지급관리 — 협력사 영업비 배치(지급처 × 구분 × 지급일) · 시공비는 시공비 정산 담당의 일이라 여기 없다]');
+    expect(main).toContain('가확정 1건:');
+    expect(main).not.toContain('에코일렉');
   });
 
-  it('카드 — 받을 기성 · 나갈 지급(아직 지급완료가 아닌 배치) · 확정 누락은 빨강', () => {
+  it('카드 — 받을 기성(영업비 및 기타만) · 나갈 지급(아직 지급완료가 아닌 맡은 배치) · 확정 누락은 빨강', () => {
     expect(headlineOf(SETTLE, data({ batches })).counts).toEqual([
       { label: '받을 기성', value: '0건' },
-      { label: '나갈 지급', value: '3건' },
+      { label: '나갈 지급', value: '1건' },
+      { label: '확정 누락', value: '0' },
+    ]);
+    expect(headlineOf(CONS, data({ batches })).counts).toEqual([
+      { label: '나갈 지급', value: '2건' },
       { label: '확정 누락', value: '1', tone: 'stop' },
     ]);
   });
@@ -148,15 +161,20 @@ describe('정산 담당이 읽는 것 — 기성관리 · 지급관리 · 열린
     const batchLines = new Map([[`${shift(7)}|대상전력|영업비`, [{ no: 'HB-2026-077', projectName: '반달마을', label: '영업비 1차', amount: 1_200_000 }]]]);
     const text = briefOf(SETTLE, data({ batches, partners, batchLines }));
     const buy = text.slice(text.indexOf('[열린구매'));
-    expect(buy).not.toContain('푸름');   // 이미 나갔다
-    expect(buy).toContain('상태 확정 누락');
     expect(buy).toContain('지급처: 사업자등록번호 1234567890 · 대표 박대상 · 국민은행 12345 예금주 대상전력');
     expect(buy).toContain('· HB-2026-077 반달마을 — 영업비 1차 1,200,000원');
-    expect(buy).toContain('지급처: 계좌 미등록');         // 네이비인프라 — 정보는 있는데 계좌가 비었다
-    expect(buy).toContain('지급처: 협력사 정보 미등록');   // 에코일렉 — 정보가 아예 없다
     expect(buy).toContain(`/payments/statement?org=${encodeURIComponent('대상전력')}&date=${shift(7)}&kind=${encodeURIComponent('영업비')}`);
     expect(buy).toContain('세금계산서 없음(협력사 발행 대기) · 사업자등록증 있음 · 통장사본 없음');
+    expect(buy).not.toContain('네이비인프라');   // 시공비 — 시공비 정산 담당이 읽는다
     expect(text).not.toContain('[아지트 열린구매 글');   // 정산 담당을 부를 때만 읽는다(scope withPayees)
+
+    const cons = briefOf(CONS, data({ batches, partners, batchLines }));
+    const consBuy = cons.slice(cons.indexOf('[열린구매'));
+    expect(consBuy).not.toContain('푸름');   // 이미 나갔다
+    expect(consBuy).toContain('상태 확정 누락');
+    expect(consBuy).toContain('지급처: 계좌 미등록');         // 네이비인프라 — 정보는 있는데 계좌가 비었다
+    expect(consBuy).toContain('지급처: 협력사 정보 미등록');   // 에코일렉 — 정보가 아예 없다
+    expect(consBuy).not.toContain('대상전력');
   });
 
   it('아지트 글 — 지금 콘솔의 초안 · 올린 글 · 계정(지난 대화의 금액으로 말하지 않게)', () => {
@@ -192,22 +210,45 @@ describe('정산 담당이 읽는 것 — 기성관리 · 지급관리 · 열린
       },
     }));
     const agit = text.slice(text.indexOf('[아지트 열린구매 글'));
-    expect(agit).toContain('결제일 2026-10-27 이후');
+    expect(agit).toContain('결제일 2026-10-27 이후, 안 올린 것은 다) · 시공비는 시공비 정산 담당의 글이라 여기 없다.');
     expect(agit).toContain('아지트 계정 연결됨(로그인 2027-02-10까지) · 요청 담당 2명 · 플러그링크 계좌(위탁운영수수료 글 · 고정값) 미지정 — 위탁운영수수료 글을 올릴 수 없음');
     /* 위탁운영수수료 글은 차 · 몇 월분 · 두 계산서의 금액(지급 건수 · 긴급사유는 말하지 않는다 — 늘 같은 한 줄이다) */
     expect(agit).toContain('- 2026-11-30 11월 30일 위탁운영수수료 · 초안(승인 전) · 6차(26년 10월분) · 위탁운영수수료 공급가액 1,000,000원 · 합계 1,100,000원'
       + ' · 충전매출 합계 440,000원(입금 예정 날짜 없음)');
     expect(agit).not.toContain('지급 1건 · 공급가액 1,000,000원');
     expect(agit).toContain('- 2026-11-10 11월 10일 정기결제 영업비 · 초안(승인 전) · 지급 1건 · 공급가액 1,200,000원');
-    expect(agit).toContain('- 2026-11-10 11월 10일 정기결제 시공비 · 올림 2026-11-10 17:01 https://team-hanbaek.agit.io/g/1/wall/2 · 지급 2건 · 공급가액 9,545,000원');
-    expect(agit).toContain('못 올림 — 아지트 로그인이 풀렸습니다 · 지급 1건 · 공급가액 1,200,000원 · 긴급(사유: 세금계산서 발행 지연)');
     expect(agit).toContain('올리는 중에 멈춤 — 다시 올리기 전에 아지트에 올라갔는지 한백에게 먼저 확인');
+    /* 시공비 글은 시공비 정산 담당의 자료에만 선다 */
+    expect(agit).not.toContain('정기결제 시공비');
+
+    const cons = briefOf(CONS, data({
+      agit: {
+        from: '2026-10-27', account,
+        posts: [
+          post({}),
+          post({ id: 'q', kind: '시공비', status: 'posted', at: '2026-11-10 17:01', agitUrl: 'https://team-hanbaek.agit.io/g/1/wall/2', total: 9_545_000, batches: 2 }),
+          post({ id: 'r', payDate: '2026-11-12', kind: '시공비', status: 'failed', error: '아지트 로그인이 풀렸습니다', urgent: '세금계산서 발행 지연' }),
+          feePost,
+        ],
+      },
+    }));
+    const consAgit = cons.slice(cons.indexOf('[아지트 열린구매 글'));
+    expect(consAgit).toContain('안 올린 것은 다) · 영업비 · 위탁운영수수료 · 패스스루는 영업비 및 기타 정산 담당의 글이라 여기 없다.');
+    /* 플러그링크 계좌는 위탁운영수수료 글의 것 — 시공비 담당에게는 말하지 않는다 */
+    expect(consAgit).toContain('아지트 계정 연결됨(로그인 2027-02-10까지) · 요청 담당 2명\n');
+    expect(consAgit).not.toContain('플러그링크 계좌');
+    expect(consAgit).toContain('- 2026-11-10 11월 10일 정기결제 시공비 · 올림 2026-11-10 17:01 https://team-hanbaek.agit.io/g/1/wall/2 · 지급 2건 · 공급가액 9,545,000원');
+    expect(consAgit).toContain('못 올림 — 아지트 로그인이 풀렸습니다 · 지급 1건 · 공급가액 1,200,000원 · 긴급(사유: 세금계산서 발행 지연)');
+    expect(consAgit).not.toContain('정기결제 영업비');
+    expect(consAgit).not.toContain('위탁운영수수료 · 초안');
 
     const off = briefOf(SETTLE, data({ agit: { from: '2026-10-27', account: { ...account, connected: false, until: null, assignees: [] }, posts: [] } }));
-    expect(off).toContain('아지트 계정 연결 전 — 한백이 정산 담당 화면의 「아지트 계정」에서 연결해야 올린다 · 요청 담당 미지정 — 올릴 수 없음');
+    expect(off).toContain('아지트 계정 연결 전 — 한백이 영업비 및 기타 정산 담당 화면의 「아지트 계정」에서 연결해야 올린다 · 요청 담당 미지정 — 올릴 수 없음');
     expect(off).toContain('- 없음');
     const gone = briefOf(SETTLE, data({ agit: { from: '2026-10-27', account: { ...account, connected: false, expired: '아지트 로그인이 풀렸습니다' }, posts: [] } }));
-    expect(gone).toContain('아지트 계정 로그인 풀림 — 한백이 정산 담당 화면의 「아지트 계정」에서 다시 연결해야 올린다');
+    expect(gone).toContain('아지트 계정 로그인 풀림 — 한백이 영업비 및 기타 정산 담당 화면의 「아지트 계정」에서 다시 연결해야 올린다');
+    const consOff = briefOf(CONS, data({ agit: { from: '2026-10-27', account: { ...account, connected: false, until: null, assignees: [] }, posts: [] } }));
+    expect(consOff).toContain('아지트 계정 연결 전 — 한백이 시공비 정산 담당 화면의 「아지트 계정」에서 연결해야 올린다 · 요청 담당 미지정 — 올릴 수 없음');
   });
 });
 

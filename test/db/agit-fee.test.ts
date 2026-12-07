@@ -94,7 +94,7 @@ async function sweep() {
   await db.delete(notifications).where(and(
     eq(notifications.agentId, 'settlement'), like(notifications.title, `패스스루 집행 상신 — ${passthruMonthName(DEADLINE.slice(0, 7))}%`),
   ));
-  await db.delete(auditLog).where(and(eq(auditLog.field, '정산 담당'), gte(auditLog.at, started)));
+  await db.delete(auditLog).where(and(eq(auditLog.field, '영업비 및 기타 정산 담당'), gte(auditLog.at, started)));
   await db.delete(agentMessages).where(and(eq(agentMessages.agentId, 'settlement'), like(agentMessages.body, '%위탁운영수수료 열린구매 긴급 글을 아지트에 올렸습니다%98%')));
   await db.delete(agentMessages).where(and(eq(agentMessages.agentId, 'settlement'), like(agentMessages.body, `${Number(PAY.slice(5, 7))}월 ${Number(PAY.slice(8))}일 위탁운영수수료 열린구매%`)));
   await db.delete(auditLog).where(and(eq(auditLog.field, '아지트'), gte(auditLog.at, started)));

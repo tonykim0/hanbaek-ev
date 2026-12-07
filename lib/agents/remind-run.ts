@@ -8,6 +8,8 @@
  * 같은 결제일은 한 번만 남는다(store/agents agentRemind 가 열쇠로 가른다) — 하루에 몇 번 불려도 된다. 초안도 알림이 새로 섰을 때만 짓는다.
  * 초안은 그날 나가는 구분(영업비 · 시공비)마다 하나다(lib/agit/post — 한백 2026-11-09 「seperate post … 영업위탁수수료 -> 시공비」).
  * 그날 나갈 배치는 지급관리 · 거래명세서와 같은 정본에서 그때 읽는다(lib/agents/scope · lib/agit/load — 저장하지 않는다).
+ * ★열린구매 알림은 정산 담당마다다★(2026-12-07 — lib/agents/settle-desk): 영업비 및 기타 정산 담당은 영업비, 시공비 정산 담당은 시공비 — 같은
+ * 결제일에 담당마다 할 일 · 말 · 알림 · 초안이 따로 선다(같은 열쇠를 담당마다 가른다). 위탁운영수수료 · 패스스루는 영업비 및 기타 정산 담당이다.
  */
 import { getRepository } from '@/lib/data';
 import { today } from '@/lib/date';
@@ -18,10 +20,14 @@ import { feeRemindDue, feeRemindPlan } from '@/lib/agit/fee';
 import { passthruRemindDue, passthruRemindPlan } from '@/lib/agit/passthru';
 import type { Actor } from '@/lib/data/repository';
 import { loadScope } from './scope';
-import { OPEN_PURCHASE_AGENT, openPurchaseDue, openPurchasePlan, unknownYears } from './open-purchase';
+import { openPurchaseDue, openPurchasePlan, unknownYears } from './open-purchase';
+import { SETTLE_DESKS, SETTLE_MAIN, type SettleDesk } from './settle-desk';
 
 /** 저절로 한 일의 이름 — 감사기록에 그 담당이 선다(사람이 아니다 · lib/site-mail-run 과 같다) */
-const REMIND_ACTOR: Actor = { id: AUTO.id, name: '정산 담당', role: 'admin', org: null };
+const actorOf = (desk: SettleDesk): Actor => ({ id: AUTO.id, name: desk.name, role: 'admin', org: null });
+/** 위탁운영수수료 · 패스스루를 알리는 담당 — 영업비 및 기타 정산 담당 */
+const MAIN = SETTLE_DESKS.find((d) => d.id === SETTLE_MAIN)!;
+const REMIND_ACTOR: Actor = actorOf(MAIN);
 
 export async function runAgentReminders(now: Date = new Date()): Promise<{
   day: string; due: string[]; reminded: string[]; drafted: string[];
@@ -40,34 +46,53 @@ export async function runAgentReminders(now: Date = new Date()): Promise<{
   for (const due of dues) {
     const years = unknownYears(due);
     if (years.length) console.error('[agents] 공휴일 표 없음', years.join(','), '— lib/business-days 에 그 해를 더한다');
-    /* 크론은 긴급을 정하지 않는다 — 한백이 먼저 긴급 초안을 시켜 두었으면 그 모양 그대로 다시 짓는다 */
-    const drafts: AgitPayoutText[] = [];
-    for (const kind of draftKindsOf(await loadAgitKinds(REMIND_ACTOR, due.payDate))) {
-      drafts.push(await loadAgitDraft(REMIND_ACTOR, due.payDate, kind, await agitUrgentFor(REMIND_ACTOR, due.payDate, kind, undefined)));
-    }
-    const plan = openPurchasePlan(due, day, batches.filter((b) => b.paidAt === due.payDate), drafts);
-    const r = await getRepository().agentRemind({
-      agentId: OPEN_PURCHASE_AGENT, key: plan.key, task: plan.task, say: plan.say, alarm: plan.alarm,
-      link: { href: '/statements', label: '거래명세서 보기 →' },
-    }, REMIND_ACTOR);
-    if (!r.created) continue;
-    reminded.push(due.payDate);
-    if (!r.messageId) continue;
-    /* 알림의 말 밑에 구분마다 초안 — 이미 올린 결제일 · 구분(손으로 먼저 올린 것)이면 건너뛴다. 알림은 남았으니 크론을 실패로 만들지 않는다 */
-    for (const draft of drafts) {
-      if (draft.blocked) continue;
-      try {
-        await getRepository().draftAgitPost({
-          payDate: draft.payDate, kind: draft.kind, body: draft.text, total: draft.total, batches: draft.batches, again: false,
-          messageId: r.messageId, urgent: draft.urgent,
-        }, REMIND_ACTOR);
-        drafted.push(`${due.payDate} ${draft.kind}`);
-      } catch (e) {
-        console.error('[agents] 아지트 글 초안 못 지음', due.payDate, draft.kind, e instanceof Error ? e.message : String(e));
-      }
+    const going = await loadAgitKinds(REMIND_ACTOR, due.payDate);
+    /* 정산 담당마다 — 그 담당이 맡은 구분의 배치 · 초안만. 결과 목록에는 담당이 둘이면 「결제일 구분」으로 선다 */
+    for (const desk of SETTLE_DESKS) {
+      const r = await remindDesk(desk, due, day, batches.filter((b) => b.paidAt === due.payDate), going);
+      if (!r) continue;
+      reminded.push(SETTLE_DESKS.length > 1 ? `${due.payDate} ${desk.payout.join('·')}` : due.payDate);
+      drafted.push(...r.drafted);
     }
   }
   return { day, due: [...dues.map((d) => d.payDate), ...own.due], reminded: [...reminded, ...own.reminded], drafted };
+}
+
+/**
+ * 한 담당의 열린구매 상신 알림과 그 말 밑의 초안 — 새로 섰을 때만(같은 결제일은 담당마다 한 번). 서지 않았으면 null.
+ * 크론은 긴급을 정하지 않는다 — 한백이 먼저 긴급 초안을 시켜 두었으면 그 모양 그대로 다시 짓는다.
+ */
+async function remindDesk(
+  desk: SettleDesk, due: ReturnType<typeof openPurchaseDue>[number], day: string, dayBatches: Parameters<typeof openPurchasePlan>[2],
+  going: Awaited<ReturnType<typeof loadAgitKinds>>
+): Promise<{ drafted: string[] } | null> {
+  const actor = actorOf(desk);
+  const drafts: AgitPayoutText[] = [];
+  for (const kind of draftKindsOf(going, desk.payout)) {
+    drafts.push(await loadAgitDraft(actor, due.payDate, kind, await agitUrgentFor(actor, due.payDate, kind, undefined)));
+  }
+  const plan = openPurchasePlan(due, day, dayBatches, drafts, desk.payout);
+  const r = await getRepository().agentRemind({
+    agentId: desk.id, key: plan.key, task: plan.task, say: plan.say, alarm: plan.alarm,
+    link: { href: '/statements', label: '거래명세서 보기 →' },
+  }, actor);
+  if (!r.created) return null;
+  const drafted: string[] = [];
+  if (!r.messageId) return { drafted };
+  /* 알림의 말 밑에 구분마다 초안 — 이미 올린 결제일 · 구분(손으로 먼저 올린 것)이면 건너뛴다. 알림은 남았으니 크론을 실패로 만들지 않는다 */
+  for (const draft of drafts) {
+    if (draft.blocked) continue;
+    try {
+      await getRepository().draftAgitPost({
+        payDate: draft.payDate, kind: draft.kind, body: draft.text, total: draft.total, batches: draft.batches, again: false,
+        messageId: r.messageId, urgent: draft.urgent,
+      }, actor);
+      drafted.push(`${due.payDate} ${draft.kind}`);
+    } catch (e) {
+      console.error('[agents] 아지트 글 초안 못 지음', due.payDate, draft.kind, e instanceof Error ? e.message : String(e));
+    }
+  }
+  return { drafted };
 }
 
 /**
@@ -85,7 +110,7 @@ async function remindFee(day: string): Promise<{ due: string[]; reminded: string
   if (posted) return { due: [label], reminded: [] };
   const plan = feeRemindPlan(due, day);
   const r = await getRepository().agentRemind({
-    agentId: OPEN_PURCHASE_AGENT, key: plan.key, task: plan.task, say: plan.say, alarm: plan.alarm,
+    agentId: MAIN.id, key: plan.key, task: plan.task, say: plan.say, alarm: plan.alarm,
   }, REMIND_ACTOR);
   return { due: [label], reminded: r.created ? [label] : [] };
 }
@@ -105,7 +130,7 @@ async function remindPassthru(day: string): Promise<{ due: string[]; reminded: s
   if (posted) return { due: [label], reminded: [] };
   const plan = passthruRemindPlan(due, day);
   const r = await getRepository().agentRemind({
-    agentId: OPEN_PURCHASE_AGENT, key: plan.key, task: plan.task, say: plan.say, alarm: plan.alarm,
+    agentId: MAIN.id, key: plan.key, task: plan.task, say: plan.say, alarm: plan.alarm,
   }, REMIND_ACTOR);
   return { due: [label], reminded: r.created ? [label] : [] };
 }

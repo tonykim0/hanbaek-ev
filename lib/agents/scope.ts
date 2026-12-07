@@ -16,6 +16,7 @@ import type { Actor } from '@/lib/auth/types';
 import type { Agent, AgentHeadline } from '@/types/agents';
 import { agitFromOf, briefOf, headlineOf, siteLinesOf, type BatchLine, type ScopeData } from './brief';
 import { solarBriefOf, solarHeadlineOf, type SolarScopeData } from './solar-brief';
+import { settleDeskOf } from './settle-desk';
 
 /** 조직도 · 담당 화면이 읽는 셈 — 사업마다 재료가 달라(전기차 현장 · 지급 · 기성 / 태양광 상담 현장) 한 모양으로 감싼다 */
 export interface AgentSide {
@@ -61,7 +62,8 @@ export async function loadAgentBrief(agent: Agent, actor: Actor): Promise<{ toda
     const data = await loadSolarScope(actor);
     return { today: data.today, brief: solarBriefOf(agent, data), siteOf: () => null };
   }
-  const data = await loadScope(actor, agent.kind === 'settlement');
+  /* 정산 담당은 제 아지트 계정을 읽는다 — 담당마다 따로다(lib/agents/settle-desk) */
+  const data = await loadScope(actor, agent.kind === 'settlement', settleDeskOf(agent)?.id);
   const sites = new Map<string, string>();
   for (const p of data.projects) {
     sites.set(p.id.toUpperCase(), p.id);
@@ -81,8 +83,9 @@ export async function loadSolarScope(actor: Actor): Promise<SolarScopeData> {
 /**
  * @param withPayees 정산 담당이 열린구매 글에 쓸 지급처 사업자·계좌 · 붙일 자료가 있는지 · 배치의 현장 몫까지 — 그 담당을
  *                   부를 때만 읽는다
+ * @param deskId     그 정산 담당 — 아지트 계정은 담당마다다(빼면 영업비 및 기타 · lib/agents/settle-desk)
  */
-export async function loadScope(actor: Actor, withPayees = false): Promise<ScopeData> {
+export async function loadScope(actor: Actor, withPayees = false, deskId?: string): Promise<ScopeData> {
   const repo = getRepository();
   const [{ projects, history, settlements }, finals, invoices] = await Promise.all([
     repo.listTodoSources({ role: actor.role, org: actor.org }),
@@ -110,6 +113,6 @@ export async function loadScope(actor: Actor, withPayees = false): Promise<Scope
   }
   /* 아지트 계정 · 글 — 올렸는지 · 금액을 지난 대화가 아니라 지금 콘솔로 말하게(lib/agents/brief agitLines) */
   const from = agitFromOf(data.today);
-  const agit = { account: await repo.getAgitHook(actor), posts: await repo.recentAgitPosts(actor, from), from };
+  const agit = { account: await repo.getAgitHook(actor, deskId), posts: await repo.recentAgitPosts(actor, from), from };
   return { ...data, partners, batchLines: lines, agit };
 }

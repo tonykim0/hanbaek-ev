@@ -44,10 +44,13 @@ const SENDER = `sender-${RUN}@example.com`;
 let saved: typeof mailAccounts.$inferSelect | undefined;
 /* 태양광의 연결 한 줄(mail_accounts 'mail-solar') — 같은 까닭으로 떠 두고 되돌린다 */
 let savedSolar: typeof mailAccounts.$inferSelect | undefined;
+/* 시공비 정산 담당의 연결 한 줄(mail_accounts 'mail-settlement-cons' — lib/agents/settle-desk) — 같은 까닭으로 */
+let savedCons: typeof mailAccounts.$inferSelect | undefined;
 
 beforeAll(async () => {
   [saved] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, 'mail'));
   [savedSolar] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, 'mail-solar'));
+  [savedCons] = await getDb().select().from(mailAccounts).where(eq(mailAccounts.id, 'mail-settlement-cons'));
 });
 
 afterAll(async () => {
@@ -59,6 +62,8 @@ afterAll(async () => {
   if (saved) await db.insert(mailAccounts).values(saved);
   await db.delete(mailAccounts).where(eq(mailAccounts.id, 'mail-solar'));
   if (savedSolar) await db.insert(mailAccounts).values(savedSolar);
+  await db.delete(mailAccounts).where(eq(mailAccounts.id, 'mail-settlement-cons'));
+  if (savedCons) await db.insert(mailAccounts).values(savedCons);
   await db.delete(auditLog).where(and(
     or(like(auditLog.action, '에이전트 메일%'), like(auditLog.action, '메일 계정%'), eq(auditLog.action, '에이전트 자동')),
     or(like(auditLog.newValue, `%${RUN}%`), like(auditLog.oldValue, `%${RUN}%`)),
@@ -294,6 +299,52 @@ describe('보내는 메일은 사업마다 — 태양광 AI에이전트는 전�
     const off = await call(disconnect, { method: 'DELETE', body: { biz: 'solar' } });
     expect(off.status).toBe(200);
     expect(await repo.getMailAccount(admin, 'solar')).toBeNull();
+    expect((await repo.getMailAccount(admin))?.email).toBe(SENDER);
+  });
+});
+
+describe('정산 담당이 둘 — 시공비 정산 담당은 제 메일로만 보낸다 (한백 2026-12-07 · lib/agents/settle-desk)', () => {
+  const CONS = 'settlement-cons';
+  const CONS_SENDER = `cons-${RUN}@example.com`;
+
+  it('연결 전이면 전기차 메일로 대신 보내지 않는다 · 연결은 그 담당의 줄에만 · 끊어도 전기차 연결은 그대로 · 다른 담당은 agent 를 줘도 사업의 줄', async () => {
+    await connectFake();
+    await getDb().delete(mailAccounts).where(eq(mailAccounts.id, 'mail-settlement-cons'));
+    await signIn(USERS.admin);
+    const made = await repo.addAgentMail({
+      agentId: CONS, to: 'ops@example.com', subject: `${mark} 시공비 지급 안내`, body: '안녕하세요, 한백입니다.',
+    }, admin);
+
+    /* 전기차 메일이 연결돼 있어도 — 그 사람의 주소로 나가면 안 된다 */
+    const before = await call(sendMail, { params: { id: CONS, mailId: made.id } });
+    expect(before.status).toBe(422);
+    expect(before.json?.error).toContain('메일 연결 전');
+    expect(smtp.send).not.toHaveBeenCalled();
+    expect((await getDb().select().from(agentMails).where(eq(agentMails.id, made.id)))[0].status).toBe('draft');
+
+    const on = await call(connect, { body: { email: CONS_SENDER, password: `cons-app-${RUN}`, agent: CONS } });
+    expect(on.status, JSON.stringify(on.json)).toBe(200);
+    expect((await repo.getMailAccount(admin, 'ev', CONS))?.email).toBe(CONS_SENDER);
+    expect((await repo.getMailAccount(admin))?.email).toBe(SENDER);
+    expect((await repo.getMailAccount(admin, 'ev', AGENT))?.email).toBe(SENDER); // 영업비 및 기타는 전기차 팀의 메일
+    expect((await repo.getMailAccount(admin, 'ev', 'op-nice'))?.email).toBe(SENDER); // 제 메일이 없는 담당은 사업의 줄
+    const [audit] = await getDb().select().from(auditLog)
+      .where(and(eq(auditLog.action, '메일 계정 연결'), eq(auditLog.newValue, CONS_SENDER)));
+    expect(audit?.field).toBe('보내는 메일(시공비 정산)');
+
+    const sent = await call(sendMail, { params: { id: CONS, mailId: made.id } });
+    expect(sent.status).toBe(200);
+    expect(smtp.send).toHaveBeenCalledTimes(1);
+    expect(smtp.send.mock.calls[0][0]).toMatchObject({ user: CONS_SENDER, pass: `cons-app-${RUN}` });
+
+    /* 영업비 및 기타의 초안은 여전히 전기차 메일로 */
+    const ev = await draft();
+    expect((await call(sendMail, { params: ref(ev) })).status).toBe(200);
+    expect(smtp.send.mock.calls[1][0].user).toBe(SENDER);
+
+    const off = await call(disconnect, { method: 'DELETE', body: { agent: CONS } });
+    expect(off.status).toBe(200);
+    expect(await repo.getMailAccount(admin, 'ev', CONS)).toBeNull();
     expect((await repo.getMailAccount(admin))?.email).toBe(SENDER);
   });
 });
