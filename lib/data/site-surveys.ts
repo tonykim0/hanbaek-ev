@@ -21,7 +21,7 @@ import type { BizType, CpoName, PowerType } from '@/types/project';
 import {
   canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canReopen, canRemove, canRequest, canSchedule, canSee,
   canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, isResurvey, onSalesSide, resultBlocker, stageOf, surveyFilePrefix, surveyIdOf,
-  SURVEY_LIMITS, turnOf, type Existing, type RequestInput, type SiteSurvey, type SurveyFile, type SurveyResult,
+  SURVEY_LIMITS, surveyTodoOf, type Existing, type RequestInput, type SiteSurvey, type SurveyFile, type SurveyResult,
 } from '@/lib/site-survey';
 import { cleanCostRules, costRulesOf, linesTotal, type CostRules } from '@/lib/site-survey-costs';
 
@@ -161,18 +161,19 @@ export const siteSurveyStore = {
   },
 
   /**
-   * 한백이 시공팀을 배정할 실사 — 사이드바 「실사관리」의 건수 · 할 일의 「시공팀 지정」(lib/todos · 한백 2026-12-02 「다른방법으로 진행」 —
-   * 영업사의 요청은 시공팀 없이 들어와 한백 차례로 선다). 차례의 판정은 보드 카드와 같은 turnOf 한 곳이고, 쿼리는 그 앞에서 닫히지 않고
-   * 시공팀이 없는 줄로만 좁힌다. 한백의 눈이 아니면 빈 목록이다(남의 실사를 세지 않는다). 오래 기다린 것이 앞.
+   * 이 계정의 차례인 실사 — 사이드바 「실사관리」의 수 · 할 일(lib/todos). 한백의 눈은 한백의 차례(시공팀 지정 — 2026-12-02 「다른방법으로
+   * 진행」), 협력사는 제 소속 쪽의 차례(2026-12-07 「내 차례 수」). 판정은 lib/site-survey surveyTodoOf 한 곳이다(보드 카드와 같은 turnOf ·
+   * 현장 할 일과 같은 turnIsMine). 쿼리는 그 앞에서 닫히지 않고 볼 수 있는 열린 실사(접수 · 실패 전)로만 좁힌다 — 남의 실사를 세지 않는다.
+   * 오래 기다린 것이 앞.
    */
-  async awaitingGc(viewer: Viewer): Promise<SiteSurvey[]> {
-    if (!hasDatabase() || !isHanbaek(viewer.role)) return [];
-    const rows = await dbSlot(() => getDb()
-      .select()
-      .from(siteSurveys)
-      .where(and(isNull(siteSurveys.gcOrg), isNull(siteSurveys.projectId), isNull(siteSurveys.failedAt)))
-      .orderBy(asc(siteSurveys.requestedAt)));
-    return rows.map(surveyOf).filter((s) => turnOf(s)?.who === '한백');
+  async turns(viewer: Viewer): Promise<SiteSurvey[]> {
+    if (!hasDatabase()) return [];
+    const open = and(isNull(siteSurveys.projectId), isNull(siteSurveys.failedAt));
+    const org = viewer.org;
+    const seen = isHanbaek(viewer.role) ? open : org ? and(open, or(eq(siteSurveys.salesOrg, org), eq(siteSurveys.gcOrg, org))) : null;
+    if (!seen) return [];
+    const rows = await dbSlot(() => getDb().select().from(siteSurveys).where(seen).orderBy(asc(siteSurveys.requestedAt)));
+    return rows.map(surveyOf).filter((s) => surveyTodoOf(viewer, s) !== null);
   },
 
   /** 그 현장을 낳은 실사 — 현장 상세의 「실사 SV-… →」 고리. 현장을 보는 사람만 부른다(부르는 쪽이 본다) */

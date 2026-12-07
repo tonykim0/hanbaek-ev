@@ -26,7 +26,7 @@ export default async function TodosPage() {
         <h1 className="text-h1 font-black text-slate-900">할 일</h1>
         <span className="text-small font-bold tabular-nums text-slate-500">{items.length}건</span>
       </div>
-      <TodoBoard items={items} role={session.role} />
+      <TodoBoard items={items} />
     </>
   );
 }

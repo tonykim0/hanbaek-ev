@@ -5,8 +5,7 @@
  * 통째로 달라지고, 그 사실은 화면을 열어 보기 전에는 드러나지 않는다.
  */
 import { describe, expect, it } from 'vitest';
-import { COURTS_OF_ROLE, countsTodoGroup, NON_TODO_COLUMNS, TODO_GROUPS, turnIsMine } from '@/lib/todo-types';
-import type { Role } from '@/lib/roles';
+import { COURTS_OF_ROLE, NON_TODO_COLUMNS, TODO_GROUPS, turnIsMine } from '@/lib/todo-types';
 import { BOARD_COLUMNS, courtOfColumn } from '@/lib/board';
 import type { BoardColumn } from '@/lib/board';
 
@@ -57,17 +56,9 @@ describe('★그 차례가 그 현장에서 이 회사 것인가★ (감사 M2)'
   });
 });
 
-describe('세는 업무 — 실사는 한백의 할 일을 보는 계정만 (2026-12-02)', () => {
-  it('실사관리의 수(시공팀 지정)는 관리자 · 열람 전용 — 협력사에게는 「0」을 달지 않는다', () => {
-    expect(countsTodoGroup('실사', 'admin')).toBe(true);
-    expect(countsTodoGroup('실사', 'viewer')).toBe(true);
-    for (const r of ['sales', 'cons', 'salesCons'] as const) expect(countsTodoGroup('실사', r), r).toBe(false);
-  });
-  it('실사는 일의 차례 맨 앞 · 다른 업무는 누구에게나 센다', () => {
+describe('업무의 차례 — 실사는 계약 앞의 일 (2026-12-02)', () => {
+  it('실사가 일의 차례 맨 앞이다 · 누구의 할 일인지는 lib/site-survey surveyTodoOf(test/site-survey)', () => {
     expect(TODO_GROUPS[0]).toBe('실사');
-    for (const g of TODO_GROUPS.filter((x) => x !== '실사')) {
-      for (const r of Object.keys(COURTS_OF_ROLE) as Role[]) expect(countsTodoGroup(g, r), `${g} ${r}`).toBe(true);
-    }
   });
 });
 

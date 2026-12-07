@@ -23,7 +23,7 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import type { Role } from '@/lib/roles';
 import { canWrite, isHanbaek, ROLE_LABEL, seesPay } from '@/lib/roles';
-import { countsTodoGroup, TODO_GROUPS, type TodoGroup } from '@/lib/todo-types';
+import { TODO_GROUPS, type TodoGroup } from '@/lib/todo-types';
 import { BIZ_COOKIE, BIZ_FRAME, BIZ_HOME, BIZ_LABEL, BIZ_TITLE, BIZES, bizOf, isShared, type Biz } from '@/lib/biz';
 import TopBar from '@/components/TopBar';
 import { Count } from '@/components/ui';
@@ -174,7 +174,8 @@ const GROUPS: Group[] = [
       /*
        * 실사관리 — 계약 앞의 일이라 맨 위다(한백 지시 2026-12-01 「진행 밑에 실사관리를 하나 페이지 두고 칸반」).
        * 실사가 계약 체결로 끝나면 「계약 접수하기」가 계약관리의 계약접수 칸으로 잇는다.
-       * 건수는 한백이 시공팀을 배정할 요청이다(2026-12-02 — 한백의 할 일을 보는 계정만, lib/todo-types countsTodoGroup).
+       * 건수는 그 계정의 차례인 실사다 — 한백은 시공팀을 배정할 요청(2026-12-02), 협력사는 제 쪽 차례(2026-12-07 「내 차례 수」 —
+       * 영업사: 재실사 협의 · 계약 체결 알리기 · 계약 접수하기, 시공팀: 일정 잡기 · 결과 올리기, lib/site-survey surveyTodoOf).
        */
       { href: '/site-surveys', label: '실사관리', short: '실사관리', todoGroup: '실사' },
       { href: '/projects', label: '계약관리', short: '계약', todoGroup: '계약' },
@@ -497,7 +498,7 @@ export default function ConsoleShell({
             const shut = expanded && folded.includes(key);
             const holdsActive = g.items.some(isActive);
             const groupTodo = todoCounts
-              ? g.items.reduce((n, it) => n + (it.todoGroup && countsTodoGroup(it.todoGroup, role) ? todoCounts[it.todoGroup] : 0), 0)
+              ? g.items.reduce((n, it) => n + (it.todoGroup ? todoCounts[it.todoGroup] : 0), 0)
               : 0;
             const listId = `side-group-${gi}`;
             return (
@@ -544,8 +545,7 @@ export default function ConsoleShell({
               <ul id={listId} className="flex flex-col gap-px">
                 {g.items.map((it) => {
                   const active = isActive(it);
-                  // 세지 않는 업무에는 수를 달지 않는다 — 「0」은 「세었고 없음」이다(협력사의 실사관리)
-                  const todoCount = it.todoGroup && todoCounts && countsTodoGroup(it.todoGroup, role) ? todoCounts[it.todoGroup] : null;
+                  const todoCount = it.todoGroup && todoCounts ? todoCounts[it.todoGroup] : null;
                   return (
                     <li key={it.href}>
                       {/*

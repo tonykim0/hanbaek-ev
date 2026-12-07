@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canAssignGc, canContract, canEditRequest, canFail, canIntake, canRecord, canRemove, canReopen, canRequest, canSchedule, canSee,
   canUncontract, cleanRequest, cleanResult, EMPTY_EXISTING, installableOf, intakePrefillOf, isMyTurn, isResurvey, mandatoryOf, recognizedOf,
-  recognizedText, requestBlocker, resultBlocker, stageOf, stageSince, surveyFilePathname, surveyIdOf, SURVEY_ID_RE, turnOf,
+  recognizedText, requestBlocker, resultBlocker, stageOf, stageSince, surveyFilePathname, surveyIdOf, SURVEY_ID_RE, surveyTodoOf, turnOf,
   type RequestInput, type ResultInput, type SiteSurvey, type SurveyViewer,
 } from '@/lib/site-survey';
 import {
@@ -112,6 +112,47 @@ describe('차례', () => {
     expect(isMyTurn(sales, survey())).toBe(false);
     expect(isMyTurn(sales, survey(surveyed))).toBe(true);
     expect(isMyTurn(gc, survey(surveyed))).toBe(false);
+  });
+
+  it('할 일(사이드바 「실사관리」의 수) — 협력사는 제 쪽 차례를 센다 (2026-12-07 「내 차례 수」)', () => {
+    const kind = (v: SurveyViewer, s: SiteSurvey) => surveyTodoOf(v, s)?.kind ?? null;
+    const contracted = { ...surveyed, contractedAt: '2026-12-06T00:00:00.000Z' };
+    const refused = { ...surveyed, result: '실사 거부' as const, powerType: null };
+    // 시공팀 쪽 — 그 실사의 시공팀 소속(시공 · 턴키)
+    expect(kind(gc, survey())).toBe('실사 일정 잡기');
+    expect(kind(gc, survey(scheduled))).toBe('실사 결과 올리기');
+    expect(kind({ role: 'salesCons', org: GC }, survey())).toBe('실사 일정 잡기');
+    // 영업사 쪽 — 그 실사를 요청한 소속(영업 · 12-01 ~ 02 에 요청한 턴키)
+    expect(kind(sales, survey(surveyed))).toBe('계약 체결 알리기');
+    expect(kind(sales, survey(refused))).toBe('재실사 협의');
+    expect(kind(sales, survey(contracted))).toBe('계약 접수하기');
+    expect(kind(turnkeySales, survey(contracted))).toBe('계약 접수하기');
+    // 남의 쪽 · 남의 실사 · 시공 계정의 영업사 쪽은 아니다
+    expect(kind(sales, survey())).toBeNull();
+    expect(kind(gc, survey(surveyed))).toBeNull();
+    expect(kind(stranger, survey())).toBeNull();
+    expect(kind({ role: 'cons', org: SALES }, survey(surveyed))).toBeNull();
+    // 한백 — 관리자 · 열람 전용 둘 다 시공팀 지정만(협력사의 차례는 세지 않는다)
+    expect(kind(admin, survey({ gcOrg: null }))).toBe('시공팀 지정');
+    expect(kind(viewer, survey({ gcOrg: null }))).toBe('시공팀 지정');
+    expect(kind(admin, survey())).toBeNull();
+    expect(kind(viewer, survey(surveyed))).toBeNull();
+    // 시공팀이 정해지기 전에는 협력사 누구의 차례도 아니다
+    expect(kind(gc, survey({ gcOrg: null }))).toBeNull();
+    expect(kind(sales, survey({ gcOrg: null }))).toBeNull();
+    // 끝난 · 멈춘 실사는 누구의 할 일도 아니다
+    for (const v of [admin, viewer, sales, gc]) {
+      expect(kind(v, survey({ ...surveyed, result: '설치 불가', powerType: null }))).toBeNull();
+      expect(kind(v, survey({ ...contracted, projectId: 'HB-2026-400' }))).toBeNull();
+      expect(kind(v, survey({ ...surveyed, failedAt: '2026-12-07T00:00:00.000Z', failReason: '입대의 부결' }))).toBeNull();
+    }
+  });
+
+  it('할 일 카드의 둘째 줄 — 시공팀 쪽은 요청한 영업사(결과는 실사일), 영업사 쪽은 시공팀 · 결과', () => {
+    expect(surveyTodoOf(admin, survey({ gcOrg: null }))?.what).toBe(`${SALES} 요청`);
+    expect(surveyTodoOf(gc, survey())?.what).toBe(`${SALES} 요청`);
+    expect(surveyTodoOf(gc, survey(scheduled))?.what).toBe('실사 12월 5일(토)');
+    expect(surveyTodoOf(sales, survey(surveyed))?.what).toBe(`${GC} · 설치 가능`);
   });
 });
 

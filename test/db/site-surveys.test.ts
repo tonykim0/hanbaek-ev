@@ -3,7 +3,7 @@
  * 계약접수하기로 넘어갈 수 있게」).
  *
  * 누가 요청하나(영업 · 한백 관리자 — ★턴키는 요청이 없다★) · 시공팀은 누구인가(★한백이 배정한다★ — 영업 쪽이 보내도 안 본다 ·
- * 한백이 대신 요청하면 골라도 비워도 된다) · ★배정할 요청은 한백의 할 일이다★(사이드바 「실사관리」의 수) · 공사 단가(공통 · 시공사마다 따로) ·
+ * 한백이 대신 요청하면 골라도 비워도 된다) · ★사이드바 「실사관리」의 수는 그 계정의 차례다★(한백 시공팀 지정 · 협력사 제 쪽 일) · 공사 단가(공통 · 시공사마다 따로) ·
  * 누가 보나(영업사 · 시공팀 소속만) · 차례마다 누가 하나(일정 · 결과는 시공팀, 체결 · 접수는 영업사) ·
  * ★접수로 이으면 현장의 영업사 · 시공사가 실사의 것이다(보낸 값이 아니다) · 한 실사에서 현장은 하나다★.
  * 업체 이름은 개발 시드 계정의 것, 금액은 지어낸 것이다.
@@ -248,37 +248,60 @@ describe('실사 요청 → 접수 — 한 실사의 길', () => {
   });
 });
 
-describe('★배정할 요청은 한백의 할 일이다★ — 사이드바 「실사관리」의 수(2026-12-02)', () => {
-  const todoIds = async (user: (typeof USERS)[keyof typeof USERS]) => {
+describe('★실사관리의 수는 그 계정의 차례다★ — 한백은 시공팀 지정(2026-12-02) · 협력사는 제 쪽 차례(2026-12-07)', () => {
+  type Todo = { id: string; group: string; kind: string; href: string; what: string };
+  const todoOf = async (user: (typeof USERS)[keyof typeof USERS], id: string) => {
     await signIn(user);
     const r = await call(TODOS, { method: 'GET' });
     expect(r.status).toBe(200);
-    return (r.json?.items as Array<{ id: string; group: string; kind: string; href: string }>);
+    return (r.json?.items as Todo[]).find((t) => t.id === `survey|${id}`) ?? null;
   };
+  const turnIds = async (user: (typeof USERS)[keyof typeof USERS]) => (await siteSurveyStore.turns(viewerOf(user))).map((s) => s.id);
 
-  it('요청이 들어오면 「실사 · 시공팀 지정」으로 서고 · 배정하면 빠진다 · 협력사는 세지 않는다', async () => {
+  it('요청이 들어오면 「실사 · 시공팀 지정」으로 서고 · 배정하면 빠진다 · 한백 차례는 협력사의 수가 아니다', async () => {
     const id = String((await create(USERS.navy)).json?.id);
-    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).toContain(id);
-    // 남의 실사를 세지 않는다 — 협력사에게는 빈 목록
-    expect(await siteSurveyStore.awaitingGc(viewerOf(USERS.navy))).toEqual([]);
+    expect(await turnIds(USERS.admin)).toContain(id);
+    expect(await turnIds(USERS.navy)).not.toContain(id);
 
-    const mine = (await todoIds(USERS.admin)).find((t) => t.id === `survey|${id}`);
-    expect(mine).toMatchObject({ group: '실사', kind: '시공팀 지정', href: `/site-surveys/${id}` });
-    // 열람 전용도 한백의 할 일을 본다(COURTS_OF_ROLE) · 협력사의 할 일에는 실사가 없다
-    expect((await todoIds(USERS.viewer)).some((t) => t.id === `survey|${id}`)).toBe(true);
-    for (const u of [USERS.navy, USERS.ecoelec]) expect((await todoIds(u)).some((t) => t.group === '실사'), u.id).toBe(false);
+    expect(await todoOf(USERS.admin, id)).toMatchObject({ group: '실사', kind: '시공팀 지정', href: `/site-surveys/${id}` });
+    // 열람 전용도 한백의 할 일을 본다(COURTS_OF_ROLE) · 요청한 영업사에게도 한백 차례는 할 일이 아니다
+    expect(await todoOf(USERS.viewer, id)).not.toBeNull();
+    for (const u of [USERS.navy, USERS.ecoelec, USERS.daesang]) expect(await todoOf(u, id), u.id).toBeNull();
 
     expect((await patch(USERS.admin, id, { op: 'gc', org: '에코일렉' })).status).toBe(200);
-    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).not.toContain(id);
-    expect((await todoIds(USERS.admin)).some((t) => t.id === `survey|${id}`)).toBe(false);
+    expect(await turnIds(USERS.admin)).not.toContain(id);
+    expect(await todoOf(USERS.admin, id)).toBeNull();
+  });
+
+  it('협력사는 제 쪽 차례를 센다 — 시공팀 일정 · 결과 → 영업사 체결 알리기 · 접수하기 · 남의 소속은 세지 않는다', async () => {
+    const id = await assigned(USERS.navy);
+    // 시공팀(에코일렉 — 턴키 계정) 차례
+    expect(await todoOf(USERS.ecoelec, id)).toMatchObject({ group: '실사', kind: '실사 일정 잡기', what: '네이비인프라 요청' });
+    for (const u of [USERS.navy, USERS.daesang, USERS.admin]) expect(await todoOf(u, id), u.id).toBeNull();
+
+    expect((await patch(USERS.ecoelec, id, { op: 'schedule', date: '2026-12-11' })).status).toBe(200);
+    expect(await todoOf(USERS.ecoelec, id)).toMatchObject({ kind: '실사 결과 올리기', what: '실사 12월 11일(금)' });
+
+    expect((await patch(USERS.ecoelec, id, { op: 'result', result: '설치 가능', powerType: '모자분리' })).status).toBe(200);
+    // 영업사(네이비 — 요청한 소속) 차례 · 시공팀의 수에서는 빠진다
+    expect(await todoOf(USERS.navy, id)).toMatchObject({ group: '실사', kind: '계약 체결 알리기', what: '에코일렉 · 설치 가능' });
+    expect(await todoOf(USERS.ecoelec, id)).toBeNull();
+    expect(await turnIds(USERS.navy)).toContain(id);
+    expect(await turnIds(USERS.daesang)).not.toContain(id);
+
+    expect((await patch(USERS.navy, id, { op: 'contract' })).status).toBe(200);
+    expect(await todoOf(USERS.navy, id)).toMatchObject({ kind: '계약 접수하기' });
+    // 계약 실패로 닫으면 누구의 수도 아니다
+    expect((await patch(USERS.navy, id, { op: 'fail', reason: '입대의 부결' })).status).toBe(200);
+    for (const u of [USERS.navy, USERS.ecoelec, USERS.admin]) expect(await todoOf(u, id), u.id).toBeNull();
   });
 
   it('닫힌 실사(계약 실패)는 세지 않는다 · 다시 진행하면 다시 선다', async () => {
     const id = String((await create(USERS.navy)).json?.id);
     expect((await patch(USERS.navy, id, { op: 'fail', reason: '입대의 부결' })).status).toBe(200);
-    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).not.toContain(id);
+    expect(await turnIds(USERS.admin)).not.toContain(id);
     expect((await patch(USERS.navy, id, { op: 'reopen' })).status).toBe(200);
-    expect((await siteSurveyStore.awaitingGc(viewerOf(USERS.admin))).map((s) => s.id)).toContain(id);
+    expect(await turnIds(USERS.admin)).toContain(id);
   });
 });
 

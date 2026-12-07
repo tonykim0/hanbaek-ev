@@ -38,8 +38,7 @@
  */
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { countsTodoGroup, NON_TODO_COLUMNS, OVERDUE_DAYS, TODO_GROUPS, type TodoItem } from '@/lib/todo-types';
-import type { Role } from '@/lib/roles';
+import { NON_TODO_COLUMNS, OVERDUE_DAYS, TODO_GROUPS, type TodoItem } from '@/lib/todo-types';
 import { BOARD_COLUMNS } from '@/lib/board';
 import { Blank, FIELD } from '@/components/ui';
 
@@ -48,7 +47,7 @@ const ALL = '전체';
 const OVERDUE_AT = OVERDUE_DAYS;
 
 
-export default function TodoBoard({ items, role }: { items: TodoItem[]; role: Role }) {
+export default function TodoBoard({ items }: { items: TodoItem[] }) {
   const [group, setGroup] = useState<string>(ALL);
   const [overdueOnly, setOverdueOnly] = useState(false);
 
@@ -60,8 +59,8 @@ export default function TodoBoard({ items, role }: { items: TodoItem[]; role: Ro
   );
   const filtered = shown.length !== items.length;
 
-  /* 이 계정이 세는 업무만 — 세지 않는 업무의 빈 띠는 「0건」으로 읽힌다(협력사의 실사, lib/todo-types countsTodoGroup) */
-  const groups = TODO_GROUPS.filter((g) => countsTodoGroup(g, role));
+  /* 업무는 다섯 다 — 실사도 누구에게나 차례가 있다(협력사는 제 쪽 차례, 2026-12-07 · lib/site-survey surveyTodoOf) */
+  const groups = TODO_GROUPS;
   /* 고른 업무만 칸으로 — 업무 필터는 「그 칸만 보기」다 */
   const cols = groups.filter((g) => group === ALL || g === group);
 

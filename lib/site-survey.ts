@@ -20,9 +20,11 @@
  * 골랐다(「영업자는 어떤 시공팀 할건지 선택하게 해줘」) — 그 칩 · 영업사의 「바꾸기」는 걷었다. 공사 단가가 시공사마다 갈리니 누가 실사하는지를
  * 한백이 쥔다. 한백 관리자가 대신 요청하면 그 자리에서 골라도 비워도 된다.
  */
-import type { BizType, CpoName, PowerType, SurveyCharge } from '@/types/project';
+import type { BizType, CpoName, Court, PowerType, SurveyCharge } from '@/types/project';
 import { BIZ_TYPES, CPO_NAMES, POWER_TYPES } from '@/types/project';
 import { isHanbaek, type Role } from '@/lib/roles';
+import { turnIsMine } from '@/lib/todo-types';
+import { dayLabel } from '@/lib/business-days';
 import { cleanCostLines, linesTotal, type CostLine } from '@/lib/site-survey-costs';
 
 /* ── 값 ──────────────────────────────────────────────────────────────── */
@@ -145,6 +147,30 @@ export function isMyTurn(v: SurveyViewer, s: SiteSurvey): boolean {
   if (!t) return false;
   if (t.who === '한백') return v.role === 'admin';
   return t.who === '시공팀' ? onGcSide(v, s) && v.role !== 'admin' : onSalesSide(v, s) && v.role !== 'admin';
+}
+
+/** 차례의 자리를 할 일의 담당(Court) 말로 — 시공팀은 현장의 시공사 자리다(구분 cons · salesCons, GC_ROLES 와 같다) */
+const COURT_OF_TURN: Record<TurnWho, Court> = { 한백: '한백', 영업사: '영업사', 시공팀: '시공사' };
+
+/**
+ * 이 계정의 할 일인 차례 — 사이드바 「실사관리」의 수 · 할 일(lib/todos). 아니면 null.
+ *
+ * ★현장 할 일과 같은 판정이다★(lib/todo-types turnIsMine — 그 자리를 맡는 구분인가 · 소속이 그 실사의 영업사 · 시공팀인가). 협력사는 제 쪽
+ * 차례를 센다(한백 2026-12-07 「내 차례 수」 — 영업사: 재실사 협의 · 계약 체결 알리기 · 계약 접수하기, 시공팀: 일정 잡기 · 결과 올리기).
+ * 보드 카드의 isMyTurn 과 다른 것 하나 — 열람 전용도 한백의 차례(시공팀 지정)를 센다(할 일은 한백의 눈이 같이 본다, COURTS_OF_ROLE).
+ * 한백 관리자는 양쪽 손이 다 있어도 한백의 차례만 센다 — 협력사의 차례까지 세면 한백의 수가 협력사가 할 때까지 안 준다.
+ * kind 는 차례 이름(할 일 칸), what 은 카드 둘째 줄 — 시공팀 쪽은 요청한 영업사(결과 올리기는 실사일), 영업사 쪽은 시공팀 · 결과.
+ */
+export function surveyTodoOf(v: SurveyViewer, s: SiteSurvey): { kind: string; what: string } | null {
+  const t = turnOf(s);
+  if (!t || !turnIsMine(COURT_OF_TURN[t.who], v.role, v.org, s)) return null;
+  const what =
+    t.who === '영업사'
+      ? [s.gcOrg, s.result].filter(Boolean).join(' · ') || stageOf(s)
+      : t.what === '실사 결과 올리기' && s.surveyDate
+        ? `실사 ${dayLabel(s.surveyDate)}`
+        : `${s.salesOrg} 요청`;
+  return { kind: t.what, what };
 }
 
 /** 그 단계에 들어선 때(ISO) — 보드의 「N일 경과」. 다시 진행한 실사는 닫혀 있던 날을 세지 않는다 */
