@@ -37,7 +37,7 @@ export async function loadAgentSide(biz: Biz, actor: Actor): Promise<AgentSide> 
   return {
     today: data.today,
     headline: (a) => headlineOf(a, data),
-    /* 운영사 담당 부서의 셈 — 다섯 운영사의 진행 중 현장을 합친다(칸과 같은 판정, lib/agents/brief siteLinesOf) */
+    /* 운영사 담당 부서의 셈 — 담당이 있는 운영사의 진행 중 현장을 합친다(칸과 같은 판정, lib/agents/brief siteLinesOf) */
     dept: (counterparts) => {
       const sites = counterparts.flatMap((a) => (a.kind === 'operator' && a.cpo ? siteLinesOf(data.projects, a.cpo).live : []));
       const mine = sites.filter((s) => s.turn === '한백').length;
