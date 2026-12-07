@@ -73,7 +73,12 @@ export function docSlotOf(ref: string): DocSlot | { error: string } {
   if (!r) return { error: '서류 이름이 비었다.' };
   const byKey = SLOTS.find((s) => s.key === r);
   if (byKey) return byKey;
-  /* 괄호까지 같은 이름이 먼저 — 「견적서」는 「견적서 (SK)」가 아니라 「견적서」 */
+  /*
+   * ★옛 이름 「견적서」는 발주 견적서(orderQuote)다★ (2026-12-05 에 「일렉링크_공사원가조사서(기후부)」로 이름이 바뀌었다 —
+   * 이름이 「견적서」인 칸이 없어지자 괄호를 뗀 이름으로 걷힌 「견적서 (SK)」(skQuote)를 집었다). SK 것은 「견적서 (SK)」로 부른다.
+   */
+  if (flat(r) === '견적서') return SLOTS.find((s) => s.key === 'orderQuote') ?? { error: '「견적서」 서류 칸을 찾지 못했다.' };
+  /* 괄호까지 같은 이름이 먼저 — 「견적서 (SK)」는 SK 것, 옛 이름 「견적서」는 위에서 발주 견적서로 */
   const full = SLOTS.filter((s) => flat(s.name) === flat(r));
   if (full.length === 1) return full[0];
   const exact = full.length ? full : SLOTS.filter((s) => bare(s.name) === bare(r));
