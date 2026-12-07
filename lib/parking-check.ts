@@ -6,7 +6,8 @@
  *   2) 건축물대장에 주차면이 없으면 K-apt 화면 캡처나 지자체 공문으로 받친다 — 건축물대장 칸에 같이 올린다
  *      (한백 결정: 새 칸을 만들지 않는다. 한 파일에 건축물대장과 K-apt 가 묶여 오기도 한다).
  *   3) 열람용 건축물대장은 접수하지 않는다.
- *   4) 세 서류의 주차면이 모두 같아야 한다.
+ *   4) 세 서류의 주차면이 모두 같아야 한다. ★건축물대장의 주차면은 자주식만이다★(한백 2026-12-07 「기계식은 주차면으로 인정하지않아」 —
+ *      그전(2026-10-16)에는 기계식까지 센 「총 주차 대수」였다). 그래서 기계식까지 적은 결과서 · 신청서는 어긋남이다.
  *   5) 설치신청서의 주소가 ★도로명 주소★여야 하고, 건축물대장의 도로명주소와 같아야 한다(한백 지시 2026-10-16 같은 날).
  *   6) 건축물대장은 ★계약접수일로부터 3개월 안에 발급한 것★이어야 한다 — 발급일이 계약접수일의 3개월 전보다 이르면 짚는다
  *      (한백 지시 2026-10-30 「건축물대장 발급일자가 계약접수일로부터 3개월이내인지」). 계약접수일 뒤에 뗀 것(보완하며 새로
@@ -38,8 +39,15 @@ export interface ParkingRead {
   doc: ParkingDoc;
   /** 열람용 건축물대장인가 — 건축물대장이 아니면 null */
   viewOnly: boolean | null;
-  /** 이 문서가 말하는 주차면 수 — 비었거나 안 보이면 null */
+  /**
+   * 이 문서가 말하는 주차면 수 — 비었거나 안 보이면 null. ★건축물대장은 자주식 대수★(「※주차장」 표의 자주식 줄 — 옥내 · 옥외 · 인근,
+   * 판 5 부터). 판 5 전의 결과는 기계식까지 센 「총 주차 대수」였다.
+   */
   parking: number | null;
+  /** 건축물대장만(판 5 부터) — 같은 표의 기계식 대수. 주차면에서 뺀 것이라 화면에 「기계식 N면 뺌」으로 적는다. 비었으면 null */
+  mech?: number | null;
+  /** 건축물대장만(판 5 부터) — 총괄표제부의 「총 주차 대수」. 자주식 줄이 비었을 때 짚는 말에만 쓴다(기계식이 섞였을 수 있다) */
+  total?: number | null;
   /**
    * 적힌 그대로의 주소 — 건축물대장은 「도로명주소」 칸, 신청서는 설치 희망지 주소. 다른 문서는 null.
    * 주소를 읽기 전(버전 1)의 결과에는 없다.
@@ -114,16 +122,34 @@ export interface ParkingCheck {
   accepted?: { by: string; at: string } | null;
   /**
    * 무엇을 견준 결과인가 — 견주는 것이 늘면 올린다. 지금보다 낮으면 계약 확인을 다시 막는다(그 항목을 안 본 결과다).
-   * 1(없음) = 주차면·열람용 · 2 = 주소까지(2026-10-16) · 3 = 건축물대장 발급일까지(2026-10-30) · 4 = 전화번호까지(2026-11-19).
+   * 1(없음) = 주차면·열람용 · 2 = 주소까지(2026-10-16) · 3 = 건축물대장 발급일까지(2026-10-30) · 4 = 전화번호까지(2026-11-19) ·
+   * 5 = 건축물대장 주차면을 자주식만(2026-12-07 — 기계식 뺌).
    */
   version?: number;
 }
 
 /** 지금 대조가 견주는 것의 판 — 이보다 낮은 결과는 「다시 대조」다 */
-export const PARKING_CHECK_VERSION = 4;
+export const PARKING_CHECK_VERSION = 5;
 
 /** 판마다 더한 것 — 낮은 판의 결과가 무엇을 안 봤는지 단추·꼬리표에 적는다(「주소·발급일 확인 추가」) */
-const ADDED_IN: ReadonlyArray<readonly [number, string]> = [[2, '주소'], [3, '발급일'], [4, '연락처']];
+const ADDED_IN: ReadonlyArray<readonly [number, string]> = [[2, '주소'], [3, '발급일'], [4, '연락처'], [5, '자주식 주차면']];
+
+/**
+ * 판마다 읽는 법이 바뀐 칸 — 낮은 판의 결과를 자동 대조가 다시 돌릴 때 이 칸만 새로 읽고 나머지 칸의 판독은 그대로 쓴다(reusableReads).
+ * 적지 않은 판(2~4)은 모든 칸이다 — 그때는 이 표가 없었다.
+ */
+const REREAD_IN: Readonly<Record<number, readonly ParkingSlot[]>> = { 5: ['bldgreg'] };
+
+/** 낮은 판의 결과에서 다시 읽을 칸 — null 이면 모든 칸 */
+function staleSlotsOf(c: ParkingCheck): Set<ParkingSlot> | null {
+  const out = new Set<ParkingSlot>();
+  for (let v = (c.version ?? 1) + 1; v <= PARKING_CHECK_VERSION; v++) {
+    const slots = REREAD_IN[v];
+    if (!slots) return null;
+    for (const s of slots) out.add(s);
+  }
+  return out;
+}
 
 /** 견주는 것이 늘기 전의 결과인가 */
 export const outdatedCheck = (c: ParkingCheck): boolean => (c.version ?? 1) < PARKING_CHECK_VERSION;
@@ -271,7 +297,14 @@ export function judgeParking(
       const from = proofs.find((r) => r.parking === proofValues[0])!.doc as 'K-apt' | '공문';
       basis = { value: proofValues[0], from };
     } else {
-      issues.push({ key: 'no-basis', text: '건축물대장에 주차면이 없습니다 — K-apt 화면 캡처나 지자체 공문을 같이 올려주세요' });
+      // 자주식 줄은 비었는데 「총 주차 대수」만 있으면 그 수를 같이 적는다 — 기계식이 섞였을 수 있어 기준으로 쓰지 않는다
+      const total = regs.map((r) => r.total ?? null).find(has) ?? null;
+      issues.push({
+        key: 'no-basis',
+        text: total !== null
+          ? `건축물대장에 자주식 주차 대수가 없습니다(총 주차 대수 ${total}대 — 기계식이 섞였을 수 있음) — K-apt 화면 캡처나 지자체 공문을 같이 올려주세요`
+          : '건축물대장에 주차면이 없습니다 — K-apt 화면 캡처나 지자체 공문을 같이 올려주세요',
+      });
     }
   }
 
@@ -388,17 +421,20 @@ export function sameParkingFiles(a: string[], b: string[]): boolean {
  * 파일은 올릴 때마다 새 주소라(lib/attach-doc) 주소가 같으면 같은 파일이고, 판독은 파일마다 따로 읽으니(lib/parking-read)
  * 다시 읽어도 같은 것을 읽는다. 그런데 서류가 들고 날 때마다 세 칸을 전부 다시 읽고 있었다 — 지난 7일 이 대조 127번 중
  * 110번이 그렇게 저절로 돈 것이었다(바뀐 것만 읽었으면 $7.25 → 약 $4.6). 한 장을 뺀 대조는 읽을 것이 없다.
- * 쓰지 않는 것: 견주는 것이 늘기 전의 결과(낮은 판 — 그 항목을 안 읽었다) · 주소가 안 남은 판독(2026-10-30 전).
+ * 쓰지 않는 것: 주소가 안 남은 판독(2026-10-30 전) · 낮은 판 결과의 판독 중 그 뒤 읽는 법이 바뀐 칸(REREAD_IN — 판 4 의 결과는
+ * 건축물대장 칸만 다시 읽는다 · 그 표가 없던 판 1~3 은 모든 칸).
  * ★한백의 「다시 대조」는 이것을 거치지 않는다★ — 잘못 읽었다고 볼 때 누르는 단추라 전부 새로 읽는다.
  */
 export function reusableReads<F extends { name: string; url: string; slot: ParkingSlot }>(
   prev: ParkingCheck | null | undefined, files: F[]
 ): { kept: ParkingRead[]; toRead: F[] } {
-  if (!prev || outdatedCheck(prev)) return { kept: [], toRead: files };
+  if (!prev) return { kept: [], toRead: files };
+  const stale = outdatedCheck(prev) ? staleSlotsOf(prev) : new Set<ParkingSlot>();
+  if (stale === null) return { kept: [], toRead: files };
   const kept: ParkingRead[] = [];
   const toRead: F[] = [];
   for (const f of files) {
-    const reads = prev.reads.filter((r) => r.url === f.url && r.slot === f.slot);
+    const reads = stale.has(f.slot) ? [] : prev.reads.filter((r) => r.url === f.url && r.slot === f.slot);
     if (reads.length === 0) toRead.push(f);
     // 이름은 지금 것으로 — 같은 이름의 파일이 들고 나면 뒤 번호(check-kit named)가 바뀐다
     else kept.push(...reads.map((r) => ({ ...r, file: f.name })));
