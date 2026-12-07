@@ -1,7 +1,7 @@
 import type { RegisterBuilding } from '../building-register';
 import { roofLabel } from '../building-register';
 import type { PnuParts } from '../pnu';
-import { getJson, qs, SourceError } from './http';
+import { getJson, qs, retryOnTimeout, SourceError } from './http';
 
 /**
  * 공공데이터포털 국토교통부 건축HUB 건축물대장정보 — 표제부(동마다 한 줄).
@@ -30,10 +30,10 @@ type Item = {
   useAprDay?: string | number;
 };
 
-type Body = {
+type Body<T> = {
   response?: {
     header?: { resultCode?: string; resultMsg?: string };
-    body?: { items?: { item?: Item | Item[] } | string; totalCount?: number | string };
+    body?: { items?: { item?: T | T[] } | string; totalCount?: number | string };
   };
 };
 
@@ -77,15 +77,15 @@ export function portalErrorOf(err: unknown): unknown {
 }
 
 /**
- * 그 지번을 대지위치로 등록된 건물 전부. 키가 없으면 null — 부르는 쪽이 VWorld 도형으로 돌아간다.
- * 여러 필지에 걸친 공장은 대표 지번 하나에 동이 다 걸린다(동성제약 아산공장: 관대리 36 에 14동).
+ * 그 지번의 대장 한 갈래(표제부 · 총괄표제부)를 다 받는다 — 100줄씩 다섯 쪽까지. 키가 없으면 null.
+ * 줄의 모양은 부르는 쪽이 고른다(받는 칸만 적는다).
  */
-export async function registerTitles(p: PnuParts): Promise<RegisterBuilding[] | null> {
+async function registerItems<T>(op: 'getBrTitleInfo' | 'getBrRecapTitleInfo', p: PnuParts): Promise<T[] | null> {
   const key = serviceKey();
   if (!key) return null;
-  const items: Item[] = [];
+  const items: T[] = [];
   for (let page = 1; page <= 5; page++) {
-    const url = `${BASE}/getBrTitleInfo?${qs({
+    const url = `${BASE}/${op}?${qs({
       serviceKey: key,
       sigunguCd: p.sigunguCd,
       bjdongCd: p.bjdongCd,
@@ -96,7 +96,7 @@ export async function registerTitles(p: PnuParts): Promise<RegisterBuilding[] | 
       pageNo: page,
       _type: 'json',
     })}`;
-    const body = await getJson<Body>('건축물대장', url).catch((err: unknown) => {
+    const body = await getJson<Body<T>>('건축물대장', url).catch((err: unknown) => {
       throw portalErrorOf(err);
     });
     const header = body.response?.header;
@@ -108,5 +108,44 @@ export async function registerTitles(p: PnuParts): Promise<RegisterBuilding[] | 
     const total = Number(body.response?.body?.totalCount ?? 0);
     if (got.length < 100 || items.length >= total) break;
   }
-  return buildingsOf(items);
+  return items;
+}
+
+/**
+ * 그 지번을 대지위치로 등록된 건물 전부. 키가 없으면 null — 부르는 쪽이 VWorld 도형으로 돌아간다.
+ * 여러 필지에 걸친 공장은 대표 지번 하나에 동이 다 걸린다(동성제약 아산공장: 관대리 36 에 14동).
+ */
+export async function registerTitles(p: PnuParts): Promise<RegisterBuilding[] | null> {
+  const items = await registerItems<Item>('getBrTitleInfo', p);
+  return items && buildingsOf(items);
+}
+
+/** 대장의 주차 칸 — 옥내 · 옥외의 자주식 · 기계식 대수와 총 주차 대수(lib/site-survey-parking 이 읽는다) */
+export type ParkingItem = {
+  indrAutoUtcnt?: string | number;
+  oudrAutoUtcnt?: string | number;
+  indrMechUtcnt?: string | number;
+  oudrMechUtcnt?: string | number;
+  totPkngCnt?: string | number;
+};
+
+/**
+ * 그 지번의 주차 칸 — 총괄표제부(단지 전체 · 한 대장에 한 줄)와 표제부(동마다). 둘을 다 받아 고르는 것은 순수 쪽이다.
+ * 포털이 끊으면(503 — 총괄표제부가 잘 끊긴다) 두 번 더 묻는다. 그래도 한 갈래가 끊기면 다른 갈래로 셀 수 있으니 그 갈래를 빈 값으로
+ * 두고(failed 에 적는다), 둘 다 끊겨야 던진다.
+ */
+export async function registerParkingItems(
+  p: PnuParts,
+): Promise<{ recap: ParkingItem[]; titles: ParkingItem[]; failed: '총괄표제부' | '표제부' | null } | null> {
+  if (!serviceKey()) return null;
+  const [recap, titles] = await Promise.allSettled([
+    retryOnTimeout(() => registerItems<ParkingItem>('getBrRecapTitleInfo', p), 2, 300),
+    retryOnTimeout(() => registerItems<ParkingItem>('getBrTitleInfo', p), 2, 300),
+  ]);
+  if (recap.status === 'rejected' && titles.status === 'rejected') throw recap.reason;
+  return {
+    recap: recap.status === 'fulfilled' ? (recap.value ?? []) : [],
+    titles: titles.status === 'fulfilled' ? (titles.value ?? []) : [],
+    failed: recap.status === 'rejected' ? '총괄표제부' : titles.status === 'rejected' ? '표제부' : null,
+  };
 }

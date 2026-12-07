@@ -1,13 +1,14 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useAddressSearch, type PostcodeData } from '@/components/contracts/AddressSearchButton';
 import { Btn, Choice, Empty, Err, FIELD, FIELD_BASE, TEXT } from '@/components/ui';
 import { formatKoreanPhone } from '@/lib/contract-form';
 import {
   EXISTING_KINDS, requestBlocker, SURVEY_LIMITS, type Existing, type ExistingKey, type RequestInput, type SiteSurvey,
 } from '@/lib/site-survey';
+import type { ParkingLookup } from '@/lib/site-survey-parking';
 import { BIZ_TYPES, bizLabel, CPO_NAMES, type BizType, type CpoName } from '@/types/project';
 import InstallableTable from './Installable';
 
@@ -18,10 +19,22 @@ import InstallableTable from './Installable';
  * 현장 담당자 · 연락처 · 요청 메모. 주차면 · 기설치 밑에는 설치 가능 대수 표(의무 2% · 5% − 기설치 인정 — components/site-survey/Installable)가
  * 칸을 채우는 대로 찬다 — 영업이 대수를 정하는 근거다.
  *
+ * ★주차면은 건축물대장에서 채운다 — 자주식만★(한백 2026-12-07 「기계식은 주차면으로 인정하지않아」 · lib/site-survey-parking). 「주소 검색」으로
+ * 주소를 고르면 대장을 찾아 주차면 칸이 비었거나 전에 찾아 넣은 값 그대로일 때만 넣는다 — 사람이 적은 값은 덮지 않는다. 칸은 그대로 고친다
+ * (「잘못된 숫자일수있으니 수정가능하게」). 칸 밑 한 줄이 어디서 온 값인지(자주식 · 뺀 기계식 · 어느 대장) 말한다. 손으로 적은 주소 · 요청 고치기는
+ * 그 줄의 「건축물대장에서 주차면 찾기」로 찾는다 — 사람이 누른 찾기는 칸을 대장 값으로 바꾼다.
+ *
  * ★영업사의 요청에는 시공팀 칸이 없다 — 한백이 배정한다★(한백 2026-12-02 · lib/site-survey canAssignGc — 12-01 하루는 영업 쪽이 칩으로
  * 골랐다). 영업사 칸도 협력사에게 없다 — 요청한 계정의 소속이다(저장소가 정한다). 한백 관리자가 대신 요청하면 맨 위의 영업사 칩은 반드시,
  * 시공팀 칩은 골라도 비워도 된다(상세에서 배정). 요청을 고칠 때는 칩이 없다 — 시공팀은 상세의 「실사」 칸에서 한백이 바꾼다.
  */
+/** 건축물대장 찾기 — 어느 주소로 찾았는지 같이 든다(주소를 고치면 「다시 찾기」) */
+type RegisterLook =
+  | { state: 'idle' }
+  | { state: 'busy'; address: string }
+  | { state: 'done'; address: string; got: ParkingLookup }
+  | { state: 'error'; address: string; error: string };
+
 interface Draft {
   name: string;
   address: string;
@@ -97,9 +110,50 @@ export default function RequestForm({
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
-  const onPicked = useCallback((address: string, data?: PostcodeData) => {
-    setD((x) => ({ ...x, address, name: x.name.trim() || data?.buildingName?.trim() || x.name }));
+  const [look, setLook] = useState<RegisterLook>({ state: 'idle' });
+  /** 대장에서 찾아 넣은 마지막 값 — 칸이 아직 이 값이면 사람이 손대지 않은 것이라 다음 찾기가 바꾼다 */
+  const filledRef = useRef<string | null>(null);
+  /** 늦게 온 앞 찾기가 새 찾기를 덮지 않게 */
+  const lookSeq = useRef(0);
+
+  /**
+   * replace — 사람이 「찾기」를 누를 때 칸에 있던 값: 답이 올 때 칸이 아직 그 값이면 대장 값으로 바꾼다(기다리는 동안 새로 적은 값은 덮지 않는다).
+   * 주소를 고를 때 저절로 찾을 때는 null — 비었거나 전에 찾아 넣은 값일 때만 넣는다.
+   */
+  const findParking = useCallback(async (raw: string, replace: string | null = null) => {
+    const address = raw.trim();
+    if (address.length < 4) return;
+    const seq = ++lookSeq.current;
+    setLook({ state: 'busy', address });
+    try {
+      const res = await fetch(`/api/site-surveys/parking?address=${encodeURIComponent(address)}`);
+      const got = (await res.json().catch(() => ({}))) as Partial<ParkingLookup> & { error?: string };
+      if (seq !== lookSeq.current) return;
+      if (!res.ok || got.error || !('found' in got || 'miss' in got)) {
+        setLook({ state: 'error', address, error: got.error ?? '건축물대장 조회 못 함' });
+        return;
+      }
+      const result = got as ParkingLookup;
+      setLook({ state: 'done', address, got: result });
+      const fill = 'found' in result && result.fill ? String(result.fill) : null;
+      if (fill)
+        setD((x) => {
+          if (x.parking.trim() !== '' && x.parking !== filledRef.current && x.parking !== replace) return x;
+          filledRef.current = fill;
+          return { ...x, parking: fill };
+        });
+    } catch {
+      if (seq === lookSeq.current) setLook({ state: 'error', address, error: '네트워크 오류 — 건축물대장 조회 못 함' });
+    }
   }, []);
+
+  const onPicked = useCallback(
+    (address: string, data?: PostcodeData) => {
+      setD((x) => ({ ...x, address, name: x.name.trim() || data?.buildingName?.trim() || x.name }));
+      void findParking(address);
+    },
+    [findParking],
+  );
   const search = useAddressSearch(onPicked);
 
   const picksSales = !surveyId && salesOrgs !== undefined;
@@ -183,6 +237,7 @@ export default function RequestForm({
           </Field>
         ))}
       </div>
+      <RegisterLine look={look} address={d.address} onFind={() => void findParking(d.address, d.parking)} />
       {/* 설치 가능 대수 — 의무 대수(주차면의 2% · 5%) − 기설치 인정 대수. 칸을 채우는 대로 아는 줄부터 찬다(요청 보기와 같은 표) */}
       <InstallableTable parking={input.parking} existing={input.existing} />
 
@@ -239,6 +294,37 @@ export default function RequestForm({
         <Err>{error}</Err>
       </div>
     </form>
+  );
+}
+
+/**
+ * 주차면 칸 밑 한 줄 — 건축물대장에서 찾은 것(어디서 온 값인지) · 못 찾은 까닭 · 끊김. 주소를 고쳐 찾은 주소와 다르면 다시 찾는 단추가 선다.
+ * 주소가 비었으면 아무것도 없다(찾을 것이 없다).
+ */
+function RegisterLine({ look, address, onFind }: { look: RegisterLook; address: string; onFind: () => void }) {
+  const a = address.trim();
+  if (look.state === 'busy') return <p className={TEXT.meta}>건축물대장 찾는 중…</p>;
+  if (a.length < 4) return null;
+  const stale = look.state === 'idle' || look.address !== a;
+  const again = (
+    <Btn kind="quiet" size="sm" onClick={onFind}>
+      {look.state === 'idle' ? '건축물대장에서 주차면 찾기' : '다시 찾기'}
+    </Btn>
+  );
+  if (look.state === 'idle') return <div>{again}</div>;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {look.state === 'error' ? (
+        <Err>{look.error}</Err>
+      ) : 'found' in look.got ? (
+        <span className="text-small font-semibold text-slate-600 tabular-nums">{look.got.note}</span>
+      ) : (
+        <span className="text-small font-semibold text-amber-700">{look.got.miss} — 직접 입력</span>
+      )}
+      {/* 어느 지번을 봤는지 — 단지가 다른 지번에 등록돼 「없음」이 나온 것인지 가린다 */}
+      {look.state === 'done' && look.got.jibun && <span className={TEXT.meta}>{look.got.jibun}</span>}
+      {(stale || look.state === 'error') && again}
+    </div>
   );
 }
 
