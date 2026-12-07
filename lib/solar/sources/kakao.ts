@@ -1,3 +1,4 @@
+import type { PnuParts } from '../pnu';
 import type { Suggestion } from '../types';
 import { getJson, qs } from './http';
 
@@ -31,7 +32,15 @@ type AddressDoc = {
   address_type?: string;
   x?: string;
   y?: string;
-  address?: { address_name?: string } | null;
+  address?: {
+    address_name?: string;
+    /** 법정동코드 10자리 — 앞 5 시군구 · 뒤 5 법정동 */
+    b_code?: string;
+    main_address_no?: string;
+    sub_address_no?: string;
+    /** 'Y' 산 */
+    mountain_yn?: string;
+  } | null;
   road_address?: { address_name?: string; building_name?: string } | null;
 };
 
@@ -87,4 +96,37 @@ export async function kakaoAddresses(query: string, size = 10): Promise<Suggesti
   return addressesOf(
     await getJson('카카오 주소', `${BASE}/address.json?${qs({ query, size, analyze_type: 'similar' })}`, 5000, auth()),
   );
+}
+
+/**
+ * 주소 검색의 첫 땅에서 필지(건축물대장을 묻는 열쇠) — 도로명이든 지번이든 카카오가 지번 쪽(address)을 같이 준다.
+ * 동네 · 길 이름만 걸린 줄은 땅 하나가 아니라서 뺀다. 본번이 없으면 null.
+ */
+export function parcelOfAddress(body: unknown): { parts: PnuParts; jibun: string } | null {
+  const docs = (body as { documents?: AddressDoc[] })?.documents ?? [];
+  for (const d of docs) {
+    if (d.address_type !== 'REGION_ADDR' && d.address_type !== 'ROAD_ADDR') continue;
+    const a = d.address;
+    const code = a?.b_code ?? '';
+    const bun = Number(a?.main_address_no);
+    if (!/^\d{10}$/.test(code) || !Number.isInteger(bun) || bun <= 0) continue;
+    const ji = Number(a?.sub_address_no || 0);
+    return {
+      parts: {
+        sido: code.slice(0, 2),
+        sigungu: code.slice(2, 5),
+        sigunguCd: code.slice(0, 5),
+        bjdongCd: code.slice(5, 10),
+        mountain: a?.mountain_yn === 'Y',
+        bun,
+        ji: Number.isInteger(ji) && ji > 0 ? ji : 0,
+      },
+      jibun: a?.address_name ?? '',
+    };
+  }
+  return null;
+}
+
+export async function kakaoParcel(query: string): Promise<{ parts: PnuParts; jibun: string } | null> {
+  return parcelOfAddress(await getJson('카카오 주소', `${BASE}/address.json?${qs({ query, size: 5, analyze_type: 'similar' })}`, 5000, auth()));
 }
