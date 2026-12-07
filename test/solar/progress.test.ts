@@ -79,10 +79,11 @@ describe('차례', () => {
     expect(turnOf(assigned)).toEqual({ who: 'surveyor', what: '실사 일정 잡기' });
     expect(turnOf(scheduled)).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
     expect(turnOf(surveyed)).toEqual({ who: 'hanbaek', what: '제안 적기' });
-    expect(turnOf(proposed)).toEqual({ who: 'owner', what: '계약 체결 알리기' });
+    // 계약 · 시공 날짜는 당분간 한백이 적는다(2026-12-07) — 차례의 임자는 그 일의 손(ACTION_SIDE)이다
+    expect(turnOf(proposed)).toEqual({ who: 'hanbaek', what: '계약 체결 적기' });
     expect(turnOf(contracted)).toEqual({ who: 'hanbaek', what: '사업자 접수 적기' });
-    expect(turnOf(handed)).toEqual({ who: null, what: '발전사업허가일 적기' });
-    expect(turnOf({ ...handed, permitAt: TODAY })).toEqual({ who: null, what: '계통 접수일(한전) 적기' });
+    expect(turnOf(handed)).toEqual({ who: 'hanbaek', what: '발전사업허가일 적기' });
+    expect(turnOf({ ...handed, permitAt: TODAY })).toEqual({ who: 'hanbaek', what: '계통 접수일(한전) 적기' });
   });
 
   it('끝난 · 멈춘 현장은 차례가 없다', () => {
@@ -101,11 +102,12 @@ describe('차례', () => {
     expect(isMyTurn(owner, site())).toBe(false);
     expect(isMyTurn(surveyor, assigned)).toBe(true);
     expect(isMyTurn(admin, assigned)).toBe(false);
-    expect(isMyTurn(owner, proposed)).toBe(true);
+    // 계약 체결 · 시공 날짜는 한백의 차례 — 담당 협력사의 차례로 칠하지 않는다
+    expect(isMyTurn(admin, proposed)).toBe(true);
+    expect(isMyTurn(owner, proposed)).toBe(false);
     expect(isMyTurn(surveyor, proposed)).toBe(false);
-    // 시공 날짜는 담당 협력사의 차례로 칠한다(한백도 적지만 다 칠하면 다 칠해진다)
-    expect(isMyTurn(owner, handed)).toBe(true);
-    expect(isMyTurn(admin, handed)).toBe(false);
+    expect(isMyTurn(admin, handed)).toBe(true);
+    expect(isMyTurn(owner, handed)).toBe(false);
     expect(isMyTurn(viewer, site())).toBe(false);
   });
 });
@@ -127,15 +129,12 @@ describe('손은 쪽마다다', () => {
     expect(sidesOf({ role: 'cons', org: null }, { org: '가협력사', surveyOrg: null }).surveyor).toBe(false);
   });
 
-  it('배정 · 제안 · 사업자 접수는 한백만 · 실사 일정 · 결과는 실사 협력사 · 계약 · 실패 · 시공은 담당 협력사', () => {
-    for (const a of ['assign', 'propose', 'handover'] as const) {
+  it('배정 · 제안 · 계약 · 실패 · 사업자 접수 · 시공 날짜는 한백만 · 실사 일정 · 결과는 실사 협력사(2026-12-07 「일단 한백이 적는거로」)', () => {
+    for (const a of ['assign', 'propose', 'contract', 'fail', 'handover', 'build'] as const) {
       expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, false, false]);
     }
     for (const a of ['schedule', 'result'] as const) {
       expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, false, true]);
-    }
-    for (const a of ['contract', 'fail', 'build'] as const) {
-      expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, true, false]);
     }
     for (const a of ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build'] as const) {
       expect(canAct(viewer, s, a)).toBe(false);

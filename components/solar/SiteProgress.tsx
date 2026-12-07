@@ -408,7 +408,7 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
                 s={s}
                 busy={step.busy}
                 onSave={async (body) => {
-                  if (await step.send(body, '계약 체결을 알리지 못했습니다.')) setContracting(false);
+                  if (await step.send(body, '계약 체결을 적지 못했습니다.')) setContracting(false);
                 }}
                 onUndo={async () => {
                   if (await step.send({ action: 'contract', date: null }, '계약 체결을 무르지 못했습니다.')) setContracting(false);
@@ -561,7 +561,7 @@ function ContractForm({
   const [date, setDate] = useState<string | null>(s.contractedAt);
   // 계약 용량은 실사로 본 용량에서 시작한다 — 계약서의 용량으로 고친다
   const [kw, setKw] = useState(s.contractKw !== null ? String(s.contractKw) : s.surveyKw !== null ? String(s.surveyKw) : '');
-  const block = !date ? '계약일 미선택 — 알릴 수 없음' : kwOf(kw) === null ? '계약 용량 미입력 — 알릴 수 없음' : null;
+  const block = !date ? '계약일 미선택 — 적을 수 없음' : kwOf(kw) === null ? '계약 용량 미입력 — 적을 수 없음' : null;
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-end gap-4">
@@ -584,10 +584,10 @@ function ContractForm({
         <Btn
           disabled={!!block}
           busy={busy}
-          busyLabel="알리는 중…"
+          busyLabel="적는 중…"
           onClick={() => date && onSave({ action: 'contract', date, kw: kwOf(kw) })}
         >
-          {block ?? (s.contractedAt ? '계약 고치기' : '계약 체결 알리기')}
+          {block ?? (s.contractedAt ? '계약 고치기' : '계약 체결 적기')}
         </Btn>
         {onClose && (
           <Btn kind="quiet" disabled={busy} onClick={onClose}>

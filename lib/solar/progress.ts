@@ -10,8 +10,10 @@
  * 없고, 일은 차례대로만 적힌다(앞 일 없이 뒤 일을 못 적는다 · 뒤 일이 적힌 채 앞 일을 못 지운다 — progressPatch). 「사업자 접수」는
  * 계약의 끝이자 시공의 시작이라 두 보드에 같이 선다(전기차의 「계약서 제출」과 같다).
  *
- * ★손은 쪽마다다★ — 실사 협력사(한백이 배정)는 실사 일정 · 결과, 담당 협력사(상담을 접수한 소속)는 계약 체결 · 실패 · 시공 날짜,
- * 한백 관리자는 전부 하고 실사 협력사 배정 · 제안 · 사업자 접수는 한백만 한다(제안서는 사업자 자료라 한백의 눈만 짓는다).
+ * ★손은 쪽마다다★ — 실사 협력사(한백이 배정)는 실사 일정 · 결과 · 실사보고서, 담당 협력사(상담을 접수한 소속)는 상담 값과 계약서 ·
+ * 시공 서류 파일, 한백 관리자는 전부 하고 실사 협력사 배정 · 제안 · 계약 체결 · 계약 실패 · 사업자 접수 · 시공 날짜는 한백만 한다
+ * (제안서는 사업자 자료라 한백의 눈만 짓는다 · 계약 · 실패 · 시공 날짜는 2026-12-07 한백 「계약 실패 시공날짜는 일단 한백이 적는거로」 —
+ * 협력사에게 열 때는 ACTION_SIDE 한 곳을 고치면 차례도 따라간다).
  * 순수 모듈이다 — 화면(단추 · 차례)과 저장소(lib/data/solar-sites)가 같은 판정을 본다.
  */
 import type { Role } from '@/lib/roles';
@@ -121,23 +123,23 @@ export function stageSince(p: SiteProgress & { createdAt: string }): string {
   }
 }
 
-/** 차례의 임자 — 한백 · 실사 협력사 · 담당 협력사. null 은 「한백 · 담당 협력사 누구든」(시공 날짜) */
-export type TurnWho = 'hanbaek' | 'surveyor' | 'owner' | null;
+/** 차례의 임자 — 한백 · 실사 협력사 · 담당 협력사 */
+export type TurnWho = 'hanbaek' | 'surveyor' | 'owner';
 
-/** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다 */
+/** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다. 임자는 그 일의 손(ACTION_SIDE)이다 — 손을 옮기면 차례도 따라간다 */
 export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
   const stage = stageOf(p);
   switch (stage) {
     case '상담 접수':
-      return p.surveyOrg ? { who: 'surveyor', what: '실사 일정 잡기' } : { who: 'hanbaek', what: '실사 협력사 배정' };
+      return p.surveyOrg ? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기' } : { who: ACTION_SIDE.assign, what: '실사 협력사 배정' };
     case '실사 예정':
-      return { who: 'surveyor', what: '실사 결과 올리기' };
+      return { who: ACTION_SIDE.result, what: '실사 결과 올리기' };
     case '실사 완료':
-      return { who: 'hanbaek', what: '제안 적기' };
+      return { who: ACTION_SIDE.propose, what: '제안 적기' };
     case '제안':
-      return { who: 'owner', what: '계약 체결 알리기' };
+      return { who: ACTION_SIDE.contract, what: '계약 체결 적기' };
     case '계약 체결':
-      return { who: 'hanbaek', what: '사업자 접수 적기' };
+      return { who: ACTION_SIDE.handover, what: '사업자 접수 적기' };
     case '설치 불가':
     case '계약 실패':
     case '상업운전':
@@ -145,7 +147,7 @@ export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
     default: {
       // 시공 — 다음 칸의 날짜
       const i = stage === '사업자 접수' ? 0 : BUILD_STEPS.findIndex((s) => s.stage === stage) + 1;
-      return { who: null, what: `${BUILD_STEPS[i].label} 적기` };
+      return { who: ACTION_SIDE.build, what: `${BUILD_STEPS[i].label} 적기` };
     }
   }
 }
@@ -168,10 +170,9 @@ export function sidesOf(v: ProgressViewer, s: Sides): { admin: boolean; owner: b
 export function isMyTurn(v: ProgressViewer, s: SiteProgress & Sides): boolean {
   const t = turnOf(s);
   if (!t || v.role === 'viewer') return false;
-  const side = sidesOf(v, s);
-  if (t.who === 'hanbaek') return side.admin;
+  // 한백 관리자는 「한백」 차례만 제 것으로 칠한다(협력사의 차례도 대신 할 수 있지만, 남의 차례까지 칠하면 다 칠해진다)
+  if (t.who === 'hanbaek') return sidesOf(v, s).admin;
   if (t.who === 'surveyor') return !!v.org && v.org === s.surveyOrg;
-  // 담당의 차례 · 시공 날짜 — 담당 협력사(한백 관리자는 「한백」 차례만 제 것으로 칠한다 — 남의 차례까지 칠하면 다 칠해진다)
   return !!v.org && v.org === s.org;
 }
 
@@ -204,10 +205,10 @@ export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s =
  *   result     실사 결과 올리기 · 고치기 · 무르기(result null)       — 실사 협력사. 제안 뒤에는 잠긴다
  *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤. 사업자 · 상품은 진행
  *              플랫폼(상담 때 적은 것)을 이어받아 고칠 수 있고, 무르면 제안일만 걷힌다(플랫폼은 남는다 — 상담 때 적은 값이다)
- *   contract   계약 체결 알리기 · 무르기                             — 담당 협력사
- *   fail       계약 실패로 닫기(reason) · 다시 진행(reason null)     — 담당 협력사. 실사 완료부터 사업자 접수 전까지
+ *   contract   계약 체결 적기 · 무르기                               — 한백 관리자
+ *   fail       계약 실패로 닫기(reason) · 다시 진행(reason null)     — 한백 관리자. 실사 완료부터 사업자 접수 전까지
  *   handover   사업자 접수 적기 · 무르기                             — 한백 관리자
- *   build      시공 날짜 하나 적기 · 지우기(key · date)              — 담당 협력사
+ *   build      시공 날짜 하나 적기 · 지우기(key · date)              — 한백 관리자
  */
 export type ProgressAction =
   | { action: 'assign'; org: string | null }
@@ -222,16 +223,20 @@ export type ProgressAction =
 export const ACTION_NAMES = ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build'] as const;
 export type ActionName = (typeof ACTION_NAMES)[number];
 
-/** 일마다 맡은 쪽 — 화면은 단추를, 저장소는 거절을 이것으로 가른다 */
-export const ACTION_SIDE: Record<ActionName, 'hanbaek' | 'surveyor' | 'owner'> = {
+/**
+ * 일마다 맡은 쪽 — 화면은 단추를, 저장소는 거절을, 보드는 차례(turnOf)를 이것으로 가른다. 계약 · 실패 · 시공 날짜는 당분간 한백이
+ * 적는다(2026-12-07 한백 「계약 실패 시공날짜는 일단 한백이 적는거로」 — 처음엔 담당 협력사였다). 담당 협력사에게 열 때는 그 셋을
+ * 'owner' 로 — 계약서 · 시공 서류 파일은 지금도 담당 협력사가 올린다(slotSide).
+ */
+export const ACTION_SIDE: Record<ActionName, TurnWho> = {
   assign: 'hanbaek',
   schedule: 'surveyor',
   result: 'surveyor',
   propose: 'hanbaek',
-  contract: 'owner',
-  fail: 'owner',
+  contract: 'hanbaek',
+  fail: 'hanbaek',
   handover: 'hanbaek',
-  build: 'owner',
+  build: 'hanbaek',
 };
 
 export function canAct(v: ProgressViewer, s: Sides, action: ActionName): boolean {

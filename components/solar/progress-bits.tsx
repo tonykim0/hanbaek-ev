@@ -51,7 +51,7 @@ export function capacityOf(s: Pick<SolarSite, 'contractKw' | 'surveyKw' | 'expec
   return null;
 }
 
-/** 차례의 임자를 이름으로 — 한백 · 실사 협력사의 소속 · 담당 협력사의 소속(시공 날짜는 담당이 적는다) */
+/** 차례의 임자를 이름으로 — 한백 · 실사 협력사의 소속 · 담당 협력사의 소속 */
 export function whoOf(who: TurnWho, s: Pick<SolarSite, 'org' | 'surveyOrg'>): string {
   if (who === 'hanbaek') return '한백';
   if (who === 'surveyor') return s.surveyOrg ?? '실사 협력사';

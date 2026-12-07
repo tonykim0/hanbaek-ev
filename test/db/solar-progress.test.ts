@@ -128,16 +128,22 @@ describe('진행 — 일마다 맡은 쪽', () => {
     expect((await step(USERS.navy, id, { action: 'result', result: '조건부 가능', kw: 88.8, note: '방수 보강' })).status).toBe(200);
     expect(await stage(id)).toBe('실사 완료');
 
-    // 제안은 한백만 · 계약은 담당 협력사 · 사업자 접수는 한백만 · 시공은 담당 협력사
+    // 제안 · 계약 · 실패 · 사업자 접수 · 시공 날짜는 한백만(계약 · 실패 · 시공 날짜는 2026-12-07 「일단 한백이 적는거로」) — 담당 ·
+    // 실사 협력사 모두 「한백만 하는 일」로 막는다
     expect((await step(USERS.ecoelec, id, { action: 'propose', partner: P.company, product: P.label })).json?.error).toBe('한백만 하는 일입니다.');
     expect((await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label })).status).toBe(200);
-    expect((await step(USERS.navy, id, { action: 'contract', date: today(), kw: 85 })).json?.error).toBe('담당 협력사가 하는 일입니다.');
-    expect((await step(USERS.ecoelec, id, { action: 'contract', date: today(), kw: 85 })).status).toBe(200);
+    for (const user of [USERS.ecoelec, USERS.navy]) {
+      expect((await step(user, id, { action: 'contract', date: today(), kw: 85 })).json?.error).toBe('한백만 하는 일입니다.');
+      expect((await step(user, id, { action: 'fail', reason: '고객 변심' })).json?.error).toBe('한백만 하는 일입니다.');
+    }
+    expect((await step(USERS.admin, id, { action: 'contract', date: today(), kw: 85 })).status).toBe(200);
     expect((await step(USERS.ecoelec, id, { action: 'handover', date: today() })).json?.error).toBe('한백만 하는 일입니다.');
     expect((await step(USERS.admin, id, { action: 'handover', date: today() })).status).toBe(200);
     expect(await stage(id)).toBe('사업자 접수');
-    expect((await step(USERS.navy, id, { action: 'build', key: 'permitAt', date: today() })).json?.error).toBe('담당 협력사가 하는 일입니다.');
-    expect((await step(USERS.ecoelec, id, { action: 'build', key: 'permitAt', date: today() })).status).toBe(200);
+    for (const user of [USERS.ecoelec, USERS.navy]) {
+      expect((await step(user, id, { action: 'build', key: 'permitAt', date: today() })).json?.error).toBe('한백만 하는 일입니다.');
+    }
+    expect((await step(USERS.admin, id, { action: 'build', key: 'permitAt', date: today() })).status).toBe(200);
     expect(await stage(id)).toBe('발전사업허가');
 
     // 차례가 아닌 일은 그 까닭으로(422) — 실사 결과는 제안 뒤 잠긴다
