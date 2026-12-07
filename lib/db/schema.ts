@@ -70,7 +70,7 @@ export const solarSites = pgTable('solar_sites', {
   /** 붙은 파일 — SiteFile[] (migrations/0106). Blob 의 solar-sites/{현장}/ 아래. 붙이기 · 빼기는 한 줄 update(경합 없음) */
   files: jsonb('files').$type<SiteFile[]>().notNull().default([]),
   /**
-   * 진행 (migrations/0146, 2026-12-07) — 실사관리 · 계약관리 · 시공관리. 단계는 저장하지 않고 이 칸들에서 셈한다(lib/solar/progress).
+   * 진행 (migrations/0147, 2026-12-07) — 실사관리 · 계약관리 · 시공관리. 단계는 저장하지 않고 이 칸들에서 셈한다(lib/solar/progress).
    * 날짜는 YYYY-MM-DD 글자. 용량(kW)은 소수 한 자리까지라 numeric — 금액이 아니다(원칙 2 는 돈의 말이다).
    */
   review: jsonb('review').$type<SiteReview>(),
