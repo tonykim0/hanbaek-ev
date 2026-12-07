@@ -6,7 +6,7 @@
  * 단계(실사관리 · 계약관리 · 시공관리의 칸)는 lib/solar/progress 다 — 진행 칸(SiteProgress)에서 셈한다(2026-12-07).
  */
 import { canWrite, type Role } from '@/lib/roles';
-import type { FileSlot, SiteProgress } from './progress';
+import { cleanKw, PROPOSAL_PRODUCTS, type FileSlot, type SiteProgress } from './progress';
 
 export type SiteKind = 'roof' | 'ground';
 export const SITE_KINDS: readonly SiteKind[] = ['roof', 'ground'];
@@ -112,6 +112,11 @@ export type SolarSite = SiteProgress & {
   files: SiteFile[];
   /** 부지 검토에서 바로 넣었으면 그때의 모습 */
   review: SiteReview | null;
+  /**
+   * 예상 용량(kW) — 상담 때 담당 협력사가 적는다(비워도 된다 · 2026-12-07). 부지 검토에서 넣으면 그때의 설치 가능 용량으로 찬다.
+   * 보드 카드의 용량은 계약 → 실사 → 예상 중 가장 뒤에 정해진 것이다(progress-bits capacityOf).
+   */
+  expectedKw: number | null;
 };
 
 export type SiteInput = {
@@ -121,6 +126,10 @@ export type SiteInput = {
   customer: string | null;
   phone: string | null;
   memo: string | null;
+  /** 진행 플랫폼 — 사업자 · 상품 한 쌍(둘 다 있거나 둘 다 없다 · platformOf) */
+  partner: string | null;
+  product: string | null;
+  expectedKw: number | null;
 };
 
 /** 칸마다 받는 길이 — 화면의 maxLength 와 저장소의 검사가 같은 수를 본다 */
@@ -133,6 +142,25 @@ const optional = (v: unknown, max: number, what: string): string | null => {
   if (t.length > max) throw new Error(`${what}은(는) ${max}자까지입니다.`);
   return t;
 };
+
+/**
+ * 진행 플랫폼 — 사업자 · 상품 한 쌍(lib/solar/progress PROPOSAL_PRODUCTS — 제안서 생성의 상품 이름). 둘 다 비면 미정(null · null),
+ * 하나만 오거나 목록에 없으면 막는다(사업자만 적힌 현장은 없다 — 상품까지가 플랫폼이다, 2026-12-07 「상품까지」).
+ */
+export function platformOf(partner: unknown, product: unknown): { partner: string | null; product: string | null } {
+  const company = textOf(partner);
+  const label = textOf(product);
+  if (!company && !label) return { partner: null, product: null };
+  const hit = PROPOSAL_PRODUCTS.find((x) => x.company === company && x.label === label);
+  if (!hit) throw new Error('진행 플랫폼(사업자 · 상품)을 다시 골라 주세요.');
+  return { partner: hit.company, product: hit.label };
+}
+
+/** 예상 용량 — 비우면 null, 적으면 0 보다 큰 수(소수 한 자리 — 실사 · 계약 용량과 같은 규칙 cleanKw) */
+export function expectedKwOf(raw: unknown): number | null {
+  if (raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim())) return null;
+  return cleanKw(raw, '예상 용량');
+}
 
 /**
  * 받은 값을 다듬고 빠진 것을 짚는다 — 틀리면 그 칸의 말로 던진다(저장소에서는 422 로 나간다).
@@ -155,6 +183,8 @@ export function cleanSiteInput(raw: unknown): SiteInput {
     customer: optional(r.customer, SITE_LIMITS.customer, '고객 담당자'),
     phone: optional(r.phone, SITE_LIMITS.phone, '연락처'),
     memo: optional(r.memo, SITE_LIMITS.memo, '상담 메모'),
+    ...platformOf(r.partner, r.product),
+    expectedKw: expectedKwOf(r.expectedKw),
   };
 }
 
@@ -168,6 +198,11 @@ export type SiteDraft = {
   memo: string;
   /** 담당 협력사 — 한백의 폼에서만 고른다(협력사는 제 소속으로 굳는다) */
   org: string | null;
+  /** 진행 플랫폼 — 안 골랐으면 둘 다 null */
+  partner: string | null;
+  product: string | null;
+  /** 예상 용량 — 칸의 글 그대로(수인지는 보낼 때 · 저장소가 본다) */
+  expectedKw: string;
 };
 
 /**
@@ -189,6 +224,9 @@ export const draftOf = (s: Partial<SolarSite> = {}): SiteDraft => ({
   phone: s.phone ?? '',
   memo: s.memo ?? '',
   org: s.org ?? null,
+  partner: s.partner ?? null,
+  product: s.product ?? null,
+  expectedKw: s.expectedKw != null ? String(s.expectedKw) : '',
 });
 
 /** SL-연도-순번(세 자리 — 넘으면 그대로 늘어난다) */

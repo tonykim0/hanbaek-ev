@@ -69,6 +69,8 @@ export const solarSites = pgTable('solar_sites', {
   updatedAt: timestamp('updated_at', { withTimezone: true }),
   /** 붙은 파일 — SiteFile[] (migrations/0106). Blob 의 solar-sites/{현장}/ 아래. 붙이기 · 빼기는 한 줄 update(경합 없음) */
   files: jsonb('files').$type<SiteFile[]>().notNull().default([]),
+  /** 예상 용량(kW) — 상담 때 담당 협력사가 적는다(비워도 된다). 부지 검토에서 넣으면 그때의 설치 가능 용량 (migrations/0148, 2026-12-07) */
+  expectedKw: numeric('expected_kw', { mode: 'number' }),
   /**
    * 진행 (migrations/0147, 2026-12-07) — 실사관리 · 계약관리 · 시공관리. 단계는 저장하지 않고 이 칸들에서 셈한다(lib/solar/progress).
    * 날짜는 YYYY-MM-DD 글자. 용량(kW)은 소수 한 자리까지라 numeric — 금액이 아니다(원칙 2 는 돈의 말이다).

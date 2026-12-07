@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Btn, BtnLink, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
-import { BOARD_HREF, BOARD_LABEL, boardOf, stageOf, turnOf } from '@/lib/solar/progress';
+import { BOARD_HREF, BOARD_LABEL, boardOf, platformLock, stageOf, turnOf } from '@/lib/solar/progress';
 import { draftOf, SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
-import { kwLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
+import { kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteFiles from './SiteFiles';
 import SiteForm from './SiteForm';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
@@ -16,6 +16,8 @@ import SiteProgress, { type ProgressCan } from './SiteProgress';
  * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
  * 실사관리 · 계약관리 · 시공관리). 머리말의 단계 · 차례가 보드 카드와 같은 말이다(내 차례면 사업 색). 되돌아가는 길은 지금 칸의 보드다.
  * ①은 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4). 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
+ * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다
+ * (같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5).
  * 부지 검토로 가는 길은 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=) — 상담하며 그 부지를 바로 본다.
  */
 export default function SiteDetail({
@@ -76,6 +78,9 @@ export default function SiteDetail({
   const facts: [string, React.ReactNode][] = [
     ['주소', site.address],
     ['설치 형태', SITE_KIND_LABEL[site.kind]],
+    // 넣어야 하는 값이라 비면 미지정(노랑) — 제안이 이 값을 이어받는다
+    ['진행 플랫폼', platformLabel(site) ?? <Empty kind="miss" />],
+    ['예상 용량', site.expectedKw !== null ? kwLabel(site.expectedKw) : <Empty kind="wait" />],
     ['고객 담당자', site.customer ?? <Empty kind="wait" />],
     ['연락처', site.phone ?? <Empty kind="wait" />],
     // 담당이 빈 현장은 「한백 직접」 시절의 것뿐이다 — 넣어야 하는 값이라 미지정(노랑), 한백이 「수정」에서 고른다
@@ -127,7 +132,13 @@ export default function SiteDetail({
           />
           <div className="mt-3">
             {editing ? (
-              <SiteForm siteId={site.id} initial={draftOf(site)} orgs={orgs} onDone={() => setEditing(false)} />
+              <SiteForm
+                siteId={site.id}
+                initial={draftOf(site)}
+                orgs={orgs}
+                platformLock={platformLock(site)}
+                onDone={() => setEditing(false)}
+              />
             ) : (
               <>
                 <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2.5">

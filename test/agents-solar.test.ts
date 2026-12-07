@@ -33,6 +33,7 @@ function site(n: number, over: Partial<SolarSite> = {}): SolarSite {
     createdAt: '2026-11-03T01:00:00.000Z',
     updatedAt: null,
     files: [],
+    expectedKw: null,
     ...over,
   };
 }
@@ -51,12 +52,12 @@ describe('태양광 담당이 읽는 자료', () => {
     ],
   };
 
-  it('사업자 담당은 전체 현장을 받되, 현장에 사업자가 안 적힌다고 듣는다', () => {
+  it('사업자 담당은 전체 현장을 받되, 진행 플랫폼이 미정인 현장은 아직 사업자가 없다고 듣는다', () => {
     const text = solarBriefOf(HENERGY, data);
     expect(text).toContain('[태양광 현장 — 2026-11-04 콘솔 기준 · 상담 접수한 현장 전체 3곳]');
-    expect(text).toContain('현장의 사업자는 제안부터 적힌다');
+    expect(text).toContain('현장의 사업자(진행 플랫폼)는 상담 때 담당 협력사가 고르고 제안이 이어받는다');
     expect(text).toContain('사업자가 에이치에너지인 줄이 이 사업자의 현장이고');
-    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 접수 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
+    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 접수 | 플랫폼 미정 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
     expect(text).toContain('담당 협력사 미지정');
     /* 연락처는 싣지 않는다 — 에이전트가 쓸 일이 없다 */
     expect(text).not.toContain('010-0000-0000');
@@ -79,6 +80,9 @@ describe('태양광 담당이 읽는 자료', () => {
   it('진행한 현장은 단계 · 사업자 · 용량을 싣는다 — 사업자 담당이 제 현장을 가린다', () => {
     const done = site(9, { surveyOrg: '에코일렉', surveyDate: '2026-11-10', surveyedAt: '2026-11-10', surveyResult: '설치 가능', surveyKw: 120, partner: '에이치에너지', product: '모햇', proposedAt: '2026-11-12' });
     expect(solarBriefOf(HENERGY, { today: TODAY, sites: [done] })).toContain('| 단계 제안 | 사업자 에이치에너지 모햇 | 실사 120kW |');
+    // 상담 때 적은 플랫폼 · 예상 용량 — 실사 전에도 사업자 담당이 제 현장을 가린다
+    const consult = site(8, { partner: '에이치에너지', product: '모햇', expectedKw: 95.5 });
+    expect(solarBriefOf(HENERGY, { today: TODAY, sites: [consult] })).toContain('| 단계 상담 접수 | 사업자 에이치에너지 모햇 | 예상 95.5kW |');
     expect(solarBriefOf(PLAN, { today: TODAY, sites: [done, site(1)] })).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 접수 1곳 · 제안 1곳');
   });
 

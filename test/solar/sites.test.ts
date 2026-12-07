@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canRegisterSite, cleanSiteInput, draftOf, siteIdOf, SITE_LIMITS } from '@/lib/solar/sites';
+import { PROPOSAL_PRODUCTS } from '@/lib/solar/progress';
+import { canRegisterSite, cleanSiteInput, draftOf, expectedKwOf, platformOf, siteIdOf, SITE_LIMITS } from '@/lib/solar/sites';
 
 const ok = { name: '  에코텍이엔지 동충주공장 ', address: '충북 충주시 산척면 동충주산단4길 17', kind: 'roof' };
 
@@ -12,6 +13,9 @@ describe('상담 접수 — 받은 값 다듬기 (화면 · 저장소가 같은 
       customer: null,
       phone: null,
       memo: null,
+      partner: null,
+      product: null,
+      expectedKw: null,
     });
   });
 
@@ -33,6 +37,37 @@ describe('상담 접수 — 받은 값 다듬기 (화면 · 저장소가 같은 
 
   it('글자 값이 아니면 빈 것으로 본다', () => {
     expect(cleanSiteInput({ ...ok, customer: 12 }).customer).toBeNull();
+  });
+});
+
+describe('진행 플랫폼 · 예상 용량 — 상담 때 적는다(비워도 된다 · 2026-12-07)', () => {
+  const [P] = PROPOSAL_PRODUCTS;
+
+  it('플랫폼은 사업자 · 상품 한 쌍 — 둘 다 비면 미정, 하나만 · 목록에 없는 상품은 막는다', () => {
+    expect(platformOf(undefined, '')).toEqual({ partner: null, product: null });
+    expect(platformOf(` ${P.company} `, P.label)).toEqual({ partner: P.company, product: P.label });
+    expect(() => platformOf(P.company, null)).toThrow('진행 플랫폼');
+    expect(() => platformOf(null, P.label)).toThrow('진행 플랫폼');
+    expect(() => platformOf(P.company, '솔라쉐어 2.0')).toThrow('진행 플랫폼');
+    // 받을 것을 기다리는 상품(구독형 리스)도 고른다 — 계약은 먼저 올 수 있다
+    expect(platformOf('루모라', '구독형 리스')).toEqual({ partner: '루모라', product: '구독형 리스' });
+    expect(cleanSiteInput({ ...ok, partner: P.company, product: P.label })).toMatchObject({ partner: P.company, product: P.label });
+  });
+
+  it('예상 용량 — 비우면 null, 적으면 0 보다 큰 수(소수 한 자리 · 쉼표 글자도)', () => {
+    expect(expectedKwOf('')).toBeNull();
+    expect(expectedKwOf('  ')).toBeNull();
+    expect(expectedKwOf(null)).toBeNull();
+    expect(expectedKwOf('1,234.56')).toBe(1234.6);
+    expect(expectedKwOf(99.5)).toBe(99.5);
+    expect(() => expectedKwOf('0')).toThrow('예상 용량');
+    expect(() => expectedKwOf('백 kW')).toThrow('예상 용량');
+    expect(cleanSiteInput({ ...ok, expectedKw: '120.4' }).expectedKw).toBe(120.4);
+  });
+
+  it('폼의 값 — 현장에서 오면 그 플랫폼 · 용량(용량은 칸의 글로)', () => {
+    expect(draftOf()).toMatchObject({ partner: null, product: null, expectedKw: '' });
+    expect(draftOf({ partner: P.company, product: P.label, expectedKw: 88.8 })).toMatchObject({ partner: P.company, product: P.label, expectedKw: '88.8' });
   });
 });
 

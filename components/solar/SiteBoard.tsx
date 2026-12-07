@@ -7,7 +7,9 @@
  * 최근 30장만 세운다(쌓이기만 하는 칸 — 건수는 머리에 다 센다).
  *
  * ★카드는 아이콘이 붙은 칸이다★(전기차 보드 2026-12-02 「카드 안에 다 줄글이고 텍스트여서 보기 어렵다」와 같은 꼴): 이름(+ 머문 날) →
- * 주소 → 칸(사업자 · 상품 / 용량 / 협력사) → 꼬리표 → 차례. 차례는 내 차례면 사업 색. 훅이 없어 서버 화면이 그대로 그린다.
+ * 주소 → 칸(진행 플랫폼 / 용량 / 협력사) → 꼬리표 → 차례. 차례는 내 차례면 사업 색. 훅이 없어 서버 화면이 그대로 그린다.
+ * 진행 플랫폼(사업자 · 상품)은 상담 때부터 적힌다 — 비면 노란 「플랫폼 미정」(끝 칸 카드는 안 적는다 · 2026-12-07 「실사관리에서 용량이랑
+ * 어디 플랫폼으로 진행하는지 적어줘야 할거같은데」). 용량은 계약 → 실사 → 예상 중 가장 뒤에 정해진 것이다(capacityOf).
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -18,7 +20,7 @@ import {
   BOARD_STAGES, END_STAGES, isMyTurn, stageOf, stageSince, turnOf, type Board, type ProgressViewer, type Stage,
 } from '@/lib/solar/progress';
 import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
-import { dayLabel, kwLabel, ResultTag, reviewTone, whoOf } from './progress-bits';
+import { capacityOf, dayLabel, ResultTag, reviewTone, whoOf } from './progress-bits';
 
 /** 끝 칸에 세우는 카드 수 — 넘는 것은 머리의 건수와 칸 밑 한 줄로 */
 const END_CAP = 30;
@@ -88,12 +90,7 @@ function Card({ s, board, viewer }: { s: SolarSite; board: Board; viewer: Progre
   const ended = END_STAGES.includes(stage);
   // 실사 예정의 실사일은 앞날일 수 있다 — 그때는 머문 날 대신 실사일 꼬리표가 말한다
   const since = ended ? null : elapsedLabel(stageSince(s));
-  // 용량은 가장 뒤에 정해진 것 하나 — 계약 → 실사 → 부지 검토(같은 값을 두 번 적지 않는다)
-  const kw =
-    s.contractKw !== null ? `계약 ${kwLabel(s.contractKw)}`
-    : s.surveyKw !== null ? `실사 ${kwLabel(s.surveyKw)}`
-    : s.review?.capacityKw ? `검토 ${kwLabel(s.review.capacityKw)}`
-    : null;
+  const kw = capacityOf(s);
   // 협력사 줄 — 실사관리는 「담당 → 실사 협력사」, 그 뒤 보드는 담당만(제 현장이면 안 적는다 — 카드마다 제 이름이 선다)
   const people =
     board === 'survey' ? (
@@ -124,12 +121,19 @@ function Card({ s, board, viewer }: { s: SolarSite; board: Board; viewer: Progre
       </div>
       <p className="mt-0.5 truncate text-tiny text-slate-500">{s.address}</p>
       <div className="mt-2 flex flex-col gap-1 text-tiny leading-snug text-slate-600">
-        {s.partner && (
-          <Fact icon={<IcBuilding />} label="사업자 · 상품">
+        {s.partner ? (
+          <Fact icon={<IcBuilding />} label="진행 플랫폼">
             {s.partner}
             <span aria-hidden className="text-slate-500"> · </span>
             <b className="font-bold text-slate-800">{s.product}</b>
           </Fact>
+        ) : (
+          // 넣어야 하는데 안 넣은 값 — 멈춘 · 끝난 카드에는 적지 않는다(더 할 일이 없다)
+          !ended && (
+            <Fact icon={<IcBuilding />} label="진행 플랫폼">
+              <Unset>플랫폼 미정</Unset>
+            </Fact>
+          )
         )}
         {kw && (
           <Fact icon={<IcSun />} label="용량">

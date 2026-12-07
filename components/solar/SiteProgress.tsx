@@ -5,11 +5,12 @@ import { DatePicker } from '@/components/DatePicker';
 import { Btn, Choice, EditValue, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { today } from '@/lib/date';
 import {
-  BUILD_STEPS, NOTE_MAX, PROPOSAL_PRODUCTS, stageOf, SURVEY_RESULTS,
+  BUILD_STEPS, NOTE_MAX, stageOf, SURVEY_RESULTS,
   type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
 } from '@/lib/solar/progress';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
+import PlatformPick, { type PlatformValue } from './PlatformPick';
 import { dayLabel, kwLabel, ResultTag } from './progress-bits';
 import SiteFiles from './SiteFiles';
 
@@ -276,7 +277,8 @@ function ResultForm({
         : result === '설치 불가' && !note.trim()
           ? '불가 사유 미입력 — 올리기 불가'
           : null;
-  const reviewKw = s.review?.capacityKw;
+  // 상담 때 적은 예상 용량(부지 검토에서 넣었으면 그때의 용량)을 칸에 비춰 둔다 — 실사로 본 값을 적는다
+  const expectedKw = s.expectedKw;
 
   return (
     <div className="grid gap-3">
@@ -293,12 +295,11 @@ function ResultForm({
             실사 용량 (kW)
             <Req />
           </span>
-          {/* 부지 검토에서 넣은 현장이면 그때의 용량을 칸에 비춰 둔다 — 실사로 본 값을 적는다 */}
           <input
             inputMode="decimal"
             className={`${FIELD_BASE} w-40 tabular-nums`}
             value={kw}
-            placeholder={reviewKw ? `검토 ${reviewKw.toLocaleString('ko-KR')}` : undefined}
+            placeholder={expectedKw !== null ? `예상 ${expectedKw.toLocaleString('ko-KR')}` : undefined}
             onChange={(e) => setKw(e.target.value)}
           />
         </label>
@@ -372,7 +373,10 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
       <SectionHead step={3} title="계약" />
       <div className="mt-3 grid gap-4">
         <Facts>
-          {/* 지금 할 차례면 그 칸이 곧 입력 자리다 — 적힌 값은 눌러야 다시 열린다(화면 규칙 4) */}
+          {/*
+            지금 할 차례면 그 칸이 곧 입력 자리다 — 적힌 값은 눌러야 다시 열린다(화면 규칙 4). 제안한 사업자 · 상품은 진행 플랫폼이라
+            ①에 적혀 있다 — 여기는 날짜만(같은 값을 두 번 적지 않는다 · 화면 규칙 5)
+          */}
           <Row label="제안">
             {proposeOpen ? (
               <ProposeForm
@@ -389,10 +393,10 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
             ) : s.proposedAt ? (
               proposable ? (
                 <EditValue label="제안" onClick={() => setProposing(true)}>
-                  {s.partner} · {s.product} · {dayLabel(s.proposedAt)}
+                  {dayLabel(s.proposedAt)}
                 </EditValue>
               ) : (
-                `${s.partner} · ${s.product} · ${dayLabel(s.proposedAt)}`
+                dayLabel(s.proposedAt)
               )
             ) : (
               <Empty kind="wait" label={stage === '상담 접수' || stage === '실사 예정' ? '실사 완료 뒤' : undefined} />
@@ -499,12 +503,6 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
 const contractText = (s: SolarSite): string =>
   [s.contractedAt && dayLabel(s.contractedAt), s.contractKw !== null && kwLabel(s.contractKw)].filter(Boolean).join(' · ');
 
-/** 제안의 사업자 · 상품 — 사업자마다 한 줄(제안서 생성의 상품 이름 그대로 — lib/solar/progress PROPOSAL_PRODUCTS) */
-const PRODUCT_ROWS: [string, string[]][] = [...new Set(PROPOSAL_PRODUCTS.map((p) => p.company))].map((c) => [
-  c,
-  PROPOSAL_PRODUCTS.filter((p) => p.company === c).map((p) => p.label),
-]);
-
 function ProposeForm({
   s, busy, onSave, onUndo, onClose,
 }: {
@@ -514,30 +512,13 @@ function ProposeForm({
   onUndo: () => void;
   onClose?: () => void;
 }) {
-  const [pick, setPick] = useState<{ company: string; label: string } | null>(
-    s.partner && s.product ? { company: s.partner, label: s.product } : null,
-  );
+  // 상담 때 적은 진행 플랫폼을 이어받는다 — 바꿀 수 있고, 미정이면 여기서 고른다
+  const [pick, setPick] = useState<PlatformValue>({ partner: s.partner, product: s.product });
   const [date, setDate] = useState<string>(s.proposedAt ?? today());
-  const block = !pick ? '사업자 · 상품 미선택 — 제안 불가' : null;
+  const block = !pick.partner || !pick.product ? '사업자 · 상품 미선택 — 제안 불가' : null;
   return (
     <div className="grid gap-3">
-      <div className="grid gap-1.5">
-        {PRODUCT_ROWS.map(([company, labels]) => (
-          <div key={company} role="group" aria-label={company} className="flex flex-wrap items-center gap-1.5">
-            <span className={`w-24 shrink-0 ${TEXT.label}`}>{company}</span>
-            {labels.map((label) => (
-              <Choice
-                key={label}
-                on={pick?.company === company && pick.label === label}
-                disabled={busy}
-                onClick={() => setPick({ company, label })}
-              >
-                {label}
-              </Choice>
-            ))}
-          </div>
-        ))}
-      </div>
+      <PlatformPick value={pick} disabled={busy} label="제안할 사업자 · 상품" onChange={setPick} />
       <div className="flex flex-wrap items-center gap-2">
         <span className={TEXT.label}>제안일</span>
         <DatePicker ariaLabel="제안일" value={date} disabled={busy} onChange={(v) => setDate(v ?? today())} />
@@ -547,7 +528,7 @@ function ProposeForm({
           disabled={!!block}
           busy={busy}
           busyLabel="적는 중…"
-          onClick={() => pick && onSave({ action: 'propose', partner: pick.company, product: pick.label, date })}
+          onClick={() => pick.partner && onSave({ action: 'propose', partner: pick.partner, product: pick.product, date })}
         >
           {block ?? (s.proposedAt ? '제안 고치기' : '제안 적기')}
         </Btn>

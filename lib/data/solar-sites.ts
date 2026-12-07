@@ -11,6 +11,7 @@
  *          한백 관리자 — 담당 협력사를 ★태양광 참여 협력사 중에서 골라야★ 한다(한백 지시 2026-11-03 「한백 직접은 없어」 ·
  *          11-04 「한백도 접수하게해줘」 — 그 사이 하루는 한백이 아예 접수하지 못했다)
  *   고치기 · 지우기   한백 관리자, 또는 그 현장의 담당 협력사 — 담당 협력사를 바꾸는 것은 한백 관리자만(고른 것을 되돌릴 길).
+ *          진행 플랫폼(사업자 · 상품)은 제안 전까지만 여기서 고친다 — 제안 뒤에는 제안이 정본이다(lib/solar/progress platformLock).
  *          담당 협력사가 지우는 것은 실사 협력사가 배정되기 전뿐이다(그 뒤의 기록은 한백만 걷는다)
  *   진행   실사 협력사 배정 · 제안 · 사업자 접수는 한백 관리자, 실사 일정 · 결과는 실사 협력사, 계약 · 시공은 담당 협력사(2026-12-07 ·
  *          lib/solar/progress — 무엇을 언제 할 수 있는지도 거기서 본다). 파일은 자리마다 같은 쪽이 올리고 뺀다(실사보고서는 실사 협력사)
@@ -32,6 +33,7 @@ import {
   END_STAGES,
   FILE_SLOT_LABEL,
   fileSlotOf,
+  platformLock,
   progressPatch,
   sidesOf,
   slotSide,
@@ -61,6 +63,7 @@ const siteOf = (r: Row): SolarSite => ({
   updatedAt: r.updatedAt ? r.updatedAt.toISOString() : null,
   files: r.files ?? [],
   review: r.review ?? null,
+  expectedKw: r.expectedKw,
   surveyOrg: r.surveyOrg,
   surveyDate: r.surveyDate,
   surveyedAt: r.surveyedAt,
@@ -123,9 +126,12 @@ async function editable(id: string, actor: Actor, side: 'owner' | 'surveyor' = '
   return row;
 }
 
-const FIELD_NAME: Record<keyof SiteInput, string> = {
-  name: '현장명', address: '주소', kind: '설치 형태', customer: '고객 담당자', phone: '연락처', memo: '상담 메모',
+/** 감사 기록의 칸 이름 — 진행 플랫폼(사업자 · 상품)은 한 쌍이라 따로 한 줄(platformText) */
+const FIELD_NAME: Record<Exclude<keyof SiteInput, 'partner' | 'product'>, string> = {
+  name: '현장명', address: '주소', kind: '설치 형태', customer: '고객 담당자', phone: '연락처', memo: '상담 메모', expectedKw: '예상 용량',
 };
+const fieldText = (v: string | number | null): string | null => (v === null ? null : String(v));
+const platformText = (s: Pick<SiteInput, 'partner' | 'product'>): string | null => (s.partner ? `${s.partner} · ${s.product}` : null);
 
 /** 협력사 구분 — 한백(관리자 · 열람 전용)은 담당이 될 수 없다 */
 const PARTNER_ROLES = ['salesCons', 'cons', 'sales'] as const;
@@ -187,6 +193,8 @@ export const solarSiteStore = {
     const org = actor.role === 'admin' ? await assignableOrg((raw as { org?: unknown } | null)?.org) : actor.org;
     if (!org) throw new Error('소속이 없는 계정은 접수할 수 없습니다.');
     const review = cleanReview((raw as { review?: unknown } | null)?.review);
+    // 예상 용량을 안 적었으면 부지 검토의 설치 가능 용량으로 — 「실사관리에 넣기」는 그 용량을 들고 온다(0 은 없는 것)
+    const expectedKw = input.expectedKw ?? (review?.capacityKw || null);
 
     const db = getDb();
     return db.transaction(async (tx) => {
@@ -209,14 +217,20 @@ export const solarSiteStore = {
       const id = siteIdOf(Number(today().slice(0, 4)), Number(n));
       const [row] = await tx
         .insert(solarSites)
-        .values({ id, ...input, org, review, createdBy: actor.id })
+        .values({ id, ...input, expectedKw, org, review, createdBy: actor.id })
         .returning();
       await writeAudit(tx, {
         projectId: null,
         actor,
         action: `태양광 ${id}`,
         field: review ? '부지 검토에서 넣음' : '상담 접수',
-        newValue: `${input.name} · ${input.address}${actor.role === 'admin' ? ` · 담당 ${org}` : ''}`,
+        newValue: [
+          input.name,
+          input.address,
+          platformText(input),
+          expectedKw !== null && `예상 ${expectedKw}kW`,
+          actor.role === 'admin' && `담당 ${org}`,
+        ].filter(Boolean).join(' · '),
       });
       return siteOf(row);
     });
@@ -225,6 +239,7 @@ export const solarSiteStore = {
   /**
    * 고치기 — 보낸 칸만. 담당 협력사는 한백 관리자만 바꾼다(한백이 고른 담당을 되돌릴 길 · 「한백 직접」으로 남은 옛 현장을 채울 길).
    * 협력사가 보낸 org 는 막는다 — 제 현장을 남에게 넘기거나 비우는 길이 된다.
+   * 진행 플랫폼은 보냈을 때만 본다 — 안 보낸 고치기(메모 한 줄)가 목록에서 빠진 옛 상품 때문에 막히지 않게. 제안 뒤에는 바꾸지 못한다.
    */
   async update(id: string, raw: unknown, actor: Actor): Promise<void> {
     if (!hasDatabase()) throw new Error(NO_DB);
@@ -232,7 +247,11 @@ export const solarSiteStore = {
     const before = siteOf(row);
     const patch = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     // 빠진 칸은 지금 값으로 채워 같은 규칙(cleanSiteInput)으로 본다 — 고치기가 접수보다 느슨하면 빈 현장명이 생긴다
-    const next = cleanSiteInput({ ...before, ...patch });
+    const touchesPlatform = 'partner' in patch || 'product' in patch;
+    const next = cleanSiteInput({ ...before, ...patch, ...(touchesPlatform ? {} : { partner: null, product: null }) });
+    if (!touchesPlatform) Object.assign(next, { partner: before.partner, product: before.product });
+    const platformChanged = next.partner !== before.partner || next.product !== before.product;
+    if (platformChanged && platformLock(before)) throw new Error('제안 뒤에는 진행 플랫폼을 여기서 바꾸지 않습니다 — 한백이 제안에서 고칩니다.');
     let org = before.org;
     if ('org' in patch) {
       if (actor.role !== 'admin') throw new Error('담당 협력사는 한백만 바꿉니다.');
@@ -240,12 +259,15 @@ export const solarSiteStore = {
     }
     const changed = (Object.keys(FIELD_NAME) as (keyof typeof FIELD_NAME)[]).filter((k) => next[k] !== before[k]);
     const orgChanged = org !== before.org;
-    if (changed.length === 0 && !orgChanged) return;
+    if (changed.length === 0 && !orgChanged && !platformChanged) return;
     const db = getDb();
     await db.transaction(async (tx) => {
       await tx.update(solarSites).set({ ...next, org, updatedAt: new Date() }).where(eq(solarSites.id, id));
       for (const k of changed) {
-        await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: FIELD_NAME[k], oldValue: before[k], newValue: next[k] });
+        await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: FIELD_NAME[k], oldValue: fieldText(before[k]), newValue: fieldText(next[k]) });
+      }
+      if (platformChanged) {
+        await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: '진행 플랫폼', oldValue: platformText(before), newValue: platformText(next) });
       }
       if (orgChanged) {
         await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: '담당 협력사', oldValue: before.org, newValue: org });

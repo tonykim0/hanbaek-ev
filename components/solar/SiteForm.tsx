@@ -6,8 +6,9 @@ import { useAddressSearch, type PostcodeData } from '@/components/contracts/Addr
 import { Btn, Choice, Empty, Err, FIELD, FIELD_BASE, TEXT } from '@/components/ui';
 import { sizeLabel } from '@/lib/file-kind';
 import { uploadSiteFile } from '@/lib/solar/site-upload';
-import { SITE_KIND_LABEL, SITE_KINDS, SITE_LIMITS, type SiteDraft } from '@/lib/solar/sites';
+import { expectedKwOf, SITE_KIND_LABEL, SITE_KINDS, SITE_LIMITS, type SiteDraft } from '@/lib/solar/sites';
 import { uploadEach } from '@/lib/upload-each';
+import PlatformPick from './PlatformPick';
 
 /**
  * 상담 접수 · 고치기 폼 — 같은 칸, 같은 규칙(lib/solar/sites cleanSiteInput — 서버가 한 번 더 본다).
@@ -20,6 +21,10 @@ import { uploadEach } from '@/lib/upload-each';
  * (components/contracts/AddressSearchButton 의 useAddressSearch)이 도로명주소를 넣는다. 칸은 열어 둔다(동 · 호 같은 꼬리를 붙이게).
  * 고른 주소에 건물명이 있고 현장명이 비어 있으면 그 이름을 현장명에 넣는다.
  *
+ * ★진행 플랫폼 · 예상 용량★ (2026-12-07 한백 「실사관리에서 용량이랑 어디 플랫폼으로 진행하는지 적어줘야 할거같은데」 — 고른 답: 상담 접수 때
+ * 담당 협력사가 · 상품까지 · 예상 용량도). 둘 다 비워도 된다 — 비면 보드 카드에 노란 「플랫폼 미정」. 플랫폼은 제안이 이어받고, 제안 뒤에는
+ * 여기서 못 고친다(`platformLock` — 그 까닭을 칸 자리에 적는다). 예상 용량은 실사 · 계약 용량과 같은 규칙(0 보다 큰 수 · 소수 한 자리)이다.
+ *
  * ★파일★ (2026-11-03 「상담접수할 때 파일도 올릴 수 있도록」) — 접수할 때 고른 파일은 현장이 생긴 뒤에 한 장씩 올린다(자리가
  * 현장 번호 아래라 번호가 먼저 있어야 한다). 못 올린 장이 있어도 접수는 된 것이라 상세로 가서 그 수를 알린다(?unsent=) —
  * 거기서 다시 올린다. 고치기에는 이 칸이 없다 — 상세의 「파일」 구역이 그 자리다.
@@ -29,6 +34,7 @@ export default function SiteForm({
   initial,
   orgs,
   onDone,
+  platformLock,
 }: {
   /** 있으면 고치기, 없으면 새 접수 */
   siteId?: string;
@@ -37,6 +43,8 @@ export default function SiteForm({
   orgs?: readonly string[];
   /** 고치기를 마치면(또는 취소) — 글자로 돌아간다 */
   onDone?: () => void;
+  /** 진행 플랫폼을 여기서 못 고치는 까닭(제안 뒤 — lib/solar/progress platformLock). 있으면 칩 대신 글자로 선다 */
+  platformLock?: string | null;
 }) {
   const router = useRouter();
   const [d, setD] = useState<SiteDraft>(initial);
@@ -54,10 +62,20 @@ export default function SiteForm({
 
   const picksOrg = orgs !== undefined;
   const missing = picksOrg && !d.org ? '담당 협력사' : !d.name.trim() ? '현장명' : !d.address.trim() ? '주소' : !d.kind ? '설치 형태' : null;
+  // 예상 용량은 비워도 된다 — 적었으면 저장소와 같은 규칙으로 본다(못 하는 까닭은 단추 이름 · 화면 규칙 3)
+  const kwBad = (() => {
+    try {
+      expectedKwOf(d.expectedKw);
+      return false;
+    } catch {
+      return true;
+    }
+  })();
+  const blocked = missing ? `${missing} 필요` : kwBad ? '예상 용량은 0보다 큰 수로' : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (missing || busy) return;
+    if (blocked || busy) return;
     setBusy(true);
     setError(null);
     const body = {
@@ -67,6 +85,9 @@ export default function SiteForm({
       customer: d.customer,
       phone: d.phone,
       memo: d.memo,
+      expectedKw: d.expectedKw.trim() || null,
+      // 플랫폼은 고칠 수 있을 때만 보낸다 — 제안 뒤에는 제안이 정본이다(보내면 저장소가 막는다)
+      ...(platformLock ? {} : { partner: d.partner, product: d.product }),
       // 담당은 한백만 보낸다 — 협력사가 보내면 저장소가 막는다(제 소속이 담당이다)
       ...(picksOrg ? { org: d.org } : {}),
     };
@@ -150,6 +171,25 @@ export default function SiteForm({
           ))}
         </div>
       </div>
+      <div className="grid gap-1.5">
+        <FieldName label="진행 플랫폼" />
+        {platformLock ? (
+          <p className={TEXT.body}>
+            {d.partner ? `${d.partner} · ${d.product}` : <Empty kind="miss" />}
+            <span className={`ml-2 ${TEXT.meta}`}>{platformLock}</span>
+          </p>
+        ) : (
+          <PlatformPick value={d} optional disabled={busy} onChange={(v) => setD((x) => ({ ...x, ...v }))} />
+        )}
+      </div>
+      <Field label="예상 용량 (kW)">
+        <input
+          inputMode="decimal"
+          className={`${FIELD_BASE} w-40 tabular-nums`}
+          value={d.expectedKw}
+          onChange={(e) => set('expectedKw', e.target.value)}
+        />
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="고객 담당자">
           <input className={FIELD} value={d.customer} maxLength={SITE_LIMITS.customer} onChange={(e) => set('customer', e.target.value)} />
@@ -199,8 +239,8 @@ export default function SiteForm({
       )}
       <div className="flex flex-wrap items-center gap-2">
         {/* 못 하는 이유를 단추 이름에(화면 규칙 3) */}
-        <Btn type="submit" disabled={!!missing} busy={busy} busyLabel={busyLabel ?? (siteId ? '저장 중…' : '접수 중…')}>
-          {missing ? `${missing} 필요` : siteId ? '저장' : picked.length ? `상담 접수 · 첨부파일 ${picked.length}개` : '상담 접수'}
+        <Btn type="submit" disabled={!!blocked} busy={busy} busyLabel={busyLabel ?? (siteId ? '저장 중…' : '접수 중…')}>
+          {blocked ?? (siteId ? '저장' : picked.length ? `상담 접수 · 첨부파일 ${picked.length}개` : '상담 접수')}
         </Btn>
         {onDone && (
           <Btn kind="quiet" onClick={onDone} disabled={busy}>

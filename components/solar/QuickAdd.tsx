@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { Btn, Choice, Empty, Err, FIELD, GroupHead, TEXT } from '@/components/ui';
 import { SITE_LIMITS, type SiteKind, type SiteReview } from '@/lib/solar/sites';
+import PlatformPick, { type PlatformValue } from './PlatformPick';
 
 /** 넣은 결과 — 새 현장이거나, 같은 부지가 이미 진행 중이라 그 현장 */
 export type Added = { id: string; existing: boolean };
@@ -11,7 +12,8 @@ export type Added = { id: string; existing: boolean };
 /**
  * 부지 검토 → 실사관리에 넣기 (2026-12-07 한백 「부지검토에 올린 곳들을 현장관리(파이프라인 관리)에 바로 넣을 수 있도록」).
  * 검토한 주소 · 설치 형태와 그때의 판정 · 용량 · 계통(SiteReview)을 들고 실사관리의 「상담 접수」 칸에 바로 세운다 — 접수 폼을 거치지 않는다.
- * 받는 것은 현장명 하나(건물명 · 도로명으로 미리 찬다)와, 한백 관리자면 담당 협력사(협력사는 제 소속 — 저장소가 정한다).
+ * 받는 것은 현장명(건물명 · 도로명으로 미리 찬다) · 진행 플랫폼(비워도 된다 — 상담 접수 폼과 같은 칩)과, 한백 관리자면 담당 협력사
+ * (협력사는 제 소속 — 저장소가 정한다). 예상 용량은 그때의 설치 가능 용량으로 저장소가 채운다(2026-12-07 「상담 때 예상 용량도 적음」).
  * 고객 담당자 · 연락처 · 메모는 현장 상세의 「수정」에서 적는다. 같은 부지가 이미 진행 중이면 새로 넣지 않고 그 현장으로 잇는다
  * (lib/data/solar-sites create — 넣는 사람이 볼 수 있는 현장만 견준다).
  */
@@ -37,6 +39,7 @@ export default function QuickAdd({
 }) {
   const [name, setName] = useState(initialName.slice(0, SITE_LIMITS.name));
   const [org, setOrg] = useState<string | null>(null);
+  const [platform, setPlatform] = useState<PlatformValue>({ partner: null, product: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const picksOrg = orgs !== undefined;
@@ -59,7 +62,7 @@ export default function QuickAdd({
       const res = await fetch('/api/solar/sites', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, address, kind, review, ...(picksOrg ? { org } : {}) }),
+        body: JSON.stringify({ name, address, kind, review, ...platform, ...(picksOrg ? { org } : {}) }),
       });
       const got = (await res.json().catch(() => ({}))) as { id?: string; existing?: boolean; error?: string };
       if (!res.ok || !got.id) {
@@ -102,6 +105,10 @@ export default function QuickAdd({
         </span>
         <input className={FIELD} value={name} maxLength={SITE_LIMITS.name} placeholder="상호 · 건물명" onChange={(e) => setName(e.target.value)} />
       </label>
+      <div className="grid gap-1.5">
+        <span className={TEXT.label}>진행 플랫폼</span>
+        <PlatformPick value={platform} optional disabled={busy} onChange={setPlatform} />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Btn type="submit" size="sm" disabled={!!blocked} busy={busy} busyLabel="넣는 중…">
           {blocked ?? '넣기'}

@@ -56,7 +56,11 @@ export type SiteProgress = {
   surveyKw: number | null;
   /** 결과 메모 — 조건부면 조건, 설치 불가면 사유(둘은 필수) */
   surveyNote: string | null;
-  /** 사업자 · 상품 — 제안서 생성의 상품 이름 그대로 */
+  /**
+   * 진행 플랫폼 — 사업자 · 상품(제안서 생성의 상품 이름 그대로). 상담 때 담당 협력사 · 한백이 적고(비워도 된다 — 2026-12-07 한백
+   * 「실사관리에서 용량이랑 어디 플랫폼으로 진행하는지 적어줘야 할거같은데」), 제안이 그 값을 이어받는다(두 번 적지 않는다). 제안 뒤에는
+   * 제안에서만 바뀐다(platformLock) — 상담 칸에서 고치면 제안한 상품과 현장의 플랫폼이 갈린다.
+   */
   partner: string | null;
   product: string | null;
   proposedAt: string | null;
@@ -177,6 +181,12 @@ export const PROPOSAL_PRODUCTS: readonly { company: string; label: string }[] = 
   ...UPCOMING.map((p) => ({ company: p.company, label: p.label })),
 ];
 
+/**
+ * 진행 플랫폼을 상담 칸에서 못 고치는 까닭 — 제안 뒤에는 제안이 정본이라 제안에서만 고친다(한백). null 이면 고친다(담당 협력사 · 한백).
+ * 화면(상담 「수정」의 플랫폼 칸)과 저장소(update)가 같은 판정을 본다.
+ */
+export const platformLock = (p: Pick<SiteProgress, 'proposedAt'>): string | null => (p.proposedAt ? '제안 뒤 — 제안에서 고침' : null);
+
 /** 파일의 자리 — 상담 첨부 · 실사보고서 · 계약서 · 시공 서류(허가증 · 검사필증 …). 옛 파일(자리 없음)은 상담 첨부다 */
 export type FileSlot = 'consult' | 'survey' | 'contract' | 'build';
 export const FILE_SLOTS: readonly FileSlot[] = ['consult', 'survey', 'contract', 'build'];
@@ -192,7 +202,8 @@ export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s =
  *   assign     실사 협력사 배정 · 바꾸기 · 지정 취소(org null)       — 한백 관리자. 결과 전까지. 바꾸면 잡힌 실사일이 걷힌다
  *   schedule   실사일 잡기 · 바꾸기 · 무르기(date null)             — 실사 협력사
  *   result     실사 결과 올리기 · 고치기 · 무르기(result null)       — 실사 협력사. 제안 뒤에는 잠긴다
- *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤
+ *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤. 사업자 · 상품은 진행
+ *              플랫폼(상담 때 적은 것)을 이어받아 고칠 수 있고, 무르면 제안일만 걷힌다(플랫폼은 남는다 — 상담 때 적은 값이다)
  *   contract   계약 체결 알리기 · 무르기                             — 담당 협력사
  *   fail       계약 실패로 닫기(reason) · 다시 진행(reason null)     — 담당 협력사. 실사 완료부터 사업자 접수 전까지
  *   handover   사업자 접수 적기 · 무르기                             — 한백 관리자
@@ -290,7 +301,8 @@ export function progressPatch(p: SiteProgress, a: ProgressAction, today: string)
     }
     case 'propose': {
       if (p.contractedAt || p.failedAt) throw new Error('계약 체결 · 실패 뒤에는 제안을 바꿀 수 없습니다 — 그것을 먼저 무릅니다.');
-      if (a.partner === null) return { partner: null, product: null, proposedAt: null };
+      // 무르기는 제안일만 — 사업자 · 상품은 진행 플랫폼이라 남는다(상담 칸에서 다시 고칠 수 있게 된다)
+      if (a.partner === null) return p.proposedAt ? { proposedAt: null } : {};
       if (stage !== '실사 완료' && stage !== '제안') throw new Error(stage === '설치 불가' ? '설치 불가 현장 — 제안할 수 없습니다.' : '실사 완료 전 — 제안을 적을 수 없습니다.');
       const partner = textOf(a.partner);
       const product = textOf(a.product);

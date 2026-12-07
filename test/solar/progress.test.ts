@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, EMPTY_PROGRESS, fileSlotOf,
-  isMyTurn, progressPatch, PROPOSAL_PRODUCTS, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
+  isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
 } from '@/lib/solar/progress';
 
 const TODAY = '2026-12-07';
@@ -203,7 +203,9 @@ describe('일은 차례대로만 적힌다 (progressPatch)', () => {
       partner: PICK.company, product: PICK.label, proposedAt: TODAY,
     });
     expect(() => progressPatch(surveyed, { action: 'propose', partner: PICK.company, product: PICK.label, date: '2026-12-08' }, TODAY)).toThrow('오늘');
-    expect(progressPatch(proposed, { action: 'propose', partner: null }, TODAY)).toEqual({ partner: null, product: null, proposedAt: null });
+    // 무르기는 제안일만 — 사업자 · 상품은 진행 플랫폼(상담 때 적은 값)이라 남는다
+    expect(progressPatch(proposed, { action: 'propose', partner: null }, TODAY)).toEqual({ proposedAt: null });
+    expect(progressPatch(surveyed, { action: 'propose', partner: null }, TODAY)).toEqual({});
     expect(() => progressPatch(contracted, { action: 'propose', partner: null }, TODAY)).toThrow('먼저 무릅니다');
   });
 
@@ -268,6 +270,24 @@ describe('받은 본문 → 일', () => {
     expect(actionLabel({ action: 'fail', reason: null })).toBe('다시 진행');
     expect(actionLabel({ action: 'build', key: 'operatingAt', date: TODAY })).toBe('상업운전 개시일');
     expect(actionLabel({ action: 'build', key: 'operatingAt', date: null })).toBe('상업운전 개시일 지움');
+  });
+});
+
+describe('진행 플랫폼 — 상담 때 적고 제안이 이어받는다 (2026-12-07)', () => {
+  it('제안 전에는 상담 칸에서 고치고, 제안 뒤에는 제안에서만 — 그 까닭을 말한다', () => {
+    const planned = site({ ...surveyed, partner: PICK.company, product: PICK.label });
+    expect(platformLock(site())).toBeNull();
+    expect(platformLock(planned)).toBeNull();
+    expect(platformLock(proposed)).toBe('제안 뒤 — 제안에서 고침');
+    expect(platformLock(contracted)).toBe('제안 뒤 — 제안에서 고침');
+  });
+
+  it('제안은 상담 때 적은 플랫폼을 바꿀 수 있다 — 고른 것이 현장의 플랫폼이 된다', () => {
+    const [, OTHER] = PROPOSAL_PRODUCTS;
+    const planned = { ...surveyed, partner: PICK.company, product: PICK.label };
+    expect(progressPatch(planned, { action: 'propose', partner: OTHER.company, product: OTHER.label }, TODAY)).toEqual({
+      partner: OTHER.company, product: OTHER.label, proposedAt: TODAY,
+    });
   });
 });
 

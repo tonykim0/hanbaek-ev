@@ -3,12 +3,13 @@
  * 실사관리 / 계약관리 / 시공관리로 나눠줘」 · 「한백이 실사 협력사 배정」).
  *
  * 부지 검토에서 바로 넣기(같은 부지는 한 번만) · 일마다 맡은 쪽(한백 · 실사 협력사 · 담당 협력사) · 실사 협력사가 그 현장을 보는가 ·
- * 파일 자리마다의 손 · 실사 협력사가 배정된 뒤의 지우기. 판정 자체(차례 · 칸)는 test/solar/progress.test.ts 가 본다.
+ * 파일 자리마다의 손 · 실사 협력사가 배정된 뒤의 지우기 · 진행 플랫폼 · 예상 용량(상담 때 적고 제안이 이어받는다 — 같은 날 「실사관리에서
+ * 용량이랑 어디 플랫폼으로 진행하는지 적어줘야 할거같은데」). 판정 자체(차례 · 칸)는 test/solar/progress.test.ts 가 본다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { POST } from '@/app/api/solar/sites/route';
-import { DELETE } from '@/app/api/solar/sites/[id]/route';
+import { DELETE, PATCH as EDIT } from '@/app/api/solar/sites/[id]/route';
 import { PATCH as PROGRESS } from '@/app/api/solar/sites/[id]/progress/route';
 import { SITE_NOT_FOUND, solarSiteStore } from '@/lib/data/solar-sites';
 import { today } from '@/lib/date';
@@ -223,5 +224,74 @@ describe('지우기 · 파일 — 실사 협력사가 붙은 뒤', () => {
 
     const fields = (await getDb().select().from(auditLog).where(eq(auditLog.action, `태양광 ${id}`))).map((l) => l.field);
     expect(fields).toEqual(expect.arrayContaining(['실사보고서 올림', '계약서 올림', '실사보고서 뺌']));
+  });
+});
+
+describe('진행 플랫폼 · 예상 용량 — 상담 때 적고 제안이 이어받는다', () => {
+  const [P, Q] = PROPOSAL_PRODUCTS;
+  const edit = async (user: (typeof USERS)[keyof typeof USERS], id: string, body: Record<string, unknown>) => {
+    await signIn(user);
+    return call(EDIT, { method: 'PATCH', body, params: { id } });
+  };
+  const get = async (id: string) => (await solarSiteStore.get(id, viewerOf(USERS.admin)))!;
+
+  it('부지 검토에서 넣으면 예상 용량이 그때의 설치 가능 용량 · 적은 값이 앞선다 · 비워도 접수 · 틀린 값은 그 칸의 말로', async () => {
+    const quick = String((await quickAdd(USERS.ecoelec, addressOf(), { partner: P.company, product: P.label })).json?.id);
+    expect(await get(quick)).toMatchObject({ expectedKw: 120.4, partner: P.company, product: P.label });
+    const typed = String((await quickAdd(USERS.ecoelec, addressOf(), { expectedKw: 77 })).json?.id);
+    expect((await get(typed)).expectedKw).toBe(77);
+    // 상담 접수 폼(검토 없이) — 적은 대로, 비우면 미정
+    const form = String((await quickAdd(USERS.ecoelec, addressOf(), { review: undefined, expectedKw: '88.8' })).json?.id);
+    expect(await get(form)).toMatchObject({ expectedKw: 88.8, partner: null, product: null });
+    const empty = String((await quickAdd(USERS.ecoelec, addressOf(), { review: undefined })).json?.id);
+    expect(await get(empty)).toMatchObject({ expectedKw: null, partner: null, product: null });
+
+    const bad = await quickAdd(USERS.ecoelec, addressOf(), { review: undefined, partner: P.company, product: '없는 상품' });
+    expect([bad.status, String(bad.json?.error)]).toEqual([422, expect.stringContaining('진행 플랫폼')]);
+    const half = await quickAdd(USERS.ecoelec, addressOf(), { review: undefined, partner: P.company });
+    expect([half.status, String(half.json?.error)]).toEqual([422, expect.stringContaining('진행 플랫폼')]);
+    const badKw = await quickAdd(USERS.ecoelec, addressOf(), { review: undefined, expectedKw: '-3' });
+    expect([badKw.status, String(badKw.json?.error)]).toEqual([422, expect.stringContaining('예상 용량')]);
+
+    const [log] = await getDb().select().from(auditLog).where(and(eq(auditLog.action, `태양광 ${quick}`), eq(auditLog.field, '부지 검토에서 넣음')));
+    expect(log?.newValue).toContain(`${P.company} · ${P.label}`);
+    expect(log?.newValue).toContain('예상 120.4kW');
+  });
+
+  it('제안 전에는 담당 협력사 · 한백이 고치고, 제안은 이어받아 바꾸고, 제안 뒤에는 상담 칸에서 못 바꾼다 · 무르면 플랫폼은 남는다', async () => {
+    const id = String((await quickAdd(USERS.ecoelec, addressOf())).json?.id);
+    expect((await edit(USERS.ecoelec, id, { partner: P.company, product: P.label, expectedKw: '100' })).status).toBe(200);
+    expect(await get(id)).toMatchObject({ partner: P.company, product: P.label, expectedKw: 100 });
+
+    // 실사 협력사는 상담 칸을 못 고친다(담당 협력사의 일)
+    expect((await step(USERS.admin, id, { action: 'assign', org: '네이비인프라' })).status).toBe(200);
+    expect((await edit(USERS.navy, id, { partner: Q.company, product: Q.label })).json?.error).toBe('담당 협력사가 하는 일입니다.');
+    expect((await step(USERS.navy, id, { action: 'schedule', date: addDays(today(), 1) })).status).toBe(200);
+    expect((await step(USERS.navy, id, { action: 'result', result: '설치 가능', kw: 98 })).status).toBe(200);
+
+    // 제안 — 한백이 상담 때 적은 것을 바꿔 제안하면 그것이 현장의 플랫폼이다
+    expect((await step(USERS.admin, id, { action: 'propose', partner: Q.company, product: Q.label })).status).toBe(200);
+    expect(await get(id)).toMatchObject({ partner: Q.company, product: Q.label });
+
+    // 제안 뒤 — 상담 칸에서 플랫폼을 바꾸면 막는다(한백도) · 같은 값 · 플랫폼을 안 건드린 고치기는 된다
+    for (const user of [USERS.ecoelec, USERS.admin]) {
+      const r = await edit(user, id, { partner: P.company, product: P.label });
+      expect([r.status, String(r.json?.error)]).toEqual([422, expect.stringContaining('제안에서 고칩니다')]);
+    }
+    expect((await edit(USERS.ecoelec, id, { partner: Q.company, product: Q.label })).status).toBe(200);
+    expect((await edit(USERS.ecoelec, id, { memo: '제안 뒤 메모', expectedKw: '' })).status).toBe(200);
+    expect(await get(id)).toMatchObject({ memo: '제안 뒤 메모', expectedKw: null, partner: Q.company, product: Q.label });
+
+    // 제안 무르기 — 제안일만 걷히고 플랫폼은 남는다 · 그러면 다시 상담 칸에서 고친다(비우기까지)
+    expect((await step(USERS.admin, id, { action: 'propose', partner: null })).status).toBe(200);
+    expect(await get(id)).toMatchObject({ proposedAt: null, partner: Q.company, product: Q.label });
+    expect((await edit(USERS.ecoelec, id, { partner: null, product: null })).status).toBe(200);
+    expect(await get(id)).toMatchObject({ partner: null, product: null });
+
+    const logs = await getDb().select().from(auditLog).where(eq(auditLog.action, `태양광 ${id}`));
+    expect(logs.map((l) => l.field)).toEqual(expect.arrayContaining(['진행 플랫폼', '예상 용량', '제안', '제안 취소']));
+    expect(logs.filter((l) => l.field === '진행 플랫폼').map((l) => [l.oldValue, l.newValue])).toEqual(
+      expect.arrayContaining([[null, `${P.company} · ${P.label}`], [`${Q.company} · ${Q.label}`, null]]),
+    );
   });
 });
