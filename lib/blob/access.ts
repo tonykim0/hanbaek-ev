@@ -13,7 +13,7 @@
  *   notice-files/<공지>         로그인한 사람 — 태양광 공지면 태양광을 보는 사람(lib/biz seesSolar)
  *   materials/                  로그인한 사람(전기차 자료실)
  *   solar-materials/            태양광을 보는 사람(태양광 자료실)
- *   solar-sites/<현장>/         한백 · 그 현장의 협력사(lib/data/solar-sites 와 같다)
+ *   solar-sites/<현장>/         한백 · 그 현장의 담당 · 실사 협력사(lib/data/solar-sites 와 같다)
  *   site-surveys/<실사>/        한백 · 그 실사의 영업사 · 시공팀(lib/site-survey canSee 와 같다)
  *   solar-proposals/            한백(관리자 · 열람 전용 — 사업자 자료)
  *   그 밖(보관본 *-archive/ · 옮기기 표지 · 옛 루트 파일)   한백 관리자만
@@ -81,8 +81,9 @@ export type FileFacts = {
   invoiceOrg?: string | null;
   /** 공지의 사업 */
   noticeBiz?: 'ev' | 'solar' | null;
-  /** 태양광 현장의 협력사 */
+  /** 태양광 현장의 담당 협력사 · 실사 협력사(2026-12-07) */
   solarSiteOrg?: string | null;
+  solarSurveyOrg?: string | null;
   /** 실사의 영업사 · 시공팀 */
   siteSurvey?: { salesOrg: string; gcOrg: string | null } | null;
 };
@@ -110,7 +111,7 @@ export function canReadFile(v: FileViewer, scope: FileScope, facts: FileFacts): 
     case 'solar':
       return seesSolar;
     case 'solarSite':
-      return hanbaek || (seesSolar && !!v.org && !!facts.solarSiteOrg && facts.solarSiteOrg === v.org);
+      return hanbaek || (seesSolar && !!v.org && (facts.solarSiteOrg === v.org || facts.solarSurveyOrg === v.org));
     case 'siteSurvey':
       return hanbaek || (!!v.org && !!facts.siteSurvey && (facts.siteSurvey.salesOrg === v.org || facts.siteSurvey.gcOrg === v.org));
     case 'hanbaek':

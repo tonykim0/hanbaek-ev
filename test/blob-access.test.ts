@@ -74,10 +74,18 @@ describe('그 밖의 자리', () => {
     expect(can(navy, 'solar-materials/a.pdf')).toBe(false);
     expect(can(eco, 'solar-materials/a.pdf')).toBe(true);
   });
-  it('태양광 현장 — 한백과 그 현장의 협력사(태양광 참여)', () => {
+  it('태양광 현장 — 한백과 그 현장의 담당 · 실사 협력사(태양광 참여)', () => {
+    expect(can(viewer, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉' })).toBe(true);
     expect(can(eco, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉' })).toBe(true);
     expect(can({ ...eco, solar: false }, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉' })).toBe(false);
     expect(can(navy, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉' })).toBe(false);
+    // 실사 협력사(2026-12-07 실사관리) — 그 현장의 실사보고서 · 상담 첨부를 본다. 태양광 참여가 꺼졌으면 못 본다
+    const navySolar = { ...navy, solar: true };
+    expect(can(navySolar, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉', solarSurveyOrg: '네이비인프라' })).toBe(true);
+    expect(can(navy, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉', solarSurveyOrg: '네이비인프라' })).toBe(false);
+    expect(can(navySolar, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉', solarSurveyOrg: null })).toBe(false);
+    // 소속 없는 협력사 계정이 「실사 협력사 없음(null)」과 같아지지 않는다
+    expect(can({ ...navySolar, org: null }, 'solar-sites/SL-2026-1/a.pdf', { solarSiteOrg: '에코일렉', solarSurveyOrg: null })).toBe(false);
   });
   it('실사 — 한백과 그 실사의 영업사 · 시공팀', () => {
     const facts = { siteSurvey: { salesOrg: '에코일렉', gcOrg: '네이비인프라' } };

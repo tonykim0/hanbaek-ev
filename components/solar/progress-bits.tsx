@@ -1,0 +1,45 @@
+/**
+ * 태양광 진행의 작은 표시 — 보드 카드와 현장 상세가 같은 말 · 같은 색을 쓴다 (2026-12-07 · 실사관리 · 계약관리 · 시공관리).
+ *
+ * 색은 뜻이다(상태 색 — 사업 색이 아니다): 흐름 안의 칸은 하늘(단계) · 상업운전은 ok · 멈춘 칸(설치 불가 · 계약 실패)은 진한 회색(멈춤).
+ * 실사 결과는 설치 가능 ok · 조건부 가능 노랑(조건이 붙는다) · 설치 불가 빨강, 부지 검토 판정도 같은 말투다(적합 · 조건부 적합 · 부적합 · 설치 불가).
+ * 훅이 없는 부품이라 서버 화면(보드)과 화면 쪽(상세)이 같이 부른다.
+ */
+import { Badge, Tag, type Tone } from '@/components/ui';
+import type { SolarSite } from '@/lib/solar/sites';
+import type { Stage, SurveyResult, TurnWho } from '@/lib/solar/progress';
+
+export { dayLabel } from '@/components/site-survey/bits';
+
+export const RESULT_TONE: Record<SurveyResult, Tone> = { '설치 가능': 'ok', '조건부 가능': 'warn', '설치 불가': 'stop' };
+
+export const stageTone = (s: Stage): Tone => (s === '상업운전' ? 'ok' : s === '설치 불가' || s === '계약 실패' ? 'hold' : 'stage');
+
+/** 부지 검토 판정의 색 — lib/solar/verdict LEVEL_LABEL 의 글로 가른다(스냅숏에는 글만 남는다) */
+export function reviewTone(verdict: string): Tone {
+  if (verdict === '적합') return 'ok';
+  if (verdict.startsWith('조건부')) return 'warn';
+  return 'stop';
+}
+
+export function StageBadge({ stage, size = 'md' }: { stage: Stage; size?: 'md' | 'lg' }) {
+  return (
+    <Badge tone={stageTone(stage)} size={size}>
+      {stage}
+    </Badge>
+  );
+}
+
+export function ResultTag({ result }: { result: SurveyResult | null }) {
+  return result ? <Tag tone={RESULT_TONE[result]}>{result}</Tag> : null;
+}
+
+/** 「120.5 kW」 */
+export const kwLabel = (kw: number): string => `${kw.toLocaleString('ko-KR')} kW`;
+
+/** 차례의 임자를 이름으로 — 한백 · 실사 협력사의 소속 · 담당 협력사의 소속(시공 날짜는 담당이 적는다) */
+export function whoOf(who: TurnWho, s: Pick<SolarSite, 'org' | 'surveyOrg'>): string {
+  if (who === 'hanbaek') return '한백';
+  if (who === 'surveyor') return s.surveyOrg ?? '실사 협력사';
+  return s.org ?? '담당 협력사';
+}

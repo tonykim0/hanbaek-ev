@@ -9,11 +9,11 @@
  *  3. 협력사 직접입력이라 audit_log 를 남긴다. 노션엔 없던 것.
  */
 import {
-  bigint, boolean, index, integer, jsonb, pgTable, primaryKey,
+  bigint, boolean, index, integer, jsonb, numeric, pgTable, primaryKey,
   smallint, text, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { NoticeFile } from '@/types/project';
-import type { SiteFile } from '@/lib/solar/sites';
+import type { SiteFile, SiteReview } from '@/lib/solar/sites';
 import type { AgentMessageMeta } from '@/types/agents';
 import type { ConsultDup } from '@/lib/consult-dup';
 import type { AgitFeeInput } from '@/lib/agit/fee';
@@ -69,8 +69,34 @@ export const solarSites = pgTable('solar_sites', {
   updatedAt: timestamp('updated_at', { withTimezone: true }),
   /** 붙은 파일 — SiteFile[] (migrations/0106). Blob 의 solar-sites/{현장}/ 아래. 붙이기 · 빼기는 한 줄 update(경합 없음) */
   files: jsonb('files').$type<SiteFile[]>().notNull().default([]),
+  /**
+   * 진행 (migrations/0146, 2026-12-07) — 실사관리 · 계약관리 · 시공관리. 단계는 저장하지 않고 이 칸들에서 셈한다(lib/solar/progress).
+   * 날짜는 YYYY-MM-DD 글자. 용량(kW)은 소수 한 자리까지라 numeric — 금액이 아니다(원칙 2 는 돈의 말이다).
+   */
+  review: jsonb('review').$type<SiteReview>(),
+  surveyOrg: text('survey_org'),
+  surveyDate: text('survey_date'),
+  surveyedAt: text('surveyed_at'),
+  surveyResult: text('survey_result'),
+  surveyKw: numeric('survey_kw', { mode: 'number' }),
+  surveyNote: text('survey_note'),
+  partner: text('partner'),
+  product: text('product'),
+  proposedAt: text('proposed_at'),
+  contractedAt: text('contracted_at'),
+  contractKw: numeric('contract_kw', { mode: 'number' }),
+  handedAt: text('handed_at'),
+  failedAt: text('failed_at'),
+  failReason: text('fail_reason'),
+  permitAt: text('permit_at'),
+  gridAt: text('grid_at'),
+  startAt: text('start_at'),
+  installedAt: text('installed_at'),
+  inspectedAt: text('inspected_at'),
+  operatingAt: text('operating_at'),
 }, (t) => ({
   byOrg: index('solar_sites_org_idx').on(t.org, t.createdAt),
+  bySurveyOrg: index('solar_sites_survey_org_idx').on(t.surveyOrg),
 }));
 
 /**

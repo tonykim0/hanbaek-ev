@@ -37,7 +37,7 @@ export const CONSOLE_PATHS = [
   '/design',
   '/library',
   '/lookup',
-  '/solar',       // 태양광 사업(2026-11-03 시작) — 부지 검토 · 현장관리. 문은 (console)/solar/layout: 한백 + 태양광 참여 협력사
+  '/solar',       // 태양광 사업(2026-11-03 시작) — 부지 검토 · 실사 · 계약 · 시공관리. 문은 (console)/solar/layout: 한백 + 태양광 참여 협력사
   '/login',
 ] as const;
 

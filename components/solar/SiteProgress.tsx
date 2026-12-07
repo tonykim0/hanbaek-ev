@@ -1,0 +1,671 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { DatePicker } from '@/components/DatePicker';
+import { Btn, Choice, EditValue, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, PANEL, SectionHead, TEXT } from '@/components/ui';
+import { today } from '@/lib/date';
+import {
+  BUILD_STEPS, NOTE_MAX, PROPOSAL_PRODUCTS, stageOf, SURVEY_RESULTS,
+  type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
+} from '@/lib/solar/progress';
+import type { SolarSite } from '@/lib/solar/sites';
+import { useAction } from '@/lib/use-action';
+import { dayLabel, kwLabel, ResultTag } from './progress-bits';
+import SiteFiles from './SiteFiles';
+
+/** 이 사람이 이 현장에 할 수 있는 일 — 서버가 lib/solar/progress canAct · sidesOf 로 셈해 넘긴다(저장소가 한 번 더 본다) */
+export type ProgressCan = Record<ActionName, boolean> & { files: Record<FileSlot, boolean> };
+
+/**
+ * 태양광 현장의 진행 — ② 실사 ③ 계약 ④ 시공 (2026-12-07 · 실사관리 · 계약관리 · 시공관리). 위에서 아래로 일의 차례다.
+ *
+ * 단추는 쪽마다다(can) — 그 쪽이 아니면 값이 글자로만 선다. 지금 할 차례인 일은 칸이 열려 있고(실사일 · 결과 · 제안 · 계약 · 사업자
+ * 접수), 이미 적힌 값은 눌러야 열린다(화면 규칙 4 · EditValue). 못 하는 까닭은 단추 이름이다(규칙 3). 무르는 길은 그 칸 안의
+ * 「… 무르기」다(규칙 7) — 뒤 일이 적힌 채 앞 일을 무를 수는 없다(lib/solar/progress progressPatch 가 까닭을 말한다).
+ */
+export default function SiteProgress({ site, can, orgs }: { site: SolarSite; can: ProgressCan; orgs?: readonly string[] }) {
+  const stage = stageOf(site);
+  return (
+    <>
+      <SurveySection s={site} can={can} orgs={orgs} />
+      <ContractSection s={site} can={can} stage={stage} />
+      <BuildSection s={site} can={can} stage={stage} />
+    </>
+  );
+}
+
+/** 한 현장의 진행 한 걸음 — 실패 문구는 그 구역 밑(누른 자리 가까이 · 규칙 9) */
+function useStep(siteId: string) {
+  const act = useAction();
+  const send = (body: ProgressAction, fail: string) =>
+    act.run({ url: `/api/solar/sites/${siteId}/progress`, method: 'PATCH', body, fail, key: body.action });
+  return { ...act, send };
+}
+
+function Facts({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-[7rem_1fr] items-baseline gap-x-4 gap-y-2.5">{children}</dl>;
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="contents">
+      <dt className={TEXT.label}>{label}</dt>
+      <dd className={`${TEXT.body} min-w-0`}>{children}</dd>
+    </div>
+  );
+}
+
+const Req = () => <span className="ml-1 text-red-700">*</span>;
+
+/** 용량 칸의 글 → 수 — 비었거나 0 이하면 null */
+const kwOf = (raw: string): number | null => {
+  const n = Number(raw.replace(/,/g, '').trim());
+  return raw.trim() && Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/**
+ * 날짜 한 칸 — 비었으면 달력 단추가 곧장 서고(그것이 지금 할 일), 적혔으면 값을 눌러야 달력이 열린다. 달력의 「지우기」가 무르기다.
+ * 못 고치는 사람에게는 글자다.
+ */
+function DateValue({
+  label, value, editable, busy, onSave, empty,
+}: {
+  label: string;
+  value: string | null;
+  editable: boolean;
+  busy: boolean;
+  /** null = 무르기 */
+  onSave: (v: string | null) => Promise<boolean>;
+  /** 못 고칠 때 빈 값의 말 */
+  empty?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!editable) return <>{value ? dayLabel(value) : (empty ?? <Empty kind="wait" />)}</>;
+  if (value && !open) {
+    return (
+      <EditValue label={label} onClick={() => setOpen(true)}>
+        {dayLabel(value)}
+      </EditValue>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <DatePicker
+        ariaLabel={label}
+        value={value}
+        disabled={busy}
+        autoOpen={open}
+        onChange={async (v) => {
+          if (v === value) return setOpen(false);
+          if (v === null && !value) return;
+          if (await onSave(v)) setOpen(false);
+        }}
+      />
+      {open && (
+        <Btn kind="quiet" size="sm" disabled={busy} onClick={() => setOpen(false)}>
+          닫기
+        </Btn>
+      )}
+    </span>
+  );
+}
+
+// ── ② 실사 ─────────────────────────────────────────────────────────────
+
+function SurveySection({ s, can, orgs }: { s: SolarSite; can: ProgressCan; orgs?: readonly string[] }) {
+  const step = useStep(s.id);
+  const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const surveyed = !!s.surveyedAt;
+  // 결과가 서면 협력사 · 실사일은 굳는다 — 바꾸려면 결과를 먼저 무른다(progressPatch)
+  const assignable = can.assign && !surveyed;
+  const schedulable = can.schedule && !surveyed && !!s.surveyOrg;
+  const resultLocked = !!(s.proposedAt || s.failedAt);
+  const recordable = can.result && !!s.surveyDate && !resultLocked;
+  const formOpen = recordable && (!surveyed || editing);
+
+  return (
+    <section className={`${PANEL} p-5`}>
+      <SectionHead step={2} title="실사" />
+      <div className="mt-3 grid gap-4">
+        <Facts>
+          <Row label="실사 협력사">
+            {assignable && !picking ? (
+              <EditValue
+                label="실사 협력사"
+                empty={!s.surveyOrg}
+                hint={s.surveyDate ? '바꾸면 잡힌 실사일이 걷힌다' : undefined}
+                onClick={() => setPicking(true)}
+              >
+                {s.surveyOrg ?? <Empty kind="miss" />}
+              </EditValue>
+            ) : (
+              (s.surveyOrg ?? <Empty kind="miss" label={can.assign ? undefined : '한백 배정 전'} />)
+            )}
+          </Row>
+          <Row label="실사일">
+            <DateValue
+              label="실사일"
+              value={s.surveyDate}
+              editable={schedulable}
+              busy={step.busy}
+              empty={!s.surveyOrg ? <Empty kind="wait" label="실사 협력사 배정 뒤" /> : undefined}
+              onSave={(date) => step.send({ action: 'schedule', date }, '실사일을 적지 못했습니다.')}
+            />
+          </Row>
+        </Facts>
+
+        {picking && (
+          <div className="grid gap-2">
+            <div role="group" aria-label="실사 협력사" className="flex flex-wrap gap-1.5">
+              {(orgs ?? []).map((o) => (
+                <Choice
+                  key={o}
+                  on={s.surveyOrg === o}
+                  disabled={step.busy}
+                  onClick={async () => {
+                    if (o === s.surveyOrg) return setPicking(false);
+                    if (await step.send({ action: 'assign', org: o }, '실사 협력사를 배정하지 못했습니다.')) setPicking(false);
+                  }}
+                >
+                  {o}
+                </Choice>
+              ))}
+              {(orgs ?? []).length === 0 && <Empty kind="miss" label="태양광 참여 협력사 0곳" />}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {s.surveyOrg && (
+                <Btn
+                  kind="undo"
+                  size="sm"
+                  disabled={step.busy}
+                  onClick={async () => {
+                    if (await step.send({ action: 'assign', org: null }, '지정을 취소하지 못했습니다.')) setPicking(false);
+                  }}
+                >
+                  지정 취소
+                </Btn>
+              )}
+              <Btn kind="quiet" size="sm" disabled={step.busy} onClick={() => setPicking(false)}>
+                닫기
+              </Btn>
+              {s.surveyDate && <span className={TEXT.meta}>바꾸면 잡힌 실사일이 걷힙니다</span>}
+            </div>
+          </div>
+        )}
+
+        <HR />
+        <div>
+          <GroupHead
+            title="실사 결과"
+            meta={s.surveyedAt ? `${dayLabel(s.surveyedAt)} 올림` : undefined}
+            action={can.result && surveyed && resultLocked ? <span className={TEXT.meta}>{s.proposedAt ? '제안 뒤 잠김' : '계약 실패 — 잠김'}</span> : undefined}
+          />
+          <div className={`mt-2 ${TEXT.body}`}>
+            {formOpen ? (
+              <ResultForm
+                s={s}
+                busy={step.busy}
+                onSave={async (body) => {
+                  if (await step.send(body, '실사 결과를 올리지 못했습니다.')) setEditing(false);
+                }}
+                onUndo={async () => {
+                  if (await step.send({ action: 'result', result: null }, '실사 결과를 무르지 못했습니다.')) setEditing(false);
+                }}
+                onClose={surveyed ? () => setEditing(false) : undefined}
+              />
+            ) : surveyed ? (
+              <ResultView s={s} onEdit={recordable ? () => setEditing(true) : undefined} />
+            ) : (
+              <Empty kind="wait" label={s.surveyDate ? undefined : '실사일 잡은 뒤'} />
+            )}
+          </div>
+        </div>
+
+        <HR />
+        <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.survey} slot="survey" />
+      </div>
+      <Err className="mt-2 block">{step.error}</Err>
+    </section>
+  );
+}
+
+function ResultView({ s, onEdit }: { s: SolarSite; onEdit?: () => void }) {
+  const head = (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <ResultTag result={s.surveyResult} />
+      {s.surveyKw !== null && <b className="font-bold tabular-nums text-slate-800">{kwLabel(s.surveyKw)}</b>}
+    </span>
+  );
+  return (
+    <div className="grid gap-1.5">
+      <p>
+        {onEdit ? (
+          <EditValue label="실사 결과" onClick={onEdit}>
+            {head}
+          </EditValue>
+        ) : (
+          head
+        )}
+      </p>
+      {s.surveyNote && <p className={`whitespace-pre-line ${TEXT.body}`}>{s.surveyNote}</p>}
+    </div>
+  );
+}
+
+function ResultForm({
+  s, busy, onSave, onUndo, onClose,
+}: {
+  s: SolarSite;
+  busy: boolean;
+  onSave: (body: ProgressAction) => void;
+  onUndo: () => void;
+  /** 이미 올린 결과를 고치는 중일 때만 — 닫으면 글자로 돌아간다 */
+  onClose?: () => void;
+}) {
+  const [result, setResult] = useState<SurveyResult | null>(s.surveyResult);
+  const [kw, setKw] = useState(s.surveyKw !== null ? String(s.surveyKw) : '');
+  const [note, setNote] = useState(s.surveyNote ?? '');
+  const needsKw = result !== null && result !== '설치 불가';
+  const block = !result
+    ? '결과 미선택 — 올리기 불가'
+    : needsKw && kwOf(kw) === null
+      ? '실사 용량 미입력 — 올리기 불가'
+      : result === '조건부 가능' && !note.trim()
+        ? '조건 미입력 — 올리기 불가'
+        : result === '설치 불가' && !note.trim()
+          ? '불가 사유 미입력 — 올리기 불가'
+          : null;
+  const reviewKw = s.review?.capacityKw;
+
+  return (
+    <div className="grid gap-3">
+      <div role="group" aria-label="실사 결과" className="flex flex-wrap gap-1.5">
+        {SURVEY_RESULTS.map((r) => (
+          <Choice key={r} on={result === r} disabled={busy} onClick={() => setResult(r)}>
+            {r}
+          </Choice>
+        ))}
+      </div>
+      {needsKw && (
+        <label className="grid gap-1.5">
+          <span className={TEXT.label}>
+            실사 용량 (kW)
+            <Req />
+          </span>
+          {/* 부지 검토에서 넣은 현장이면 그때의 용량을 칸에 비춰 둔다 — 실사로 본 값을 적는다 */}
+          <input
+            inputMode="decimal"
+            className={`${FIELD_BASE} w-40 tabular-nums`}
+            value={kw}
+            placeholder={reviewKw ? `검토 ${reviewKw.toLocaleString('ko-KR')}` : undefined}
+            onChange={(e) => setKw(e.target.value)}
+          />
+        </label>
+      )}
+      {result && (
+        <label className="grid gap-1.5">
+          <span className={TEXT.label}>
+            {result === '조건부 가능' ? '조건' : result === '설치 불가' ? '불가 사유' : '메모'}
+            {result !== '설치 가능' && <Req />}
+          </span>
+          <textarea className={`${FIELD} min-h-[4rem]`} maxLength={NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn
+          disabled={!!block}
+          busy={busy}
+          busyLabel="올리는 중…"
+          onClick={() => result && onSave({ action: 'result', result, kw: needsKw ? kwOf(kw) : null, note: note.trim() || null })}
+        >
+          {block ?? (s.surveyedAt ? '결과 고치기' : '결과 올리기')}
+        </Btn>
+        {onClose && (
+          <Btn kind="quiet" disabled={busy} onClick={onClose}>
+            취소
+          </Btn>
+        )}
+        {s.surveyedAt && (
+          <span className="ml-auto">
+            <Btn kind="undo" disabled={busy} onClick={onUndo}>
+              결과 무르기
+            </Btn>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── ③ 계약 ─────────────────────────────────────────────────────────────
+
+/** 실패로 닫을 수 있는 칸 — 실사 완료부터 사업자 접수 전까지(progressPatch 와 같다) */
+const FAILABLE: readonly Stage[] = ['실사 완료', '제안', '계약 체결'];
+
+function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; stage: Stage }) {
+  const step = useStep(s.id);
+  const [proposing, setProposing] = useState(false);
+  const [contracting, setContracting] = useState(false);
+  const [failing, setFailing] = useState(false);
+  const [reason, setReason] = useState('');
+
+  if (stage === '설치 불가') {
+    return (
+      <section className={`${PANEL} p-5`}>
+        <SectionHead step={3} title="계약" />
+        <p className={`mt-3 ${TEXT.body}`}>
+          <Empty kind="na" label="해당없음 — 설치 불가" />
+        </p>
+      </section>
+    );
+  }
+
+  const proposable = can.propose && !s.contractedAt && !s.failedAt && (stage === '실사 완료' || stage === '제안');
+  const contractable = can.contract && !!s.proposedAt && !s.handedAt && !s.failedAt;
+  const handable = can.handover && !!s.contractedAt && !s.failedAt && !s.permitAt;
+  const proposeOpen = proposable && (!s.proposedAt || proposing);
+  const contractOpen = contractable && (!s.contractedAt || contracting);
+
+  return (
+    <section className={`${PANEL} p-5`}>
+      <SectionHead step={3} title="계약" />
+      <div className="mt-3 grid gap-4">
+        <Facts>
+          {/* 지금 할 차례면 그 칸이 곧 입력 자리다 — 적힌 값은 눌러야 다시 열린다(화면 규칙 4) */}
+          <Row label="제안">
+            {proposeOpen ? (
+              <ProposeForm
+                s={s}
+                busy={step.busy}
+                onSave={async (body) => {
+                  if (await step.send(body, '제안을 적지 못했습니다.')) setProposing(false);
+                }}
+                onUndo={async () => {
+                  if (await step.send({ action: 'propose', partner: null }, '제안을 무르지 못했습니다.')) setProposing(false);
+                }}
+                onClose={s.proposedAt ? () => setProposing(false) : undefined}
+              />
+            ) : s.proposedAt ? (
+              proposable ? (
+                <EditValue label="제안" onClick={() => setProposing(true)}>
+                  {s.partner} · {s.product} · {dayLabel(s.proposedAt)}
+                </EditValue>
+              ) : (
+                `${s.partner} · ${s.product} · ${dayLabel(s.proposedAt)}`
+              )
+            ) : (
+              <Empty kind="wait" label={stage === '상담 접수' || stage === '실사 예정' ? '실사 완료 뒤' : undefined} />
+            )}
+          </Row>
+          <Row label="계약 체결">
+            {contractOpen ? (
+              <ContractForm
+                s={s}
+                busy={step.busy}
+                onSave={async (body) => {
+                  if (await step.send(body, '계약 체결을 알리지 못했습니다.')) setContracting(false);
+                }}
+                onUndo={async () => {
+                  if (await step.send({ action: 'contract', date: null }, '계약 체결을 무르지 못했습니다.')) setContracting(false);
+                }}
+                onClose={s.contractedAt ? () => setContracting(false) : undefined}
+              />
+            ) : s.contractedAt ? (
+              contractable ? (
+                <EditValue label="계약 체결" onClick={() => setContracting(true)}>
+                  {contractText(s)}
+                </EditValue>
+              ) : (
+                contractText(s)
+              )
+            ) : (
+              <Empty kind="wait" label={!s.proposedAt ? '제안 뒤' : undefined} />
+            )}
+          </Row>
+          <Row label="사업자 접수">
+            <DateValue
+              label="사업자 접수일"
+              value={s.handedAt}
+              editable={handable}
+              busy={step.busy}
+              empty={!s.contractedAt ? <Empty kind="wait" label="계약 체결 뒤" /> : undefined}
+              onSave={(date) => step.send({ action: 'handover', date }, '사업자 접수를 적지 못했습니다.')}
+            />
+          </Row>
+          {s.failedAt && (
+            <Row label="계약 실패">
+              <span className="font-bold text-slate-800">{dayLabel(s.failedAt)}</span>
+              {s.failReason && <span className="mt-0.5 block whitespace-pre-line">{s.failReason}</span>}
+            </Row>
+          )}
+        </Facts>
+
+        {/* 실패로 닫기 · 다시 진행 — 반대쪽 끝(규칙 8) · 닫는 것은 사유를 받는다 */}
+        {can.fail && (s.failedAt || FAILABLE.includes(stage)) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {s.failedAt ? (
+              <Btn kind="side" busy={step.busyKey === 'fail'} busyLabel="여는 중…" onClick={() => void step.send({ action: 'fail', reason: null }, '다시 열지 못했습니다.')}>
+                다시 진행
+              </Btn>
+            ) : !failing ? (
+              <span className="ml-auto">
+                <Btn kind="undo" onClick={() => setFailing(true)}>
+                  계약 실패로 닫기
+                </Btn>
+              </span>
+            ) : null}
+          </div>
+        )}
+        {failing && !s.failedAt && (
+          <div className="grid gap-2">
+            <label className="grid gap-1.5">
+              <span className={TEXT.label}>
+                실패 사유
+                <Req />
+              </span>
+              <textarea className={`${FIELD} min-h-[4rem]`} maxLength={NOTE_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Btn
+                kind="stop"
+                disabled={!reason.trim()}
+                busy={step.busyKey === 'fail'}
+                busyLabel="닫는 중…"
+                onClick={async () => {
+                  if (await step.send({ action: 'fail', reason }, '계약 실패로 닫지 못했습니다.')) {
+                    setFailing(false);
+                    setReason('');
+                  }
+                }}
+              >
+                {reason.trim() ? '계약 실패로 닫기 확정' : '실패 사유 미입력 — 닫기 불가'}
+              </Btn>
+              <Btn kind="quiet" disabled={step.busy} onClick={() => setFailing(false)}>
+                취소
+              </Btn>
+            </div>
+          </div>
+        )}
+
+        <HR />
+        <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.contract} slot="contract" />
+      </div>
+      <Err className="mt-2 block">{step.error}</Err>
+    </section>
+  );
+}
+
+const contractText = (s: SolarSite): string =>
+  [s.contractedAt && dayLabel(s.contractedAt), s.contractKw !== null && kwLabel(s.contractKw)].filter(Boolean).join(' · ');
+
+/** 제안의 사업자 · 상품 — 사업자마다 한 줄(제안서 생성의 상품 이름 그대로 — lib/solar/progress PROPOSAL_PRODUCTS) */
+const PRODUCT_ROWS: [string, string[]][] = [...new Set(PROPOSAL_PRODUCTS.map((p) => p.company))].map((c) => [
+  c,
+  PROPOSAL_PRODUCTS.filter((p) => p.company === c).map((p) => p.label),
+]);
+
+function ProposeForm({
+  s, busy, onSave, onUndo, onClose,
+}: {
+  s: SolarSite;
+  busy: boolean;
+  onSave: (body: ProgressAction) => void;
+  onUndo: () => void;
+  onClose?: () => void;
+}) {
+  const [pick, setPick] = useState<{ company: string; label: string } | null>(
+    s.partner && s.product ? { company: s.partner, label: s.product } : null,
+  );
+  const [date, setDate] = useState<string>(s.proposedAt ?? today());
+  const block = !pick ? '사업자 · 상품 미선택 — 제안 불가' : null;
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-1.5">
+        {PRODUCT_ROWS.map(([company, labels]) => (
+          <div key={company} role="group" aria-label={company} className="flex flex-wrap items-center gap-1.5">
+            <span className={`w-24 shrink-0 ${TEXT.label}`}>{company}</span>
+            {labels.map((label) => (
+              <Choice
+                key={label}
+                on={pick?.company === company && pick.label === label}
+                disabled={busy}
+                onClick={() => setPick({ company, label })}
+              >
+                {label}
+              </Choice>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={TEXT.label}>제안일</span>
+        <DatePicker ariaLabel="제안일" value={date} disabled={busy} onChange={(v) => setDate(v ?? today())} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn
+          disabled={!!block}
+          busy={busy}
+          busyLabel="적는 중…"
+          onClick={() => pick && onSave({ action: 'propose', partner: pick.company, product: pick.label, date })}
+        >
+          {block ?? (s.proposedAt ? '제안 고치기' : '제안 적기')}
+        </Btn>
+        {onClose && (
+          <Btn kind="quiet" disabled={busy} onClick={onClose}>
+            취소
+          </Btn>
+        )}
+        {s.proposedAt && (
+          <span className="ml-auto">
+            <Btn kind="undo" disabled={busy} onClick={onUndo}>
+              제안 무르기
+            </Btn>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ContractForm({
+  s, busy, onSave, onUndo, onClose,
+}: {
+  s: SolarSite;
+  busy: boolean;
+  onSave: (body: ProgressAction) => void;
+  onUndo: () => void;
+  onClose?: () => void;
+}) {
+  const [date, setDate] = useState<string | null>(s.contractedAt);
+  // 계약 용량은 실사로 본 용량에서 시작한다 — 계약서의 용량으로 고친다
+  const [kw, setKw] = useState(s.contractKw !== null ? String(s.contractKw) : s.surveyKw !== null ? String(s.surveyKw) : '');
+  const block = !date ? '계약일 미선택 — 알릴 수 없음' : kwOf(kw) === null ? '계약 용량 미입력 — 알릴 수 없음' : null;
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="grid gap-1.5">
+          <span className={TEXT.label}>
+            계약일
+            <Req />
+          </span>
+          <DatePicker ariaLabel="계약일" value={date} disabled={busy} onChange={setDate} />
+        </div>
+        <label className="grid gap-1.5">
+          <span className={TEXT.label}>
+            계약 용량 (kW)
+            <Req />
+          </span>
+          <input inputMode="decimal" className={`${FIELD_BASE} w-40 tabular-nums`} value={kw} onChange={(e) => setKw(e.target.value)} />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Btn
+          disabled={!!block}
+          busy={busy}
+          busyLabel="알리는 중…"
+          onClick={() => date && onSave({ action: 'contract', date, kw: kwOf(kw) })}
+        >
+          {block ?? (s.contractedAt ? '계약 고치기' : '계약 체결 알리기')}
+        </Btn>
+        {onClose && (
+          <Btn kind="quiet" disabled={busy} onClick={onClose}>
+            취소
+          </Btn>
+        )}
+        {s.contractedAt && (
+          <span className="ml-auto">
+            <Btn kind="undo" disabled={busy} onClick={onUndo}>
+              계약 체결 무르기
+            </Btn>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── ④ 시공 ─────────────────────────────────────────────────────────────
+
+function BuildSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; stage: Stage }) {
+  const step = useStep(s.id);
+  if (stage === '설치 불가' || stage === '계약 실패') {
+    return (
+      <section className={`${PANEL} p-5`}>
+        <SectionHead step={4} title="시공" />
+        <p className={`mt-3 ${TEXT.body}`}>
+          <Empty kind="na" label={`해당없음 — ${stage}`} />
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section className={`${PANEL} p-5`}>
+      <SectionHead step={4} title="시공" />
+      <div className="mt-3 grid gap-4">
+        {/* 칸마다 날짜 하나 — 앞 칸이 적혀야 열리고, 뒤 칸이 적힌 칸은 굳는다(그것을 먼저 지운다) */}
+        <Facts>
+          {BUILD_STEPS.map((b, i) => {
+            const prev = i === 0 ? s.handedAt : s[BUILD_STEPS[i - 1].key];
+            const next = BUILD_STEPS[i + 1] ? s[BUILD_STEPS[i + 1].key] : null;
+            return (
+              <Row key={b.key} label={b.label}>
+                <DateValue
+                  label={b.label}
+                  value={s[b.key]}
+                  editable={can.build && !!prev && !next}
+                  busy={step.busy}
+                  empty={!prev ? <Empty kind="wait" label={i === 0 ? '사업자 접수 뒤' : '—'} /> : undefined}
+                  onSave={(date) => step.send({ action: 'build', key: b.key, date }, `${b.label}을(를) 적지 못했습니다.`)}
+                />
+              </Row>
+            );
+          })}
+        </Facts>
+        <HR />
+        <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.build} slot="build" />
+      </div>
+      <Err className="mt-2 block">{step.error}</Err>
+    </section>
+  );
+}

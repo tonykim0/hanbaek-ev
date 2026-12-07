@@ -40,8 +40,8 @@ export async function fileFactsOf(scope: FileScope, path: string, role: Role): P
     }
     case 'solarSite': {
       if (isHanbaek(role)) return {};
-      const [s] = await db.select({ org: solarSites.org }).from(solarSites).where(eq(solarSites.id, scope.siteId)).limit(1);
-      return { solarSiteOrg: s?.org ?? null };
+      const [s] = await db.select({ org: solarSites.org, surveyOrg: solarSites.surveyOrg }).from(solarSites).where(eq(solarSites.id, scope.siteId)).limit(1);
+      return { solarSiteOrg: s?.org ?? null, solarSurveyOrg: s?.surveyOrg ?? null };
     }
     case 'siteSurvey': {
       if (isHanbaek(role)) return {};

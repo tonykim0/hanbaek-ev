@@ -1,14 +1,15 @@
 /**
  * 태양광 담당이 읽을 자료 (순수) — 전기차의 lib/agents/brief 와 같은 자리다(한백 지시 2026-11-04 「태양광도 AI 에이전트 붙여줘」).
  *
- * 태양광 콘솔에 있는 것은 아직 상담 접수한 현장뿐이다(lib/data/solar-sites) — 운영사 · 단가 · 기성 · 지급이 없다. 그래서
- *   전략·기획   상담 접수 흐름(달마다 · 지붕형/지상형 · 담당 협력사)
- *   사업자 담당  현장 목록 — ★현장에 사업자가 아직 안 적힌다★: 어느 현장이 그 사업자의 것인지 콘솔은 모른다. 전체 목록을 주고
- *               그렇다고 밝힌다(대화 · 업무 정의 · 넘긴 파일로 안다 — 모르면 묻는다)
+ * 태양광 콘솔에 있는 것은 현장과 그 진행(실사 · 계약 · 시공 — lib/solar/progress, 2026-12-07)이다 — 운영사 · 단가 · 기성 · 지급이 없다.
+ *   전략·기획   상담 접수 흐름(달마다 · 지붕형/지상형 · 담당 협력사)과 단계별 현장 수
+ *   사업자 담당  현장 목록 — ★사업자는 제안부터 적힌다★: 그 전 현장은 아직 어느 사업자의 것도 아니다. 전체 목록을 주고 그렇다고
+ *               밝힌다(제안 전 현장은 대화 · 업무 정의 · 넘긴 파일로 안다 — 모르면 묻는다)
  *   정산        「태양광의 기성 · 지급 기록이 콘솔에 없다」 — 한백이 대화로 주는 것과 넘긴 파일로 일한다
  * 저장하지 않는다 — 부를 때마다 현장관리와 같은 정본을 읽는다(lib/agents/scope loadSolarScope).
  */
 import { dayOf } from '@/lib/date';
+import { stageOf, SURVEY_BOARD, CONTRACT_BOARD, BUILD_BOARD, type Stage } from '@/lib/solar/progress';
 import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
 import type { Agent, AgentHeadline } from '@/types/agents';
 
@@ -32,6 +33,9 @@ function siteLine(s: SolarSite): string {
     s.address,
     SITE_KIND_LABEL[s.kind] ?? s.kind,
     `담당 협력사 ${s.org ?? '미지정'}`,
+    `단계 ${stageOf(s)}`,
+    ...(s.partner ? [`사업자 ${s.partner} ${s.product ?? ''}`.trim()] : []),
+    ...(s.contractKw !== null ? [`계약 ${s.contractKw}kW`] : s.surveyKw !== null ? [`실사 ${s.surveyKw}kW`] : []),
     `접수 ${dayOf(new Date(s.createdAt))}`,
     `파일 ${s.files.length}`,
     ...(memo ? [`메모 ${memo.length > MEMO_CHARS ? `${memo.slice(0, MEMO_CHARS)}…` : memo}`] : []),
@@ -54,6 +58,14 @@ function flowOf(sites: SolarSite[]) {
   return { months, kinds, orgs };
 }
 
+/** 단계마다 현장 수 — 보드의 차례대로, 0 인 칸은 뺀다 */
+function stageCounts(sites: SolarSite[]): string {
+  const n = new Map<Stage, number>();
+  for (const s of sites) n.set(stageOf(s), (n.get(stageOf(s)) ?? 0) + 1);
+  const order = [...new Set<Stage>([...SURVEY_BOARD, ...CONTRACT_BOARD, ...BUILD_BOARD])];
+  return order.filter((st) => n.get(st)).map((st) => `${st} ${n.get(st)}곳`).join(' · ') || '없음';
+}
+
 const counted = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))
   .map(([k, n]) => `${k} ${n}곳`).join(' · ') || '없음';
 
@@ -62,9 +74,9 @@ function sitesBrief(data: SolarScopeData, company: string | null): string {
   const rest = data.sites.length - shown.length;
   return [
     `[태양광 현장 — ${data.today} 콘솔 기준 · 상담 접수한 현장 전체 ${data.sites.length}곳]`,
-    `현장에는 아직 사업자가 적히지 않는다 — 이 목록은 전체 현장이다. 그중 ${company ?? '이 사업자'}의 현장은 대화 · 업무 정의 · `
-      + '넘긴 파일로 안다. 모르면 어느 현장인지 묻는다.',
-    '번호 | 현장 | 주소 | 형태 | 담당 협력사 | 접수일 | 파일 수 | 상담 메모',
+    `현장의 사업자는 제안부터 적힌다 — 이 목록은 전체 현장이다. 사업자가 ${company ?? '이 사업자'}인 줄이 이 사업자의 현장이고, 제안 전 `
+      + '현장은 아직 사업자가 없다(대화 · 업무 정의 · 넘긴 파일로 안다 — 모르면 어느 현장인지 묻는다).',
+    '번호 | 현장 | 주소 | 형태 | 담당 협력사 | 단계 | 사업자 · 상품 | 용량 | 접수일 | 파일 수 | 상담 메모',
     ...(shown.length ? shown.map(siteLine) : ['- 없음']),
     ...(rest > 0 ? [`… 그 밖에 ${rest}곳(오래된 접수)`] : []),
   ].join('\n');
@@ -77,7 +89,8 @@ function strategyBrief(data: SolarScopeData): string {
     `[한백 태양광 수주 흐름 — ${data.today} 콘솔 기준 (상담 접수일)]`,
     `월별 상담 접수 (최근 12개월): ${recent.map((m) => `${m} ${months.get(m)}곳`).join(' · ') || '없음'}`,
     `누적 ${data.sites.length}곳 — 형태: ${counted(kinds)} · 담당 협력사: ${counted(orgs)}`,
-    '태양광 현장은 콘솔에 아직 상담 접수까지만 있다 — 그 뒤 단계(계약 · 시공 · 정산)는 콘솔에 기록이 없다.',
+    `단계별(실사관리 · 계약관리 · 시공관리): ${stageCounts(data.sites)}`,
+    '정산(기성 · 지급)은 콘솔에 기록이 없다.',
   ].join('\n');
 }
 

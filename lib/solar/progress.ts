@@ -1,0 +1,393 @@
+/**
+ * 태양광 현장의 진행 — 실사관리 · 계약관리 · 시공관리 세 보드의 칸과, 칸을 옮기는 「사람이 한 일」의 규칙 (한백 지시 2026-12-07
+ * 「실사관리 계약관리 시공관리로 나눠줘 · 태양광 공정에 맞춰서 다시 설정해줘」 — 칸과 실사 담당은 한백이 골랐다).
+ *
+ *   실사관리  상담 접수 → 실사 예정 → 실사 완료 | 설치 불가
+ *   계약관리  제안 → 계약 체결 → 사업자 접수 | 계약 실패
+ *   시공관리  사업자 접수 → 발전사업허가 → 계통 접수 → 착공 → 설치 완료 → 사용전검사 → 상업운전
+ *
+ * ★칸은 저장하지 않는다★ — 적힌 날짜 · 결과에서 셈한다(stageOf · 전기차 실사관리 lib/site-survey 와 같은 생각). 카드를 끌어 옮기는 일은
+ * 없고, 일은 차례대로만 적힌다(앞 일 없이 뒤 일을 못 적는다 · 뒤 일이 적힌 채 앞 일을 못 지운다 — progressPatch). 「사업자 접수」는
+ * 계약의 끝이자 시공의 시작이라 두 보드에 같이 선다(전기차의 「계약서 제출」과 같다).
+ *
+ * ★손은 쪽마다다★ — 실사 협력사(한백이 배정)는 실사 일정 · 결과, 담당 협력사(상담을 접수한 소속)는 계약 체결 · 실패 · 시공 날짜,
+ * 한백 관리자는 전부 하고 실사 협력사 배정 · 제안 · 사업자 접수는 한백만 한다(제안서는 사업자 자료라 한백의 눈만 짓는다).
+ * 순수 모듈이다 — 화면(단추 · 차례)과 저장소(lib/data/solar-sites)가 같은 판정을 본다.
+ */
+import type { Role } from '@/lib/roles';
+import { PRODUCTS, UPCOMING } from './proposal/products';
+
+export const SURVEY_RESULTS = ['설치 가능', '조건부 가능', '설치 불가'] as const;
+export type SurveyResult = (typeof SURVEY_RESULTS)[number];
+
+/** 시공 칸 여섯 — 날짜 하나씩 적으면 다음 칸으로 간다(첫 칸 「사업자 접수」는 계약의 끝이라 따로) */
+export const BUILD_STEPS = [
+  { key: 'permitAt', stage: '발전사업허가', label: '발전사업허가일' },
+  { key: 'gridAt', stage: '계통 접수', label: '계통 접수일(한전)' },
+  { key: 'startAt', stage: '착공', label: '착공일' },
+  { key: 'installedAt', stage: '설치 완료', label: '설치 완료일' },
+  { key: 'inspectedAt', stage: '사용전검사', label: '사용전검사일' },
+  { key: 'operatingAt', stage: '상업운전', label: '상업운전 개시일' },
+] as const;
+export type BuildKey = (typeof BUILD_STEPS)[number]['key'];
+
+export const SURVEY_BOARD = ['상담 접수', '실사 예정', '실사 완료', '설치 불가'] as const;
+export const CONTRACT_BOARD = ['제안', '계약 체결', '사업자 접수', '계약 실패'] as const;
+export const BUILD_BOARD = ['사업자 접수', ...BUILD_STEPS.map((s) => s.stage)] as const;
+export type Stage = (typeof SURVEY_BOARD)[number] | (typeof CONTRACT_BOARD)[number] | (typeof BUILD_BOARD)[number];
+/** 끝 칸 — 쌓이기만 하는 칸이라 보드가 최근 것만 세운다 */
+export const END_STAGES: readonly Stage[] = ['설치 불가', '계약 실패', '상업운전'];
+
+export type Board = 'survey' | 'contract' | 'build';
+export const BOARD_STAGES: Record<Board, readonly Stage[]> = { survey: SURVEY_BOARD, contract: CONTRACT_BOARD, build: BUILD_BOARD };
+export const BOARD_LABEL: Record<Board, string> = { survey: '실사관리', contract: '계약관리', build: '시공관리' };
+export const BOARD_HREF: Record<Board, string> = { survey: '/solar/surveys', contract: '/solar/contracts', build: '/solar/construction' };
+
+/** 진행 칸 — SolarSite 가 이 모양을 품는다. 날짜는 YYYY-MM-DD */
+export type SiteProgress = {
+  /** 실사 협력사 — 한백이 배정한다(태양광 참여 협력사의 소속). 비면 한백의 차례 「실사 협력사 배정」 */
+  surveyOrg: string | null;
+  /** 실사 예정일 */
+  surveyDate: string | null;
+  /** 실사 결과를 올린 날 */
+  surveyedAt: string | null;
+  surveyResult: SurveyResult | null;
+  /** 실사로 본 설치 가능 용량 */
+  surveyKw: number | null;
+  /** 결과 메모 — 조건부면 조건, 설치 불가면 사유(둘은 필수) */
+  surveyNote: string | null;
+  /** 사업자 · 상품 — 제안서 생성의 상품 이름 그대로 */
+  partner: string | null;
+  product: string | null;
+  proposedAt: string | null;
+  contractedAt: string | null;
+  contractKw: number | null;
+  /** 사업자 접수일 — 계약의 끝 · 시공의 시작 */
+  handedAt: string | null;
+  failedAt: string | null;
+  failReason: string | null;
+} & Record<BuildKey, string | null>;
+
+export const EMPTY_PROGRESS: SiteProgress = {
+  surveyOrg: null, surveyDate: null, surveyedAt: null, surveyResult: null, surveyKw: null, surveyNote: null,
+  partner: null, product: null, proposedAt: null, contractedAt: null, contractKw: null, handedAt: null, failedAt: null, failReason: null,
+  permitAt: null, gridAt: null, startAt: null, installedAt: null, inspectedAt: null, operatingAt: null,
+};
+
+/** 지금 칸 — 가장 뒤의 일이 정한다. 실패 · 설치 불가는 그 자리에서 멈춘 것이다 */
+export function stageOf(p: SiteProgress): Stage {
+  for (let i = BUILD_STEPS.length - 1; i >= 0; i--) if (p[BUILD_STEPS[i].key]) return BUILD_STEPS[i].stage;
+  if (p.handedAt) return '사업자 접수';
+  if (p.failedAt) return '계약 실패';
+  if (p.contractedAt) return '계약 체결';
+  if (p.proposedAt) return '제안';
+  if (p.surveyedAt) return p.surveyResult === '설치 불가' ? '설치 불가' : '실사 완료';
+  if (p.surveyDate) return '실사 예정';
+  return '상담 접수';
+}
+
+/** 그 칸이 서는 보드 — 「사업자 접수」는 계약 · 시공 두 보드에 선다(상세의 머리는 계약 쪽으로 부른다) */
+export function boardOf(stage: Stage): Board {
+  if ((SURVEY_BOARD as readonly Stage[]).includes(stage)) return 'survey';
+  if ((CONTRACT_BOARD as readonly Stage[]).includes(stage)) return 'contract';
+  return 'build';
+}
+
+/** 그 칸에 들어온 날 — 칸 안의 차례 · 머문 날 수. 실사 예정은 잡은 날을 안 남겨 실사일로 센다 */
+export function stageSince(p: SiteProgress & { createdAt: string }): string {
+  const stage = stageOf(p);
+  const step = BUILD_STEPS.find((s) => s.stage === stage);
+  if (step) return p[step.key]!;
+  switch (stage) {
+    case '사업자 접수':
+      return p.handedAt!;
+    case '계약 실패':
+      return p.failedAt!;
+    case '계약 체결':
+      return p.contractedAt!;
+    case '제안':
+      return p.proposedAt!;
+    case '실사 완료':
+    case '설치 불가':
+      return p.surveyedAt!;
+    case '실사 예정':
+      return p.surveyDate!;
+    default:
+      return p.createdAt.slice(0, 10);
+  }
+}
+
+/** 차례의 임자 — 한백 · 실사 협력사 · 담당 협력사. null 은 「한백 · 담당 협력사 누구든」(시공 날짜) */
+export type TurnWho = 'hanbaek' | 'surveyor' | 'owner' | null;
+
+/** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다 */
+export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
+  const stage = stageOf(p);
+  switch (stage) {
+    case '상담 접수':
+      return p.surveyOrg ? { who: 'surveyor', what: '실사 일정 잡기' } : { who: 'hanbaek', what: '실사 협력사 배정' };
+    case '실사 예정':
+      return { who: 'surveyor', what: '실사 결과 올리기' };
+    case '실사 완료':
+      return { who: 'hanbaek', what: '제안 적기' };
+    case '제안':
+      return { who: 'owner', what: '계약 체결 알리기' };
+    case '계약 체결':
+      return { who: 'hanbaek', what: '사업자 접수 적기' };
+    case '설치 불가':
+    case '계약 실패':
+    case '상업운전':
+      return null;
+    default: {
+      // 시공 — 다음 칸의 날짜
+      const i = stage === '사업자 접수' ? 0 : BUILD_STEPS.findIndex((s) => s.stage === stage) + 1;
+      return { who: null, what: `${BUILD_STEPS[i].label} 적기` };
+    }
+  }
+}
+
+/** 보는 사람 — 소속과 구분. 담당 · 실사 협력사인지는 소속으로 가른다 */
+export type ProgressViewer = { role: Role; org: string | null };
+type Sides = { org: string | null; surveyOrg: string | null };
+
+/** 이 사람이 이 현장에서 맡은 쪽 — 한백 관리자는 둘 다 */
+export function sidesOf(v: ProgressViewer, s: Sides): { admin: boolean; owner: boolean; surveyor: boolean } {
+  const admin = v.role === 'admin';
+  return {
+    admin,
+    owner: admin || (!!v.org && v.org === s.org),
+    surveyor: admin || (!!v.org && !!s.surveyOrg && v.org === s.surveyOrg),
+  };
+}
+
+/** 이 사람의 차례인가 — 보드 카드의 차례 줄을 사업 색으로 */
+export function isMyTurn(v: ProgressViewer, s: SiteProgress & Sides): boolean {
+  const t = turnOf(s);
+  if (!t || v.role === 'viewer') return false;
+  const side = sidesOf(v, s);
+  if (t.who === 'hanbaek') return side.admin;
+  if (t.who === 'surveyor') return !!v.org && v.org === s.surveyOrg;
+  // 담당의 차례 · 시공 날짜 — 담당 협력사(한백 관리자는 「한백」 차례만 제 것으로 칠한다 — 남의 차례까지 칠하면 다 칠해진다)
+  return !!v.org && v.org === s.org;
+}
+
+/** 제안에 고르는 사업자 · 상품 — 제안서 생성의 상품 넷과 받을 것을 기다리는 상품(구독형 리스 — 계약은 먼저 올 수 있다) */
+export const PROPOSAL_PRODUCTS: readonly { company: string; label: string }[] = [
+  ...PRODUCTS.map((p) => ({ company: p.company, label: p.label })),
+  ...UPCOMING.map((p) => ({ company: p.company, label: p.label })),
+];
+
+/** 파일의 자리 — 상담 첨부 · 실사보고서 · 계약서 · 시공 서류(허가증 · 검사필증 …). 옛 파일(자리 없음)은 상담 첨부다 */
+export type FileSlot = 'consult' | 'survey' | 'contract' | 'build';
+export const FILE_SLOTS: readonly FileSlot[] = ['consult', 'survey', 'contract', 'build'];
+export const FILE_SLOT_LABEL: Record<FileSlot, string> = { consult: '첨부파일', survey: '실사보고서', contract: '계약서', build: '시공 서류' };
+/** 그 자리에 올리고 빼는 쪽 — 실사보고서는 실사 협력사, 나머지는 담당 협력사(한백 관리자는 다) */
+export const slotSide = (slot: FileSlot): 'surveyor' | 'owner' => (slot === 'survey' ? 'surveyor' : 'owner');
+export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s === raw) ?? 'consult';
+
+// ── 사람이 한 일 → 칸 ─────────────────────────────────────────────
+
+/**
+ * 진행을 바꾸는 일 — 화면의 단추 하나가 하나다. `null` 값은 그 일을 무르는 것이다(되돌릴 길 — 화면 규칙 7).
+ *   assign     실사 협력사 배정 · 바꾸기 · 지정 취소(org null)       — 한백 관리자. 결과 전까지. 바꾸면 잡힌 실사일이 걷힌다
+ *   schedule   실사일 잡기 · 바꾸기 · 무르기(date null)             — 실사 협력사
+ *   result     실사 결과 올리기 · 고치기 · 무르기(result null)       — 실사 협력사. 제안 뒤에는 잠긴다
+ *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤
+ *   contract   계약 체결 알리기 · 무르기                             — 담당 협력사
+ *   fail       계약 실패로 닫기(reason) · 다시 진행(reason null)     — 담당 협력사. 실사 완료부터 사업자 접수 전까지
+ *   handover   사업자 접수 적기 · 무르기                             — 한백 관리자
+ *   build      시공 날짜 하나 적기 · 지우기(key · date)              — 담당 협력사
+ */
+export type ProgressAction =
+  | { action: 'assign'; org: string | null }
+  | { action: 'schedule'; date: string | null }
+  | { action: 'result'; result: SurveyResult | null; kw?: number | null; note?: string | null }
+  | { action: 'propose'; partner: string | null; product?: string | null; date?: string | null }
+  | { action: 'contract'; date: string | null; kw?: number | null }
+  | { action: 'fail'; reason: string | null }
+  | { action: 'handover'; date: string | null }
+  | { action: 'build'; key: BuildKey; date: string | null };
+
+export const ACTION_NAMES = ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build'] as const;
+export type ActionName = (typeof ACTION_NAMES)[number];
+
+/** 일마다 맡은 쪽 — 화면은 단추를, 저장소는 거절을 이것으로 가른다 */
+export const ACTION_SIDE: Record<ActionName, 'hanbaek' | 'surveyor' | 'owner'> = {
+  assign: 'hanbaek',
+  schedule: 'surveyor',
+  result: 'surveyor',
+  propose: 'hanbaek',
+  contract: 'owner',
+  fail: 'owner',
+  handover: 'hanbaek',
+  build: 'owner',
+};
+
+export function canAct(v: ProgressViewer, s: Sides, action: ActionName): boolean {
+  if (v.role === 'viewer') return false;
+  const side = sidesOf(v, s);
+  const need = ACTION_SIDE[action];
+  return need === 'hanbaek' ? side.admin : side[need];
+}
+
+export const NOTE_MAX = 1000;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 날짜 칸 — 있는 날인지 본다. 해낸 일의 날(실사 예정일 빼고)은 오늘 뒤일 수 없다 */
+export function cleanDay(raw: unknown, what: string, today: string, { future = false } = {}): string {
+  const d = typeof raw === 'string' ? raw.trim() : '';
+  if (!DAY_RE.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)) || new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) !== d) {
+    throw new Error(`${what}을(를) 날짜(YYYY-MM-DD)로 넣어 주세요.`);
+  }
+  if (!future && d > today) throw new Error(`${what}은(는) 오늘(${today}) 뒤일 수 없습니다 — 한 일의 날짜를 적습니다.`);
+  return d;
+}
+
+/** 용량(kW) — 0 보다 크고 소수 한 자리까지 */
+export function cleanKw(raw: unknown, what: string): number {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw.replace(/,/g, '')) : NaN;
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${what}(kW)을 0 보다 큰 수로 넣어 주세요.`);
+  if (n > 1_000_000) throw new Error(`${what}이(가) 너무 큽니다.`);
+  return Math.round(n * 10) / 10;
+}
+
+const textOf = (v: unknown): string => (typeof v === 'string' ? v.normalize('NFC').trim() : '');
+
+/**
+ * 일 하나 → 바꿀 칸. 차례가 아니면 그 까닭으로 던진다(저장소에서 422). 권한은 따로 본다(canAct) — 여기는 「지금 할 수 있는 일인가」만.
+ * 실사 협력사가 태양광 참여 협력사인지는 저장소가 DB 에서 본다(지금 값이라).
+ */
+export function progressPatch(p: SiteProgress, a: ProgressAction, today: string): Partial<SiteProgress> {
+  const stage = stageOf(p);
+  switch (a.action) {
+    case 'assign': {
+      if (p.surveyedAt) throw new Error('실사 결과가 올라온 뒤에는 실사 협력사를 바꿀 수 없습니다 — 결과를 먼저 무릅니다.');
+      const org = textOf(a.org) || null;
+      if (org === p.surveyOrg) return {};
+      // 실사일은 그 협력사가 잡은 날이다 — 협력사가 바뀌면 걷는다
+      return { surveyOrg: org, surveyDate: null };
+    }
+    case 'schedule': {
+      if (p.surveyedAt) throw new Error('실사 결과가 올라온 뒤에는 실사일을 바꿀 수 없습니다 — 결과를 먼저 무릅니다.');
+      if (a.date === null) return { surveyDate: null };
+      if (!p.surveyOrg) throw new Error('실사 협력사 배정 전 — 실사일을 잡을 수 없습니다.');
+      return { surveyDate: cleanDay(a.date, '실사일', today, { future: true }) };
+    }
+    case 'result': {
+      if (p.proposedAt) throw new Error('제안 뒤에는 실사 결과가 잠깁니다 — 제안을 먼저 무릅니다.');
+      if (p.failedAt) throw new Error('계약 실패로 닫힌 현장 — 「다시 진행」을 먼저 누릅니다.');
+      if (a.result === null) return { surveyedAt: null, surveyResult: null, surveyKw: null, surveyNote: null };
+      if (!p.surveyDate) throw new Error('실사일을 잡기 전 — 결과를 올릴 수 없습니다.');
+      const result = SURVEY_RESULTS.find((r) => r === a.result);
+      if (!result) throw new Error('실사 결과(설치 가능 · 조건부 가능 · 설치 불가)를 골라 주세요.');
+      const note = textOf(a.note) || null;
+      if (note && note.length > NOTE_MAX) throw new Error(`메모는 ${NOTE_MAX}자까지입니다.`);
+      if (result === '조건부 가능' && !note) throw new Error('조건부 가능이면 조건을 적어 주세요.');
+      if (result === '설치 불가' && !note) throw new Error('설치 불가면 사유를 적어 주세요.');
+      const kw = result === '설치 불가' ? null : cleanKw(a.kw, '실사 용량');
+      // 결과를 고쳐도 올린 날은 처음 그대로 — 칸에 들어온 날이 흔들리지 않게
+      return { surveyedAt: p.surveyedAt ?? today, surveyResult: result, surveyKw: kw, surveyNote: note };
+    }
+    case 'propose': {
+      if (p.contractedAt || p.failedAt) throw new Error('계약 체결 · 실패 뒤에는 제안을 바꿀 수 없습니다 — 그것을 먼저 무릅니다.');
+      if (a.partner === null) return { partner: null, product: null, proposedAt: null };
+      if (stage !== '실사 완료' && stage !== '제안') throw new Error(stage === '설치 불가' ? '설치 불가 현장 — 제안할 수 없습니다.' : '실사 완료 전 — 제안을 적을 수 없습니다.');
+      const partner = textOf(a.partner);
+      const product = textOf(a.product);
+      if (!PROPOSAL_PRODUCTS.some((x) => x.company === partner && x.label === product)) throw new Error('사업자 · 상품을 골라 주세요.');
+      return { partner, product, proposedAt: cleanDay(a.date ?? today, '제안일', today) };
+    }
+    case 'contract': {
+      if (p.handedAt) throw new Error('사업자 접수 뒤에는 계약을 무를 수 없습니다 — 사업자 접수를 먼저 무릅니다.');
+      if (p.failedAt) throw new Error('계약 실패로 닫힌 현장 — 「다시 진행」을 먼저 누릅니다.');
+      if (a.date === null) return { contractedAt: null, contractKw: null };
+      if (!p.proposedAt) throw new Error('제안 전 — 계약 체결을 적을 수 없습니다.');
+      return { contractedAt: cleanDay(a.date, '계약일', today), contractKw: cleanKw(a.kw, '계약 용량') };
+    }
+    case 'fail': {
+      if (a.reason === null) {
+        if (!p.failedAt) return {};
+        return { failedAt: null, failReason: null };
+      }
+      if (p.handedAt) throw new Error('사업자 접수 뒤에는 계약 실패로 닫을 수 없습니다.');
+      if (!(['실사 완료', '제안', '계약 체결'] as Stage[]).includes(stage)) throw new Error('실사 완료부터 사업자 접수 전까지만 계약 실패로 닫습니다.');
+      const reason = textOf(a.reason);
+      if (!reason) throw new Error('계약 실패 사유를 적어 주세요.');
+      if (reason.length > NOTE_MAX) throw new Error(`사유는 ${NOTE_MAX}자까지입니다.`);
+      return { failedAt: today, failReason: reason };
+    }
+    case 'handover': {
+      if (a.date === null) {
+        if (p.permitAt) throw new Error('발전사업허가일이 적힌 현장 — 그것을 먼저 지웁니다.');
+        return { handedAt: null };
+      }
+      if (p.failedAt) throw new Error('계약 실패로 닫힌 현장 — 「다시 진행」을 먼저 누릅니다.');
+      if (!p.contractedAt) throw new Error('계약 체결 전 — 사업자 접수를 적을 수 없습니다.');
+      return { handedAt: cleanDay(a.date, '사업자 접수일', today) };
+    }
+    case 'build': {
+      const i = BUILD_STEPS.findIndex((s) => s.key === a.key);
+      if (i < 0) throw new Error('시공 칸을 찾지 못했습니다.');
+      const step = BUILD_STEPS[i];
+      const next = BUILD_STEPS[i + 1];
+      if (a.date === null) {
+        if (next && p[next.key]) throw new Error(`${next.label}이(가) 적힌 현장 — 그것을 먼저 지웁니다.`);
+        return { [step.key]: null };
+      }
+      const prev = i === 0 ? { label: '사업자 접수일', at: p.handedAt } : { label: BUILD_STEPS[i - 1].label, at: p[BUILD_STEPS[i - 1].key] };
+      if (!prev.at) throw new Error(`${prev.label} 전 — ${step.label}을(를) 적을 수 없습니다.`);
+      return { [step.key]: cleanDay(a.date, step.label, today) };
+    }
+  }
+}
+
+/** 받은 본문 → 일. 모르는 일이면 던진다(400) */
+export function actionOf(raw: unknown): ProgressAction {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const name = ACTION_NAMES.find((n) => n === r.action);
+  if (!name) throw new Error('무슨 일인지 모릅니다.');
+  const nul = (k: string) => (r[k] === null || r[k] === undefined || r[k] === '' ? null : r[k]);
+  switch (name) {
+    case 'assign':
+      return { action: name, org: nul('org') as string | null };
+    case 'schedule':
+    case 'contract':
+    case 'handover':
+      return { action: name, date: nul('date') as string | null, ...(name === 'contract' ? { kw: nul('kw') as number | null } : {}) } as ProgressAction;
+    case 'result':
+      return { action: name, result: nul('result') as SurveyResult | null, kw: nul('kw') as number | null, note: nul('note') as string | null };
+    case 'propose':
+      return { action: name, partner: nul('partner') as string | null, product: nul('product') as string | null, date: nul('date') as string | null };
+    case 'fail':
+      return { action: name, reason: nul('reason') as string | null };
+    case 'build': {
+      const key = BUILD_STEPS.find((s) => s.key === r.key)?.key;
+      if (!key) throw new Error('시공 칸을 찾지 못했습니다.');
+      return { action: name, key, date: nul('date') as string | null };
+    }
+  }
+}
+
+/** 감사 기록의 일 이름 — 무른 것은 「… 취소」 */
+export function actionLabel(a: ProgressAction): string {
+  switch (a.action) {
+    case 'assign':
+      return a.org ? '실사 협력사 배정' : '실사 협력사 지정 취소';
+    case 'schedule':
+      return a.date ? '실사일' : '실사일 취소';
+    case 'result':
+      return a.result ? '실사 결과' : '실사 결과 취소';
+    case 'propose':
+      return a.partner ? '제안' : '제안 취소';
+    case 'contract':
+      return a.date ? '계약 체결' : '계약 체결 취소';
+    case 'fail':
+      return a.reason ? '계약 실패' : '다시 진행';
+    case 'handover':
+      return a.date ? '사업자 접수' : '사업자 접수 취소';
+    case 'build': {
+      const step = BUILD_STEPS.find((s) => s.key === a.key)!;
+      return a.date ? step.label : `${step.label} 지움`;
+    }
+  }
+}

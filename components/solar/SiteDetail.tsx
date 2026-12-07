@@ -1,28 +1,43 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Badge, Btn, BtnLink, Confirm, Empty, PANEL, TEXT } from '@/components/ui';
+import { Btn, BtnLink, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
+import { BOARD_HREF, BOARD_LABEL, boardOf, stageOf, turnOf } from '@/lib/solar/progress';
 import { draftOf, SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
+import { kwLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteFiles from './SiteFiles';
 import SiteForm from './SiteForm';
+import SiteProgress, { type ProgressCan } from './SiteProgress';
 
 /**
- * 태양광 현장 한 곳 — 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4). 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
+ * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
+ * 실사관리 · 계약관리 · 시공관리). 머리말의 단계 · 차례가 보드 카드와 같은 말이다(내 차례면 사업 색). 되돌아가는 길은 지금 칸의 보드다.
+ * ①은 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4). 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
  * 부지 검토로 가는 길은 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=) — 상담하며 그 부지를 바로 본다.
  */
 export default function SiteDetail({
   site,
   canEdit,
+  canRemove,
+  can,
+  mine,
   orgs,
   createdByName,
   unsent = 0,
 }: {
   site: SolarSite;
-  /** 한백 관리자 · 그 현장의 담당 협력사 */
+  /** 상담 값 고치기 · 상담 첨부 — 한백 관리자 · 그 현장의 담당 협력사 */
   canEdit: boolean;
-  /** 한백 관리자에게만 — 고치기에서 담당으로 고를 태양광 참여 협력사의 소속 */
+  /** 지우기 — 한백 관리자, 담당 협력사는 실사 협력사 배정 전의 상담 접수만 */
+  canRemove: boolean;
+  /** 진행의 일과 파일 자리마다의 손 */
+  can: ProgressCan;
+  /** 지금 차례가 이 사람의 것인가 */
+  mine: boolean;
+  /** 한백 관리자에게만 — 담당 · 실사 협력사로 고를 태양광 참여 협력사의 소속 */
   orgs?: readonly string[];
   /** 접수한 사람 — 계정 이름(없으면 로그인 ID) */
   createdByName: string;
@@ -34,6 +49,9 @@ export default function SiteDetail({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stage = stageOf(site);
+  const board = boardOf(stage);
+  const turn = turnOf(site);
 
   async function remove() {
     setBusy(true);
@@ -45,7 +63,7 @@ export default function SiteDetail({
         setError(b.error ?? '지우지 못했습니다.');
         return;
       }
-      router.push('/solar/sites');
+      router.push(BOARD_HREF[board]);
       router.refresh();
     } catch {
       setError('네트워크 오류입니다. 다시 시도해주세요.');
@@ -66,58 +84,92 @@ export default function SiteDetail({
   ];
 
   return (
-    <div className="max-w-3xl">
-      <div className="mb-5 flex flex-wrap items-center gap-2">
+    <div className="max-w-4xl">
+      <Link href={BOARD_HREF[board]} className={`${TEXT.meta} hover:text-brand-800`}>
+        ← {BOARD_LABEL[board]}
+      </Link>
+      <div className="mb-1.5 mt-1 flex flex-wrap items-center gap-2">
         <h1 className="text-h1 font-black text-slate-900">{site.name}</h1>
-        <Badge tone="stage">상담</Badge>
+        <StageBadge stage={stage} size="lg" />
+        <ResultTag result={site.surveyResult} />
         <span className={`${TEXT.meta} tabular-nums`}>{site.id}</span>
       </div>
+      <p className={`mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 ${TEXT.body}`}>
+        <span>
+          담당 협력사 {site.org ? <b className="font-bold">{site.org}</b> : <Empty kind="miss" />}
+        </span>
+        <span aria-hidden className="text-slate-500">
+          →
+        </span>
+        <span>
+          실사 협력사 {site.surveyOrg ? <b className="font-bold">{site.surveyOrg}</b> : <Empty kind="miss" />}
+        </span>
+        {turn && (
+          <span className={`ml-2 ${mine ? 'font-black text-brand-700' : 'font-semibold text-slate-600'}`}>
+            차례 · {whoOf(turn.who, site)} — {turn.what}
+          </span>
+        )}
+      </p>
 
-      <div className={`${PANEL} p-5`}>
-        {editing ? (
-          <SiteForm siteId={site.id} initial={draftOf(site)} orgs={orgs} onDone={() => setEditing(false)} />
-        ) : (
-          <>
-            <dl className="grid grid-cols-[6.5rem_1fr] gap-x-4 gap-y-2.5">
-              {facts.map(([label, value]) => (
-                <div key={label} className="contents">
-                  <dt className={TEXT.label}>{label}</dt>
-                  <dd className={TEXT.body}>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <SiteFiles siteId={site.id} files={site.files} canEdit={canEdit} unsent={unsent} />
-            </div>
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <p className={TEXT.label}>상담 메모</p>
-              <p className={`mt-1.5 whitespace-pre-line ${TEXT.body}`}>{site.memo ?? <Empty kind="wait" />}</p>
-            </div>
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <BtnLink kind="do" size="md" href={review}>
-                부지 검토
-              </BtnLink>
-              {canEdit && (
-                <Btn kind="quiet" onClick={() => setEditing(true)}>
+      <div className="grid gap-4">
+        {/* ① 상담 */}
+        <section className={`${PANEL} p-5`}>
+          <SectionHead
+            step={1}
+            title="상담"
+            action={
+              canEdit && !editing ? (
+                <Btn kind="quiet" size="sm" onClick={() => setEditing(true)}>
                   수정
                 </Btn>
-              )}
-              {canEdit && (
-                <span className="ml-auto">
-                  <Btn kind="undo" onClick={() => setAsking(true)}>
-                    현장 지우기
-                  </Btn>
-                </span>
-              )}
-            </div>
-          </>
-        )}
+              ) : undefined
+            }
+          />
+          <div className="mt-3">
+            {editing ? (
+              <SiteForm siteId={site.id} initial={draftOf(site)} orgs={orgs} onDone={() => setEditing(false)} />
+            ) : (
+              <>
+                <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2.5">
+                  {facts.map(([label, value]) => (
+                    <div key={label} className="contents">
+                      <dt className={TEXT.label}>{label}</dt>
+                      <dd className={TEXT.body}>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {site.review && <ReviewSnapshot site={site} />}
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <SiteFiles siteId={site.id} files={site.files} canEdit={can.files.consult} unsent={unsent} />
+                </div>
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <p className={TEXT.label}>상담 메모</p>
+                  <p className={`mt-1.5 whitespace-pre-line ${TEXT.body}`}>{site.memo ?? <Empty kind="wait" />}</p>
+                </div>
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  <BtnLink kind="side" size="md" href={review}>
+                    부지 검토
+                  </BtnLink>
+                  {canRemove && (
+                    <span className="ml-auto">
+                      <Btn kind="undo" onClick={() => setAsking(true)}>
+                        현장 지우기
+                      </Btn>
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+
+        <SiteProgress site={site} can={can} orgs={orgs} />
       </div>
 
       <Confirm
         open={asking}
         title={`${site.name} 을(를) 지울까요?`}
-        detail={`${site.id} 의 상담 기록이 사라집니다. 번호는 다시 쓰지 않습니다.`}
+        detail={`${site.id} 의 기록과 파일이 사라집니다. 번호는 다시 쓰지 않습니다.`}
         confirmLabel="지우기"
         busy={busy}
         busyLabel="지우는 중…"
@@ -128,6 +180,37 @@ export default function SiteDetail({
           setError(null);
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * 부지 검토에서 넣은 현장 — 그때의 판정 · 용량 · 계통 한 줄(lib/solar/sites SiteReview). 검토는 DB 에 안 남아 넣을 때 적어 둔 것이다 —
+ * 지금 다시 보려면 밑의 「부지 검토」가 그 주소로 다시 돈다.
+ */
+function ReviewSnapshot({ site }: { site: SolarSite }) {
+  const r = site.review!;
+  return (
+    <div className="mt-4 border-t border-slate-100 pt-4">
+      <GroupHead title="부지 검토" meta={`${dayOf(new Date(r.checkedAt))} 검토`} />
+      <dl className="mt-2 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2">
+        <dt className={TEXT.label}>판정</dt>
+        <dd className={`${TEXT.body} flex flex-wrap items-center gap-2`}>
+          <Tag tone={reviewTone(r.verdict)}>{r.verdict}</Tag>
+          {r.because.length > 0 && <span>{r.because.join(' · ')}</span>}
+        </dd>
+        <dt className={TEXT.label}>설치 가능 용량</dt>
+        <dd className={TEXT.body}>
+          {r.capacityKw !== null ? <b className="font-bold tabular-nums">{kwLabel(r.capacityKw)}</b> : <Empty kind="wait" />}
+          {(r.basis || r.areaM2 !== null) && (
+            <span className={`ml-2 ${TEXT.meta}`}>
+              {[r.basis, r.areaM2 !== null && `${r.areaM2.toLocaleString('ko-KR')}㎡`].filter(Boolean).join(' · ')}
+            </span>
+          )}
+        </dd>
+        <dt className={TEXT.label}>계통</dt>
+        <dd className={TEXT.body}>{r.grid ?? <Empty kind="wait" />}</dd>
+      </dl>
     </div>
   );
 }

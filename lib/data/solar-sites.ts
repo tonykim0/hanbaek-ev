@@ -5,22 +5,42 @@
  * 같이 쓰는 것은 바탕까지: 계정 · 감사 기록(audit_log, 현장 칸은 비우고 action 에 「태양광 SL-…」).
  *
  * ★누가 무엇을★
- *   보기   한백의 눈(관리자 · 열람 전용)은 전부, 협력사는 제 소속의 현장만 — 남의 현장은 「없다」로 답한다(있는지도 안 알린다)
+ *   보기   한백의 눈(관리자 · 열람 전용)은 전부, 협력사는 제 소속이 담당이거나 실사 협력사인 현장만 — 남의 현장은 「없다」로 답한다
+ *          (있는지도 안 알린다)
  *   접수   태양광 참여를 켠 협력사 — 제 계정의 소속이 담당이 된다(보낸 org 는 안 본다).
  *          한백 관리자 — 담당 협력사를 ★태양광 참여 협력사 중에서 골라야★ 한다(한백 지시 2026-11-03 「한백 직접은 없어」 ·
  *          11-04 「한백도 접수하게해줘」 — 그 사이 하루는 한백이 아예 접수하지 못했다)
- *   고치기 · 지우기   한백 관리자, 또는 그 현장의 담당 협력사 — 담당 협력사를 바꾸는 것은 한백 관리자만(고른 것을 되돌릴 길)
+ *   고치기 · 지우기   한백 관리자, 또는 그 현장의 담당 협력사 — 담당 협력사를 바꾸는 것은 한백 관리자만(고른 것을 되돌릴 길).
+ *          담당 협력사가 지우는 것은 실사 협력사가 배정되기 전뿐이다(그 뒤의 기록은 한백만 걷는다)
+ *   진행   실사 협력사 배정 · 제안 · 사업자 접수는 한백 관리자, 실사 일정 · 결과는 실사 협력사, 계약 · 시공은 담당 협력사(2026-12-07 ·
+ *          lib/solar/progress — 무엇을 언제 할 수 있는지도 거기서 본다). 파일은 자리마다 같은 쪽이 올리고 뺀다(실사보고서는 실사 협력사)
  * 열람 전용의 쓰기는 쓰기 껍데기(lib/api/write-route)가 먼저 막는다. 참여 여부는 여기서 한 번 더 DB 에서 읽는다 —
  * 껍데기가 넘긴 actor 에는 그 값이 없고, 계정설정에서 방금 끈 계정이 쓰면 안 된다.
  */
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
 import { solarSites, users } from '@/lib/db/schema';
 import { isHanbaek } from '@/lib/roles';
 import { today } from '@/lib/date';
 import type { Actor, Viewer } from '@/lib/auth/types';
-import { cleanSiteInput, siteFilePrefix, siteIdOf, type SiteFile, type SiteInput, type SiteKind, type SolarSite } from '@/lib/solar/sites';
+import {
+  actionLabel,
+  actionOf,
+  ACTION_SIDE,
+  canAct,
+  END_STAGES,
+  FILE_SLOT_LABEL,
+  fileSlotOf,
+  progressPatch,
+  sidesOf,
+  slotSide,
+  stageOf,
+  type FileSlot,
+  type SiteProgress,
+  type SurveyResult,
+} from '@/lib/solar/progress';
+import { cleanReview, cleanSiteInput, siteFilePrefix, siteIdOf, type SiteFile, type SiteInput, type SiteKind, type SolarSite } from '@/lib/solar/sites';
 
 /** 남의 현장 · 없는 현장 — 같은 말로 답한다 */
 export const SITE_NOT_FOUND = '그 현장을 찾지 못했습니다.';
@@ -40,11 +60,48 @@ const siteOf = (r: Row): SolarSite => ({
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt ? r.updatedAt.toISOString() : null,
   files: r.files ?? [],
+  review: r.review ?? null,
+  surveyOrg: r.surveyOrg,
+  surveyDate: r.surveyDate,
+  surveyedAt: r.surveyedAt,
+  surveyResult: r.surveyResult as SurveyResult | null,
+  surveyKw: r.surveyKw,
+  surveyNote: r.surveyNote,
+  partner: r.partner,
+  product: r.product,
+  proposedAt: r.proposedAt,
+  contractedAt: r.contractedAt,
+  contractKw: r.contractKw,
+  handedAt: r.handedAt,
+  failedAt: r.failedAt,
+  failReason: r.failReason,
+  permitAt: r.permitAt,
+  gridAt: r.gridAt,
+  startAt: r.startAt,
+  installedAt: r.installedAt,
+  inspectedAt: r.inspectedAt,
+  operatingAt: r.operatingAt,
 });
 
-/** 그 사람이 이 현장을 보는가 — 한백은 전부, 협력사는 제 소속 */
-const sees = (viewer: Viewer, site: { org: string | null }): boolean =>
-  isHanbaek(viewer.role) || (!!viewer.org && site.org === viewer.org);
+/** 부지 검토에서 넣으려는 부지가 이미 진행 중이면 — 라우트가 { id, existing: true } 로 답한다(화면이 그 현장으로 잇는다) */
+export class DuplicateSiteError extends Error {
+  constructor(public siteId: string) {
+    super(`이미 ${siteId} 로 넣은 부지입니다.`);
+  }
+}
+
+/** 감사 기록의 파일 이름 — 상담 첨부는 그전 기록과 같은 「파일」, 다른 자리는 그 이름(실사보고서 · 계약서 · 시공 서류) */
+const auditFileName = (slot: unknown): string => {
+  const s = fileSlotOf(slot);
+  return s === 'consult' ? '파일' : FILE_SLOT_LABEL[s];
+};
+
+/** 맡은 쪽이 아닐 때의 말 */
+const SIDE_REFUSAL = { hanbaek: '한백만 하는 일입니다.', surveyor: '실사 협력사가 하는 일입니다.', owner: '담당 협력사가 하는 일입니다.' } as const;
+
+/** 그 사람이 이 현장을 보는가 — 한백은 전부, 협력사는 제 소속이 담당이거나 실사 협력사인 현장 */
+const sees = (viewer: Viewer, site: { org: string | null; surveyOrg: string | null }): boolean =>
+  isHanbaek(viewer.role) || (!!viewer.org && (site.org === viewer.org || site.surveyOrg === viewer.org));
 
 /** 쓰는 사람이 태양광에 참여하는가 — 한백 관리자는 늘, 협력사는 users.solar 를 지금 값으로 */
 async function participates(actor: Actor): Promise<boolean> {
@@ -54,11 +111,15 @@ async function participates(actor: Actor): Promise<boolean> {
   return !!row && row.active && row.solar;
 }
 
-/** 고치기 · 지우기 — 한백 관리자, 또는 그 현장의 담당 협력사(참여 중일 때) */
-async function editable(id: string, actor: Actor): Promise<Row> {
+/**
+ * 고치기 · 지우기 · 파일 — 한백 관리자, 또는 그 현장에서 그 쪽을 맡은 협력사(참여 중일 때). 쪽은 담당(기본 정보 · 상담 첨부 · 계약서 ·
+ * 시공 서류)과 실사(실사보고서)다. 실사만 맡은 협력사가 기본 정보를 고치려 하면 「담당 협력사가 하는 일」로 막는다.
+ */
+async function editable(id: string, actor: Actor, side: 'owner' | 'surveyor' = 'owner'): Promise<Row> {
   const [row] = await getDb().select().from(solarSites).where(eq(solarSites.id, id)).limit(1);
   if (!row || !sees(actor, row)) throw new Error(SITE_NOT_FOUND);
   if (actor.role !== 'admin' && !(await participates(actor))) throw new Error('태양광에 참여하는 계정만 고칠 수 있습니다.');
+  if (!sidesOf(actor, row)[side]) throw new Error(SIDE_REFUSAL[side]);
   return row;
 }
 
@@ -78,11 +139,13 @@ async function partnerOrgsNow(): Promise<string[]> {
   return rows.map((r) => r.org!).filter((o) => o.trim()).sort((a, b) => a.localeCompare(b, 'ko'));
 }
 
-/** 한백이 고른 담당 — 태양광 참여 협력사의 소속 그대로여야 한다(비우면 「한백 직접」이 되는데 그것은 없다) */
-async function assignableOrg(raw: unknown): Promise<string> {
+/** 한백이 고른 담당 · 실사 협력사 — 태양광 참여 협력사의 소속 그대로여야 한다(비우면 「한백 직접」이 되는데 그것은 없다) */
+async function assignableOrg(raw: unknown, what = '담당 협력사'): Promise<string> {
   const org = typeof raw === 'string' ? raw.normalize('NFC').trim() : '';
-  if (!org) throw new Error('담당 협력사를 골라 주세요 — 태양광 참여 협력사 중에서 고릅니다.');
-  if (!(await partnerOrgsNow()).includes(org)) throw new Error(`${org} 은(는) 태양광 참여 협력사가 아닙니다 — 계정설정에서 「태양광」을 켜야 담당이 됩니다.`);
+  if (!org) throw new Error(`${what}를 골라 주세요 — 태양광 참여 협력사 중에서 고릅니다.`);
+  if (!(await partnerOrgsNow()).includes(org)) {
+    throw new Error(`${org} 은(는) 태양광 참여 협력사가 아닙니다 — 계정설정에서 「태양광」을 켜야 ${what === '담당 협력사' ? '담당이' : '실사 협력사가'} 됩니다.`);
+  }
   return org;
 }
 
@@ -93,7 +156,11 @@ export const solarSiteStore = {
       return (await getDb().select().from(solarSites).orderBy(desc(solarSites.createdAt))).map(siteOf);
     }
     if (!viewer.org) return [];
-    const rows = await getDb().select().from(solarSites).where(eq(solarSites.org, viewer.org)).orderBy(desc(solarSites.createdAt));
+    const rows = await getDb()
+      .select()
+      .from(solarSites)
+      .where(or(eq(solarSites.org, viewer.org), eq(solarSites.surveyOrg, viewer.org)))
+      .orderBy(desc(solarSites.createdAt));
     return rows.map(siteOf);
   },
 
@@ -119,20 +186,36 @@ export const solarSiteStore = {
     const input = cleanSiteInput(raw);
     const org = actor.role === 'admin' ? await assignableOrg((raw as { org?: unknown } | null)?.org) : actor.org;
     if (!org) throw new Error('소속이 없는 계정은 접수할 수 없습니다.');
+    const review = cleanReview((raw as { review?: unknown } | null)?.review);
 
     const db = getDb();
     return db.transaction(async (tx) => {
+      if (review) {
+        /*
+         * 부지 검토에서 바로 넣을 때 — 같은 주소 · 형태가 진행 중이면 넣지 않고 그 현장으로 잇는다(검토 화면에서 두 번 누르는 일이
+         * 흔하다). 볼 수 있는 현장만 본다(남의 현장이 있다는 것을 알리지 않는다) · 끝 칸(설치 불가 · 계약 실패 · 상업운전)은 다시 넣는다.
+         * 상담 접수 폼은 이 검사를 안 한다 — 같은 주소의 다른 건물을 사람이 따로 적는 길이다.
+         */
+        // 같은 부지를 두 창에서 같이 넣어도 하나만 선다 — 주소 · 형태마다 잠그고 본다(잠금 없이는 둘 다 「없음」을 본다)
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hb_solar_site:${input.kind}:${input.address}`}))`);
+        const same = await tx
+          .select()
+          .from(solarSites)
+          .where(and(eq(solarSites.address, input.address), eq(solarSites.kind, input.kind)));
+        const open = same.map(siteOf).find((x) => sees(actor, x) && !END_STAGES.includes(stageOf(x)));
+        if (open) throw new DuplicateSiteError(open.id);
+      }
       const [{ n }] = await tx.execute<{ n: string }>(sql`select nextval('solar_sites_seq') as n`);
       const id = siteIdOf(Number(today().slice(0, 4)), Number(n));
       const [row] = await tx
         .insert(solarSites)
-        .values({ id, ...input, org, createdBy: actor.id })
+        .values({ id, ...input, org, review, createdBy: actor.id })
         .returning();
       await writeAudit(tx, {
         projectId: null,
         actor,
         action: `태양광 ${id}`,
-        field: '상담 접수',
+        field: review ? '부지 검토에서 넣음' : '상담 접수',
         newValue: `${input.name} · ${input.address}${actor.role === 'admin' ? ` · 담당 ${org}` : ''}`,
       });
       return siteOf(row);
@@ -174,6 +257,10 @@ export const solarSiteStore = {
   async remove(id: string, actor: Actor): Promise<string[]> {
     if (!hasDatabase()) throw new Error(NO_DB);
     const row = await editable(id, actor);
+    // 실사 협력사가 배정된 뒤의 기록(실사 · 계약 · 시공)은 한백만 걷는다 — 협력사가 지우면 다른 쪽이 한 일까지 사라진다
+    if (actor.role !== 'admin' && (row.surveyOrg || stageOf(siteOf(row)) !== '상담 접수')) {
+      throw new Error('실사 협력사가 배정된 현장은 한백만 지웁니다.');
+    }
     const db = getDb();
     await db.transaction(async (tx) => {
       await tx.delete(solarSites).where(eq(solarSites.id, id));
@@ -182,10 +269,44 @@ export const solarSiteStore = {
     return (row.files ?? []).map((f) => f.url);
   },
 
-  /** 고칠 수 있는가만 본다 — 올리기 토큰을 내주기 전에(토큰 발급은 기록을 안 남긴다) */
-  async assertEditable(id: string, actor: Actor): Promise<void> {
+  /** 그 자리에 올릴 수 있는가만 본다 — 올리기 토큰을 내주기 전에(토큰 발급은 기록을 안 남긴다) */
+  async assertEditable(id: string, actor: Actor, slot: FileSlot = 'consult'): Promise<void> {
     if (!hasDatabase()) throw new Error(NO_DB);
-    await editable(id, actor);
+    await editable(id, actor, slotSide(slot));
+  },
+
+  /**
+   * 진행 — 일 하나(lib/solar/progress ProgressAction). 줄을 잠그고 지금 값으로 판정한다(두 사람이 같은 칸을 동시에 옮기지 않게).
+   * 맡은 쪽이 아니면 「찾지 못했습니다」가 아니라 그 쪽의 말로 막는다(볼 수 있는 현장이니까). 실사 협력사는 태양광 참여 협력사여야 한다.
+   */
+  async progress(id: string, raw: unknown, actor: Actor): Promise<void> {
+    if (!hasDatabase()) throw new Error(NO_DB);
+    const action = actionOf(raw);
+    if (actor.role !== 'admin' && !(await participates(actor))) throw new Error('태양광에 참여하는 계정만 고칠 수 있습니다.');
+    const surveyOrg = action.action === 'assign' && action.org !== null ? await assignableOrg(action.org, '실사 협력사') : null;
+    const db = getDb();
+    await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(solarSites).where(eq(solarSites.id, id)).for('update').limit(1);
+      if (!row || !sees(actor, row)) throw new Error(SITE_NOT_FOUND);
+      if (!canAct(actor, row, action.action)) throw new Error(SIDE_REFUSAL[ACTION_SIDE[action.action]]);
+      const before = siteOf(row);
+      const patch = progressPatch(before, action.action === 'assign' ? { ...action, org: surveyOrg } : action, today());
+      const keys = (Object.keys(patch) as (keyof SiteProgress)[]).filter((k) => patch[k] !== before[k]);
+      if (keys.length === 0) return;
+      await tx
+        .update(solarSites)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(solarSites.id, id));
+      const show = (v: unknown) => (v === null || v === undefined ? null : String(v));
+      await writeAudit(tx, {
+        projectId: null,
+        actor,
+        action: `태양광 ${id}`,
+        field: actionLabel(action),
+        oldValue: keys.map((k) => show(before[k])).filter(Boolean).join(' · ') || null,
+        newValue: keys.map((k) => show(patch[k])).filter(Boolean).join(' · ') || null,
+      });
+    });
   },
 
   /**
@@ -195,7 +316,7 @@ export const solarSiteStore = {
    */
   async attachFile(id: string, file: SiteFile, actor: Actor): Promise<{ already: boolean }> {
     if (!hasDatabase()) throw new Error(NO_DB);
-    await editable(id, actor);
+    await editable(id, actor, slotSide(fileSlotOf(file.slot)));
     if (!new URL(file.url).pathname.replace(/^\//, '').startsWith(siteFilePrefix(id))) throw new Error('파일 자리가 이 현장이 아닙니다.');
     const db = getDb();
     return db.transaction(async (tx) => {
@@ -206,7 +327,7 @@ export const solarSiteStore = {
         .where(sql`${solarSites.id} = ${id} and not (${solarSites.files} @> ${JSON.stringify([{ url: file.url }])}::jsonb)`)
         .returning({ id: solarSites.id });
       if (hit.length === 0) return { already: true };
-      await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: '파일 올림', newValue: file.name });
+      await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: `${auditFileName(file.slot)} 올림`, newValue: file.name });
       return { already: false };
     });
   },
@@ -214,7 +335,10 @@ export const solarSiteStore = {
   /** 파일 한 장 빼기 — 기록에서 먼저 뺀다(라우트가 그 뒤에 Blob 을 걷는다). 그 현장에 없는 주소면 말로 막는다 */
   async removeFile(id: string, url: string, actor: Actor): Promise<SiteFile> {
     if (!hasDatabase()) throw new Error(NO_DB);
-    const row = await editable(id, actor);
+    const [found] = await getDb().select().from(solarSites).where(eq(solarSites.id, id)).limit(1);
+    const hit = found && sees(actor, found) ? (found.files ?? []).find((f) => f.url === url) : undefined;
+    // 그 파일의 자리를 맡은 쪽만 뺀다 — 실사보고서는 실사 협력사, 나머지는 담당 협력사
+    const row = await editable(id, actor, slotSide(fileSlotOf(hit?.slot)));
     const gone = (row.files ?? []).find((f) => f.url === url);
     if (!gone) throw new Error('그 파일이 이 현장에 없습니다.');
     const db = getDb();
@@ -226,7 +350,7 @@ export const solarSiteStore = {
           updatedAt: new Date(),
         })
         .where(eq(solarSites.id, id));
-      await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: '파일 뺌', oldValue: gone.name });
+      await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: `${auditFileName(gone.slot)} 뺌`, oldValue: gone.name });
     });
     return gone;
   },

@@ -1,0 +1,162 @@
+/**
+ * 태양광 진행 보드 — 실사관리 · 계약관리 · 시공관리 세 화면이 같은 칸 모양 · 같은 카드를 쓴다 (한백 지시 2026-12-07 「실사관리 /
+ * 계약관리 / 시공관리로 나눠줘. 태양광 공정에 맞춰서」 · 전기차 실사관리 보드를 본떴다).
+ *
+ * 칸은 사람이 한 일에서 셈한다(lib/solar/progress stageOf) — 카드를 끌어 옮기지 않는다. 「사업자 접수」는 계약의 끝이자 시공의
+ * 시작이라 계약관리 · 시공관리 두 보드에 같이 선다. 칸 안은 오래 머문 것이 위(정체가 먼저 눈에 걸린다), 끝 칸은 최근 것이 위이고
+ * 최근 30장만 세운다(쌓이기만 하는 칸 — 건수는 머리에 다 센다).
+ *
+ * ★카드는 아이콘이 붙은 칸이다★(전기차 보드 2026-12-02 「카드 안에 다 줄글이고 텍스트여서 보기 어렵다」와 같은 꼴): 이름(+ 머문 날) →
+ * 주소 → 칸(사업자 · 상품 / 용량 / 협력사) → 꼬리표 → 차례. 차례는 내 차례면 사업 색. 훅이 없어 서버 화면이 그대로 그린다.
+ */
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { IcBuilding, IcClock, IcHourglass, IcListChecks, IcSun, IcUsers } from '@/components/icons';
+import { Tag, TEXT } from '@/components/ui';
+import { elapsedLabel } from '@/lib/date';
+import {
+  BOARD_STAGES, END_STAGES, isMyTurn, stageOf, stageSince, turnOf, type Board, type ProgressViewer, type Stage,
+} from '@/lib/solar/progress';
+import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
+import { dayLabel, kwLabel, ResultTag, reviewTone, whoOf } from './progress-bits';
+
+/** 끝 칸에 세우는 카드 수 — 넘는 것은 머리의 건수와 칸 밑 한 줄로 */
+const END_CAP = 30;
+
+export default function SiteBoard({ board, sites, viewer }: { board: Board; sites: SolarSite[]; viewer: ProgressViewer }) {
+  const stages = BOARD_STAGES[board];
+  const byStage = new Map<Stage, SolarSite[]>(stages.map((s) => [s, []]));
+  for (const s of sites) byStage.get(stageOf(s))?.push(s);
+  for (const [stage, list] of byStage) {
+    const ended = END_STAGES.includes(stage);
+    list.sort((a, b) => (ended ? stageSince(b).localeCompare(stageSince(a)) : stageSince(a).localeCompare(stageSince(b))));
+  }
+
+  return (
+    <div className="-mx-5 overflow-x-auto px-5 pb-1 sm:-mx-7 sm:px-7">
+      <div className="grid min-h-[24rem] gap-3" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(176px, 1fr))` }}>
+        {stages.map((stage) => {
+          const here = byStage.get(stage)!;
+          const ended = END_STAGES.includes(stage);
+          const shown = ended ? here.slice(0, END_CAP) : here;
+          return (
+            <section key={stage} aria-label={stage} className="flex min-w-0 flex-col rounded-panel border border-slate-200 bg-slate-50/60 p-2.5">
+              <header className="flex items-baseline justify-between gap-2 px-1.5 pb-2">
+                <h3 className="text-base font-black tracking-[-0.01em] text-slate-800">{stage}</h3>
+                <span className={`text-lead font-black tabular-nums ${here.length ? 'text-slate-800' : 'text-slate-500'}`}>{here.length}</span>
+              </header>
+              {here.length === 0 ? (
+                <p className="flex flex-1 items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-500">0건</p>
+              ) : (
+                <ul className="flex flex-col gap-2.5">
+                  {shown.map((s) => (
+                    <li key={s.id}>
+                      <Card s={s} board={board} viewer={viewer} />
+                    </li>
+                  ))}
+                  {here.length > shown.length && <li className={`px-1.5 ${TEXT.meta}`}>최근 {shown.length}건 · 모두 {here.length}건</li>}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** 줄머리 아이콘 + 값 — 무엇의 칸인지는 화면 읽기에 이름으로 준다(아이콘은 aria-hidden · 전기차 보드의 Fact 와 같다) */
+function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-start gap-1">
+      <span className="mt-px text-slate-500">{icon}</span>
+      <span className="sr-only">{label}</span>
+      <span className="min-w-0 break-keep">{children}</span>
+    </span>
+  );
+}
+
+/** 넣어야 하는데 안 넣은 값 — 노랑(화면 규칙 10 「미지정」) */
+function Unset({ children }: { children: ReactNode }) {
+  return <span className="font-bold text-amber-700">{children}</span>;
+}
+
+function Card({ s, board, viewer }: { s: SolarSite; board: Board; viewer: ProgressViewer }) {
+  const stage = stageOf(s);
+  const turn = turnOf(s);
+  const mine = isMyTurn(viewer, s);
+  const ended = END_STAGES.includes(stage);
+  // 실사 예정의 실사일은 앞날일 수 있다 — 그때는 머문 날 대신 실사일 꼬리표가 말한다
+  const since = ended ? null : elapsedLabel(stageSince(s));
+  // 용량은 가장 뒤에 정해진 것 하나 — 계약 → 실사 → 부지 검토(같은 값을 두 번 적지 않는다)
+  const kw =
+    s.contractKw !== null ? `계약 ${kwLabel(s.contractKw)}`
+    : s.surveyKw !== null ? `실사 ${kwLabel(s.surveyKw)}`
+    : s.review?.capacityKw ? `검토 ${kwLabel(s.review.capacityKw)}`
+    : null;
+  // 협력사 줄 — 실사관리는 「담당 → 실사 협력사」, 그 뒤 보드는 담당만(제 현장이면 안 적는다 — 카드마다 제 이름이 선다)
+  const people =
+    board === 'survey' ? (
+      <Fact icon={<IcUsers />} label="담당 협력사 → 실사 협력사">
+        {s.org ?? <Unset>담당 미지정</Unset>}
+        <span aria-hidden className="text-slate-500"> → </span>
+        {s.surveyOrg ?? <Unset>실사 협력사 미지정</Unset>}
+      </Fact>
+    ) : !viewer.org || viewer.org !== s.org ? (
+      <Fact icon={<IcUsers />} label="담당 협력사">
+        {s.org ?? <Unset>담당 미지정</Unset>}
+      </Fact>
+    ) : null;
+
+  return (
+    <Link
+      href={`/solar/sites/${s.id}`}
+      className="block rounded-box border border-slate-200 bg-white p-3 transition hover:border-brand-300 hover:bg-brand-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+    >
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 break-keep text-lead font-bold leading-snug text-slate-900">{s.name}</p>
+        {since && (
+          <span className="inline-flex shrink-0 items-center gap-0.5 pt-0.5 text-tiny font-semibold tabular-nums text-slate-500" title="이 칸에 머문 날">
+            <IcClock />
+            {since}
+          </span>
+        )}
+      </div>
+      <p className="mt-0.5 truncate text-tiny text-slate-500">{s.address}</p>
+      <div className="mt-2 flex flex-col gap-1 text-tiny leading-snug text-slate-600">
+        {s.partner && (
+          <Fact icon={<IcBuilding />} label="사업자 · 상품">
+            {s.partner}
+            <span aria-hidden className="text-slate-500"> · </span>
+            <b className="font-bold text-slate-800">{s.product}</b>
+          </Fact>
+        )}
+        {kw && (
+          <Fact icon={<IcSun />} label="용량">
+            {kw}
+          </Fact>
+        )}
+        {people}
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-1">
+        <Tag>{SITE_KIND_LABEL[s.kind]}</Tag>
+        {/* 부지 검토 판정은 실사 결과가 서기 전까지만 — 결과가 서면 그것이 이 부지의 답이다 */}
+        {board === 'survey' && !s.surveyedAt && s.review && <Tag tone={reviewTone(s.review.verdict)}>검토 {s.review.verdict}</Tag>}
+        {stage === '실사 예정' && s.surveyDate && <Tag tone="stage">실사 {dayLabel(s.surveyDate)}</Tag>}
+        {(board === 'survey' || s.surveyResult === '조건부 가능') && <ResultTag result={s.surveyResult} />}
+      </div>
+      {turn && (
+        <p
+          className={`mt-2.5 flex items-start gap-1 border-t border-slate-100 pt-2.5 text-tiny leading-snug ${
+            mine ? 'font-black text-brand-700' : 'font-semibold text-slate-600'
+          }`}
+        >
+          {mine ? <IcListChecks className="mt-px h-3 w-3 shrink-0" /> : <IcHourglass className="mt-px h-3 w-3 shrink-0" />}
+          <span className="min-w-0">
+            {whoOf(turn.who, s)} · {turn.what}
+          </span>
+        </p>
+      )}
+    </Link>
+  );
+}

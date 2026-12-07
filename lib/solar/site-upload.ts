@@ -6,17 +6,18 @@
  * 실패하면 그 까닭(한글)을 던진다 — 부르는 쪽이 누른 자리 옆에 띄운다.
  */
 import { docContentType } from '@/types/project';
+import type { FileSlot } from './progress';
 import { SITE_FILE_MAX_BYTES, siteFilePathname } from './sites';
 import { BLOB_ACCESS } from '@/lib/blob/path';
 
 const mb = (n: number) => Math.round((n / 1024 / 1024) * 10) / 10;
 
-export async function uploadSiteFile(siteId: string, file: File, onPct?: (pct: number) => void): Promise<void> {
+export async function uploadSiteFile(siteId: string, file: File, onPct?: (pct: number) => void, slot: FileSlot = 'consult'): Promise<void> {
   if (file.size > SITE_FILE_MAX_BYTES) throw new Error(`${file.name} — ${mb(file.size)}MB · ${mb(SITE_FILE_MAX_BYTES)}MB 까지입니다.`);
   const pathname = siteFilePathname(siteId, file.name);
   const json = { 'Content-Type': 'application/json' };
 
-  const t = await fetch(`/api/solar/sites/${siteId}/files?step=token`, { method: 'POST', headers: json, body: JSON.stringify({ pathname }) });
+  const t = await fetch(`/api/solar/sites/${siteId}/files?step=token`, { method: 'POST', headers: json, body: JSON.stringify({ pathname, slot }) });
   const tb = (await t.json().catch(() => ({}))) as { token?: string; error?: string };
   if (!t.ok || !tb.token) throw new Error(tb.error ?? '업로드 준비에 실패했습니다.');
 
@@ -29,7 +30,7 @@ export async function uploadSiteFile(siteId: string, file: File, onPct?: (pct: n
     onUploadProgress: ({ percentage }) => onPct?.(Math.round(percentage)),
   });
 
-  const c = await fetch(`/api/solar/sites/${siteId}/files`, { method: 'POST', headers: json, body: JSON.stringify({ blobUrl: blob.url, filename: file.name }) });
+  const c = await fetch(`/api/solar/sites/${siteId}/files`, { method: 'POST', headers: json, body: JSON.stringify({ blobUrl: blob.url, filename: file.name, slot }) });
   if (!c.ok) {
     const cb = (await c.json().catch(() => ({}))) as { error?: string };
     throw new Error(cb.error ?? '올린 파일을 현장에 붙이지 못했습니다.');

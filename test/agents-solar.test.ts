@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { solarBriefOf, solarHeadlineOf, SOLAR_SITE_LIMIT, type SolarScopeData } from '@/lib/agents/solar-brief';
 import { toolsOf } from '@/lib/agents/brain';
 import { roleLineOf } from '@/components/agents/status';
+import { EMPTY_PROGRESS } from '@/lib/solar/progress';
 import type { SolarSite } from '@/lib/solar/sites';
 import type { Agent } from '@/types/agents';
 import { AGENT_KIND_LABEL, agentAuditKey, isCounterpart } from '@/types/agents';
@@ -18,6 +19,8 @@ const TODAY = '2026-11-04';
 
 function site(n: number, over: Partial<SolarSite> = {}): SolarSite {
   return {
+    ...EMPTY_PROGRESS,
+    review: null,
     id: `SL-2026-${String(n).padStart(3, '0')}`,
     name: `현장 ${n}`,
     address: `경기 화성시 ${n}`,
@@ -51,9 +54,9 @@ describe('태양광 담당이 읽는 자료', () => {
   it('사업자 담당은 전체 현장을 받되, 현장에 사업자가 안 적힌다고 듣는다', () => {
     const text = solarBriefOf(HENERGY, data);
     expect(text).toContain('[태양광 현장 — 2026-11-04 콘솔 기준 · 상담 접수한 현장 전체 3곳]');
-    expect(text).toContain('현장에는 아직 사업자가 적히지 않는다');
-    expect(text).toContain('그중 에이치에너지의 현장은');
-    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
+    expect(text).toContain('현장의 사업자는 제안부터 적힌다');
+    expect(text).toContain('사업자가 에이치에너지인 줄이 이 사업자의 현장이고');
+    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 접수 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
     expect(text).toContain('담당 협력사 미지정');
     /* 연락처는 싣지 않는다 — 에이전트가 쓸 일이 없다 */
     expect(text).not.toContain('010-0000-0000');
@@ -70,6 +73,13 @@ describe('태양광 담당이 읽는 자료', () => {
     const text = solarBriefOf(PLAN, data);
     expect(text).toContain('월별 상담 접수 (최근 12개월): 2026-10 2곳 · 2026-11 1곳');
     expect(text).toContain('누적 3곳 — 형태: 지붕형 2곳 · 지상형 1곳 · 담당 협력사: 미지정 1곳 · 보승이앤씨 1곳 · 에코일렉 1곳');
+    expect(text).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 접수 3곳');
+  });
+
+  it('진행한 현장은 단계 · 사업자 · 용량을 싣는다 — 사업자 담당이 제 현장을 가린다', () => {
+    const done = site(9, { surveyOrg: '에코일렉', surveyDate: '2026-11-10', surveyedAt: '2026-11-10', surveyResult: '설치 가능', surveyKw: 120, partner: '에이치에너지', product: '모햇', proposedAt: '2026-11-12' });
+    expect(solarBriefOf(HENERGY, { today: TODAY, sites: [done] })).toContain('| 단계 제안 | 사업자 에이치에너지 모햇 | 실사 120kW |');
+    expect(solarBriefOf(PLAN, { today: TODAY, sites: [done, site(1)] })).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 접수 1곳 · 제안 1곳');
   });
 
   it('정산은 태양광 정산 기록이 콘솔에 없다고 듣는다', () => {

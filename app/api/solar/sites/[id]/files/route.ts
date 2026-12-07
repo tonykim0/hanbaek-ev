@@ -1,13 +1,16 @@
 /**
  * 태양광 현장의 파일 — 올리기(두 단계)와 한 장 빼기 (한백 지시 2026-11-03 「상담접수할 때 파일도 올릴 수 있도록」).
  *
- *   POST ?step=token { pathname }          올리기 토큰 — 자리는 solar-sites/{현장}/ 아래만
- *   POST { blobUrl, filename }             올린 결과를 현장에 붙인다 — 주소는 우리 저장소에서 다시 찾은 것을 쓴다
+ *   POST ?step=token { pathname, slot }    올리기 토큰 — 자리는 solar-sites/{현장}/ 아래만
+ *   POST { blobUrl, filename, slot }       올린 결과를 현장에 붙인다 — 주소는 우리 저장소에서 다시 찾은 것을 쓴다
+ *
+ * slot 은 파일의 자리(lib/solar/progress FileSlot — 상담 첨부 · 실사보고서 · 계약서 · 시공 서류, 2026-12-07). 실사보고서는 실사 협력사가,
+ * 나머지는 담당 협력사가 올리고 뺀다(한백 관리자는 다). 빠지면 상담 첨부다.
  *   DELETE { url }                         한 장 빼기 — 기록을 먼저 빼고 Blob 을 걷는다
  *
  * 전기차 서류 칸(app/api/projects/[id]/documents/[kind]/file)과 같은 길이다 — 서버를 거쳐 올리면 서버리스 본문 한도(4.5MB)에
  * 걸려서 브라우저가 Blob 에 바로 올리고 주소만 알려준다. 형식은 묻지 않고 크기만 본다(같은 한백 지시 — 2026-09-02).
- * 누가 하는지(한백 관리자 · 그 현장의 담당 협력사 · 태양광 참여 중)는 저장소가 본다(lib/data/solar-sites).
+ * 누가 하는지(한백 관리자 · 그 자리를 맡은 협력사 · 태양광 참여 중)는 저장소가 본다(lib/data/solar-sites).
  *
  * ★쓰기 껍데기(lib/api/write-route)를 쓰지 않는 이유★ 토큰 발급이 실패하면 500 이다(Blob 설정 문제 — 사람이 고칠 수 없다).
  * 껍데기는 그것을 422 로 바꿀 수 없다. 그래서 열람 전용 막기(canWrite)를 여기서 손으로 적는다.
@@ -19,6 +22,7 @@ import type { SessionPayload } from '@/lib/auth/types';
 import { solarSiteStore } from '@/lib/data/solar-sites';
 import { dropBlob, ourBlob, ourBlobPathname } from '@/lib/intake-stage';
 import { canWrite } from '@/lib/roles';
+import { fileSlotOf } from '@/lib/solar/progress';
 import { SITE_FILE_MAX_BYTES, siteFilePrefix } from '@/lib/solar/sites';
 import { clientUploadToken } from '@/lib/blob/server';
 
@@ -53,8 +57,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
   const g = await gate();
   if (!g.ok) return g.denied;
   const actor = actorOf(g.session);
-  const body = (await request.json().catch(() => null)) as { pathname?: string; blobUrl?: string; filename?: string } | null;
+  const body = (await request.json().catch(() => null)) as { pathname?: string; blobUrl?: string; filename?: string; slot?: string } | null;
   if (!body) return NextResponse.json({ error: '요청을 읽을 수 없습니다.' }, { status: 400 });
+  const slot = fileSlotOf(body.slot);
 
   // ── 1단계: 토큰 ────────────────────────────────────────────────
   if (new URL(request.url).searchParams.get('step') === 'token') {
@@ -64,7 +69,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       return NextResponse.json({ error: '올릴 자리가 올바르지 않습니다.' }, { status: 400 });
     }
     try {
-      await solarSiteStore.assertEditable(params.id, actor);
+      await solarSiteStore.assertEditable(params.id, actor, slot);
     } catch (err) {
       return failed(err);
     }
@@ -97,7 +102,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
   try {
     const { already } = await solarSiteStore.attachFile(
       params.id,
-      { url: found.url, name, size: found.size, at: new Date().toISOString(), by: actor.id },
+      // 상담 첨부는 자리를 안 적는다 — 옛 파일과 같은 모양(자리 없음 = 상담 첨부)
+      { url: found.url, name, size: found.size, at: new Date().toISOString(), by: actor.id, ...(slot === 'consult' ? {} : { slot }) },
       actor,
     );
     return NextResponse.json({ ok: true, already });

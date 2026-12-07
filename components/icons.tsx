@@ -139,6 +139,14 @@ export const IcPencil = ({ className = INLINE }: IconProps) => (
   </Svg>
 );
 
+/** 태양광 설치 용량(kW) — 태양광 보드 카드(2026-12-07). 전기차의 전력인입(번개)과 뜻이 달라 그림도 다르다 */
+export const IcSun = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </Svg>
+);
+
 /** /design 「아이콘」이 그린다 — 뜻과 함께 */
 export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['운영사', IcBuilding],
@@ -154,4 +162,5 @@ export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['넘기기', IcArrowRight],
   ['되돌리기', IcArrowLeft],
   ['고치기(값 뒤)', IcPencil],
+  ['태양광 용량', IcSun],
 ];

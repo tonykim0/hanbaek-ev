@@ -1,0 +1,290 @@
+/**
+ * 태양광 현장의 진행 — 실사관리 · 계약관리 · 시공관리 (2026-12-07 한백 「실사관리 / 계약관리 / 시공관리로 나눠줘 · 태양광 공정에 맞춰서」).
+ * 칸은 저장하지 않고 적힌 일에서 셈한다 · 일은 차례대로만 적힌다 · 손은 쪽마다(한백 · 실사 협력사 · 담당 협력사) — 화면과 저장소가
+ * 같이 보는 판정이라 여기서 묶는다(저장소의 문은 test/db/solar-progress.test.ts).
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, EMPTY_PROGRESS, fileSlotOf,
+  isMyTurn, progressPatch, PROPOSAL_PRODUCTS, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
+} from '@/lib/solar/progress';
+
+const TODAY = '2026-12-07';
+const [PICK] = PROPOSAL_PRODUCTS;
+const site = (p: Partial<SiteProgress> = {}): SiteProgress & { org: string | null; createdAt: string } => ({
+  ...EMPTY_PROGRESS,
+  org: '가협력사',
+  createdAt: '2026-12-01T03:00:00.000Z',
+  ...p,
+});
+// 차례대로 쌓은 현장 — 각 칸에 선 모습
+const assigned = site({ surveyOrg: '나협력사' });
+const scheduled = site({ surveyOrg: '나협력사', surveyDate: '2026-12-10' });
+const surveyed = site({ ...scheduled, surveyedAt: '2026-12-05', surveyResult: '설치 가능', surveyKw: 98.5 });
+const proposed = site({ ...surveyed, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
+const contracted = site({ ...proposed, contractedAt: '2026-12-06', contractKw: 95 });
+const handed = site({ ...contracted, handedAt: '2026-12-07' });
+const apply = (s: SiteProgress, patch: Partial<SiteProgress>) => ({ ...s, ...patch });
+
+describe('칸은 적힌 일에서 셈한다', () => {
+  it('실사 — 상담 접수 → 실사 예정 → 실사 완료 | 설치 불가', () => {
+    expect(stageOf(site())).toBe('상담 접수');
+    // 실사 협력사를 배정해도 칸은 그대로 — 실사일을 잡아야 예정이다
+    expect(stageOf(assigned)).toBe('상담 접수');
+    expect(stageOf(scheduled)).toBe('실사 예정');
+    expect(stageOf(surveyed)).toBe('실사 완료');
+    expect(stageOf({ ...surveyed, surveyResult: '조건부 가능' })).toBe('실사 완료');
+    expect(stageOf({ ...surveyed, surveyResult: '설치 불가', surveyKw: null })).toBe('설치 불가');
+  });
+
+  it('계약 — 제안 → 계약 체결 → 사업자 접수 | 계약 실패', () => {
+    expect(stageOf(proposed)).toBe('제안');
+    expect(stageOf(contracted)).toBe('계약 체결');
+    expect(stageOf(handed)).toBe('사업자 접수');
+    expect(stageOf({ ...contracted, failedAt: TODAY, failReason: '고객 변심' })).toBe('계약 실패');
+    expect(stageOf({ ...surveyed, failedAt: TODAY, failReason: '고객 변심' })).toBe('계약 실패');
+  });
+
+  it('시공 — 가장 뒤에 적힌 날짜의 칸', () => {
+    let s: SiteProgress = handed;
+    for (const step of BUILD_STEPS) {
+      s = { ...s, [step.key]: TODAY };
+      expect(stageOf(s)).toBe(step.stage);
+    }
+    expect(stageOf(s)).toBe('상업운전');
+  });
+
+  it('보드 — 「사업자 접수」는 계약 · 시공 두 보드에 서고 상세의 머리는 계약 쪽이다', () => {
+    expect(SURVEY_BOARD).toEqual(['상담 접수', '실사 예정', '실사 완료', '설치 불가']);
+    expect(CONTRACT_BOARD).toEqual(['제안', '계약 체결', '사업자 접수', '계약 실패']);
+    expect(BUILD_BOARD).toEqual(['사업자 접수', '발전사업허가', '계통 접수', '착공', '설치 완료', '사용전검사', '상업운전']);
+    expect(boardOf('설치 불가')).toBe('survey');
+    expect(boardOf('사업자 접수')).toBe('contract');
+    expect(boardOf('계약 실패')).toBe('contract');
+    expect(boardOf('착공')).toBe('build');
+  });
+
+  it('칸에 들어온 날 — 실사 예정은 실사일, 상담 접수는 접수한 날(한국 날짜가 아니라 저장된 날의 앞 열 자)', () => {
+    expect(stageSince(site())).toBe('2026-12-01');
+    expect(stageSince(scheduled)).toBe('2026-12-10');
+    expect(stageSince(surveyed)).toBe('2026-12-05');
+    expect(stageSince(handed)).toBe('2026-12-07');
+    expect(stageSince({ ...handed, permitAt: '2026-12-07', gridAt: '2026-12-07' })).toBe('2026-12-07');
+  });
+});
+
+describe('차례', () => {
+  it('누가 무엇을 할 차례인가', () => {
+    expect(turnOf(site())).toEqual({ who: 'hanbaek', what: '실사 협력사 배정' });
+    expect(turnOf(assigned)).toEqual({ who: 'surveyor', what: '실사 일정 잡기' });
+    expect(turnOf(scheduled)).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
+    expect(turnOf(surveyed)).toEqual({ who: 'hanbaek', what: '제안 적기' });
+    expect(turnOf(proposed)).toEqual({ who: 'owner', what: '계약 체결 알리기' });
+    expect(turnOf(contracted)).toEqual({ who: 'hanbaek', what: '사업자 접수 적기' });
+    expect(turnOf(handed)).toEqual({ who: null, what: '발전사업허가일 적기' });
+    expect(turnOf({ ...handed, permitAt: TODAY })).toEqual({ who: null, what: '계통 접수일(한전) 적기' });
+  });
+
+  it('끝난 · 멈춘 현장은 차례가 없다', () => {
+    expect(turnOf({ ...surveyed, surveyResult: '설치 불가' })).toBeNull();
+    expect(turnOf({ ...proposed, failedAt: TODAY, failReason: '사유' })).toBeNull();
+    const done = BUILD_STEPS.reduce<SiteProgress>((s, step) => ({ ...s, [step.key]: TODAY }), handed);
+    expect(turnOf(done)).toBeNull();
+  });
+
+  it('내 차례 — 한백 관리자는 한백의 차례만, 협력사는 제 쪽의 차례만, 열람 전용은 없다', () => {
+    const admin = { role: 'admin' as const, org: null };
+    const owner = { role: 'sales' as const, org: '가협력사' };
+    const surveyor = { role: 'cons' as const, org: '나협력사' };
+    const viewer = { role: 'viewer' as const, org: null };
+    expect(isMyTurn(admin, site())).toBe(true);
+    expect(isMyTurn(owner, site())).toBe(false);
+    expect(isMyTurn(surveyor, assigned)).toBe(true);
+    expect(isMyTurn(admin, assigned)).toBe(false);
+    expect(isMyTurn(owner, proposed)).toBe(true);
+    expect(isMyTurn(surveyor, proposed)).toBe(false);
+    // 시공 날짜는 담당 협력사의 차례로 칠한다(한백도 적지만 다 칠하면 다 칠해진다)
+    expect(isMyTurn(owner, handed)).toBe(true);
+    expect(isMyTurn(admin, handed)).toBe(false);
+    expect(isMyTurn(viewer, site())).toBe(false);
+  });
+});
+
+describe('손은 쪽마다다', () => {
+  const s = { org: '가협력사', surveyOrg: '나협력사' };
+  const admin = { role: 'admin' as const, org: null };
+  const owner = { role: 'salesCons' as const, org: '가협력사' };
+  const surveyor = { role: 'cons' as const, org: '나협력사' };
+  const stranger = { role: 'cons' as const, org: '다협력사' };
+  const viewer = { role: 'viewer' as const, org: null };
+
+  it('맡은 쪽 — 한백 관리자는 둘 다, 협력사는 소속으로', () => {
+    expect(sidesOf(admin, s)).toEqual({ admin: true, owner: true, surveyor: true });
+    expect(sidesOf(owner, s)).toEqual({ admin: false, owner: true, surveyor: false });
+    expect(sidesOf(surveyor, s)).toEqual({ admin: false, owner: false, surveyor: true });
+    expect(sidesOf(stranger, s)).toEqual({ admin: false, owner: false, surveyor: false });
+    // 실사 협력사가 비었으면 소속 없는 계정이 실사 쪽이 되지 않는다
+    expect(sidesOf({ role: 'cons', org: null }, { org: '가협력사', surveyOrg: null }).surveyor).toBe(false);
+  });
+
+  it('배정 · 제안 · 사업자 접수는 한백만 · 실사 일정 · 결과는 실사 협력사 · 계약 · 실패 · 시공은 담당 협력사', () => {
+    for (const a of ['assign', 'propose', 'handover'] as const) {
+      expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, false, false]);
+    }
+    for (const a of ['schedule', 'result'] as const) {
+      expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, false, true]);
+    }
+    for (const a of ['contract', 'fail', 'build'] as const) {
+      expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, true, false]);
+    }
+    for (const a of ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build'] as const) {
+      expect(canAct(viewer, s, a)).toBe(false);
+      expect(canAct(stranger, s, a)).toBe(false);
+    }
+  });
+
+  it('파일 자리 — 실사보고서는 실사 쪽, 나머지는 담당 쪽 · 자리 없는 옛 파일은 상담 첨부', () => {
+    expect(slotSide('survey')).toBe('surveyor');
+    expect(slotSide('consult')).toBe('owner');
+    expect(slotSide('contract')).toBe('owner');
+    expect(slotSide('build')).toBe('owner');
+    expect(fileSlotOf(undefined)).toBe('consult');
+    expect(fileSlotOf('contract')).toBe('contract');
+    expect(fileSlotOf('../etc')).toBe('consult');
+  });
+});
+
+describe('일은 차례대로만 적힌다 (progressPatch)', () => {
+  it('배정 — 바꾸면 잡힌 실사일이 걷히고, 같은 협력사면 바꿀 것이 없다 · 결과 뒤에는 못 바꾼다', () => {
+    expect(progressPatch(site(), { action: 'assign', org: '나협력사' }, TODAY)).toEqual({ surveyOrg: '나협력사', surveyDate: null });
+    expect(progressPatch(scheduled, { action: 'assign', org: '나협력사' }, TODAY)).toEqual({});
+    expect(progressPatch(scheduled, { action: 'assign', org: '다협력사' }, TODAY)).toEqual({ surveyOrg: '다협력사', surveyDate: null });
+    expect(progressPatch(scheduled, { action: 'assign', org: null }, TODAY)).toEqual({ surveyOrg: null, surveyDate: null });
+    expect(() => progressPatch(surveyed, { action: 'assign', org: '다협력사' }, TODAY)).toThrow('결과를 먼저 무릅니다');
+  });
+
+  it('실사일 — 배정 뒤에만 · 앞날도 된다(잡는 날) · 무르기', () => {
+    expect(() => progressPatch(site(), { action: 'schedule', date: '2026-12-10' }, TODAY)).toThrow('배정 전');
+    expect(progressPatch(assigned, { action: 'schedule', date: '2026-12-20' }, TODAY)).toEqual({ surveyDate: '2026-12-20' });
+    expect(progressPatch(scheduled, { action: 'schedule', date: null }, TODAY)).toEqual({ surveyDate: null });
+    expect(() => progressPatch(assigned, { action: 'schedule', date: '2026-02-30' }, TODAY)).toThrow('날짜');
+    expect(() => progressPatch(surveyed, { action: 'schedule', date: '2026-12-20' }, TODAY)).toThrow('결과를 먼저 무릅니다');
+  });
+
+  it('실사 결과 — 실사일 뒤에만 · 조건부 · 불가는 글이 필수 · 불가는 용량을 안 받는다 · 고쳐도 올린 날은 처음 그대로', () => {
+    expect(() => progressPatch(assigned, { action: 'result', result: '설치 가능', kw: 10 }, TODAY)).toThrow('실사일을 잡기 전');
+    expect(progressPatch(scheduled, { action: 'result', result: '설치 가능', kw: '1,200.44' as unknown as number }, TODAY)).toEqual({
+      surveyedAt: TODAY, surveyResult: '설치 가능', surveyKw: 1200.4, surveyNote: null,
+    });
+    expect(() => progressPatch(scheduled, { action: 'result', result: '설치 가능', kw: null }, TODAY)).toThrow('실사 용량');
+    expect(() => progressPatch(scheduled, { action: 'result', result: '조건부 가능', kw: 50 }, TODAY)).toThrow('조건');
+    expect(() => progressPatch(scheduled, { action: 'result', result: '설치 불가' }, TODAY)).toThrow('사유');
+    expect(progressPatch(scheduled, { action: 'result', result: '설치 불가', kw: 99, note: '지붕 노후' }, TODAY)).toEqual({
+      surveyedAt: TODAY, surveyResult: '설치 불가', surveyKw: null, surveyNote: '지붕 노후',
+    });
+    expect(progressPatch(surveyed, { action: 'result', result: '조건부 가능', kw: 80, note: '방수 보강' }, '2026-12-09').surveyedAt).toBe('2026-12-05');
+    expect(progressPatch(surveyed, { action: 'result', result: null }, TODAY)).toEqual({
+      surveyedAt: null, surveyResult: null, surveyKw: null, surveyNote: null,
+    });
+  });
+
+  it('실사 결과는 제안 · 계약 실패 뒤 잠긴다', () => {
+    expect(() => progressPatch(proposed, { action: 'result', result: null }, TODAY)).toThrow('제안을 먼저 무릅니다');
+    expect(() => progressPatch({ ...surveyed, failedAt: TODAY, failReason: '사유' }, { action: 'result', result: null }, TODAY)).toThrow('다시 진행');
+  });
+
+  it('제안 — 실사 완료 뒤 · 설치 불가는 안 된다 · 상품 목록의 것만 · 날짜를 안 주면 오늘', () => {
+    expect(() => progressPatch(scheduled, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('실사 완료 전');
+    expect(() =>
+      progressPatch({ ...surveyed, surveyResult: '설치 불가' }, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY),
+    ).toThrow('설치 불가');
+    expect(() => progressPatch(surveyed, { action: 'propose', partner: PICK.company, product: '없는 상품' }, TODAY)).toThrow('사업자 · 상품');
+    expect(progressPatch(surveyed, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toEqual({
+      partner: PICK.company, product: PICK.label, proposedAt: TODAY,
+    });
+    expect(() => progressPatch(surveyed, { action: 'propose', partner: PICK.company, product: PICK.label, date: '2026-12-08' }, TODAY)).toThrow('오늘');
+    expect(progressPatch(proposed, { action: 'propose', partner: null }, TODAY)).toEqual({ partner: null, product: null, proposedAt: null });
+    expect(() => progressPatch(contracted, { action: 'propose', partner: null }, TODAY)).toThrow('먼저 무릅니다');
+  });
+
+  it('계약 체결 — 제안 뒤 · 계약 용량 필수 · 사업자 접수 뒤에는 못 무른다', () => {
+    expect(() => progressPatch(surveyed, { action: 'contract', date: TODAY, kw: 90 }, TODAY)).toThrow('제안 전');
+    expect(() => progressPatch(proposed, { action: 'contract', date: TODAY }, TODAY)).toThrow('계약 용량');
+    expect(progressPatch(proposed, { action: 'contract', date: TODAY, kw: 90 }, TODAY)).toEqual({ contractedAt: TODAY, contractKw: 90 });
+    expect(progressPatch(contracted, { action: 'contract', date: null }, TODAY)).toEqual({ contractedAt: null, contractKw: null });
+    expect(() => progressPatch(handed, { action: 'contract', date: null }, TODAY)).toThrow('사업자 접수를 먼저');
+  });
+
+  it('계약 실패 — 실사 완료부터 사업자 접수 전까지 · 사유 필수 · 「다시 진행」이 무른다', () => {
+    expect(() => progressPatch(scheduled, { action: 'fail', reason: '사유' }, TODAY)).toThrow('실사 완료부터');
+    expect(() => progressPatch(surveyed, { action: 'fail', reason: '  ' }, TODAY)).toThrow('사유');
+    expect(progressPatch(surveyed, { action: 'fail', reason: '고객 변심' }, TODAY)).toEqual({ failedAt: TODAY, failReason: '고객 변심' });
+    expect(progressPatch(contracted, { action: 'fail', reason: '사업자 반려' }, TODAY)).toEqual({ failedAt: TODAY, failReason: '사업자 반려' });
+    expect(() => progressPatch(handed, { action: 'fail', reason: '사유' }, TODAY)).toThrow('사업자 접수 뒤');
+    const failed = { ...contracted, failedAt: TODAY, failReason: '사업자 반려' };
+    expect(progressPatch(failed, { action: 'fail', reason: null }, TODAY)).toEqual({ failedAt: null, failReason: null });
+    expect(progressPatch(contracted, { action: 'fail', reason: null }, TODAY)).toEqual({});
+    // 닫힌 동안은 계약 · 사업자 접수를 못 적는다
+    expect(() => progressPatch(failed, { action: 'contract', date: TODAY, kw: 10 }, TODAY)).toThrow('다시 진행');
+    expect(() => progressPatch(failed, { action: 'handover', date: TODAY }, TODAY)).toThrow('다시 진행');
+  });
+
+  it('사업자 접수 — 계약 체결 뒤 · 발전사업허가가 적힌 채 못 무른다', () => {
+    expect(() => progressPatch(proposed, { action: 'handover', date: TODAY }, TODAY)).toThrow('계약 체결 전');
+    expect(progressPatch(contracted, { action: 'handover', date: TODAY }, TODAY)).toEqual({ handedAt: TODAY });
+    expect(progressPatch(handed, { action: 'handover', date: null }, TODAY)).toEqual({ handedAt: null });
+    expect(() => progressPatch({ ...handed, permitAt: TODAY }, { action: 'handover', date: null }, TODAY)).toThrow('발전사업허가일');
+  });
+
+  it('시공 날짜 — 앞 칸 없이 못 적고, 뒤 칸이 적힌 채 못 지운다', () => {
+    expect(() => progressPatch(contracted, { action: 'build', key: 'permitAt', date: TODAY }, TODAY)).toThrow('사업자 접수일 전');
+    expect(progressPatch(handed, { action: 'build', key: 'permitAt', date: TODAY }, TODAY)).toEqual({ permitAt: TODAY });
+    expect(() => progressPatch(handed, { action: 'build', key: 'gridAt', date: TODAY }, TODAY)).toThrow('발전사업허가일 전');
+    const permitted = apply(handed, { permitAt: TODAY, gridAt: TODAY });
+    expect(() => progressPatch(permitted, { action: 'build', key: 'permitAt', date: null }, TODAY)).toThrow('계통 접수일(한전)');
+    expect(progressPatch(permitted, { action: 'build', key: 'gridAt', date: null }, TODAY)).toEqual({ gridAt: null });
+    expect(() => progressPatch(handed, { action: 'build', key: 'permitAt', date: '2027-01-01' }, TODAY)).toThrow('오늘');
+  });
+});
+
+describe('받은 본문 → 일', () => {
+  it('모르는 일 · 모르는 시공 칸은 던진다', () => {
+    expect(() => actionOf({ action: 'drop' })).toThrow('무슨 일');
+    expect(() => actionOf(null)).toThrow('무슨 일');
+    expect(() => actionOf({ action: 'build', key: 'paidAt', date: TODAY })).toThrow('시공 칸');
+  });
+
+  it('빈 값 · 빈 글자는 null(무르기)', () => {
+    expect(actionOf({ action: 'assign', org: '' })).toEqual({ action: 'assign', org: null });
+    expect(actionOf({ action: 'schedule' })).toEqual({ action: 'schedule', date: null });
+    expect(actionOf({ action: 'contract', date: TODAY, kw: 12 })).toEqual({ action: 'contract', date: TODAY, kw: 12 });
+    expect(actionOf({ action: 'handover', date: TODAY, kw: 12 })).toEqual({ action: 'handover', date: TODAY });
+    expect(actionOf({ action: 'build', key: 'gridAt', date: '' })).toEqual({ action: 'build', key: 'gridAt', date: null });
+  });
+
+  it('감사 기록의 일 이름 — 무른 것은 「취소」 · 「지움」 · 「다시 진행」', () => {
+    expect(actionLabel({ action: 'assign', org: '나협력사' })).toBe('실사 협력사 배정');
+    expect(actionLabel({ action: 'assign', org: null })).toBe('실사 협력사 지정 취소');
+    expect(actionLabel({ action: 'fail', reason: null })).toBe('다시 진행');
+    expect(actionLabel({ action: 'build', key: 'operatingAt', date: TODAY })).toBe('상업운전 개시일');
+    expect(actionLabel({ action: 'build', key: 'operatingAt', date: null })).toBe('상업운전 개시일 지움');
+  });
+});
+
+describe('값 다듬기', () => {
+  it('날짜 — 없는 날 · 모양이 틀린 날을 막고, 한 일의 날은 오늘 뒤일 수 없다', () => {
+    expect(cleanDay(' 2026-12-07 ', '계약일', TODAY)).toBe('2026-12-07');
+    expect(() => cleanDay('2026-13-01', '계약일', TODAY)).toThrow('날짜');
+    expect(() => cleanDay('2026-12-7', '계약일', TODAY)).toThrow('날짜');
+    expect(() => cleanDay('2026-12-08', '계약일', TODAY)).toThrow('오늘');
+    expect(cleanDay('2026-12-08', '실사일', TODAY, { future: true })).toBe('2026-12-08');
+  });
+
+  it('용량 — 0 보다 크고 소수 한 자리 · 쉼표 글자도 받는다', () => {
+    expect(cleanKw(99.94, '계약 용량')).toBe(99.9);
+    expect(cleanKw('1,000', '계약 용량')).toBe(1000);
+    expect(() => cleanKw(0, '계약 용량')).toThrow('0 보다 큰');
+    expect(() => cleanKw('abc', '계약 용량')).toThrow('0 보다 큰');
+    expect(() => cleanKw(2_000_000, '계약 용량')).toThrow('너무 큽니다');
+  });
+});
