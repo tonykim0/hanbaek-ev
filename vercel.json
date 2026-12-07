@@ -19,6 +19,10 @@
       "schedule": "0 0 * * *"
     },
     {
+      "path": "/api/cron/kepco",
+      "schedule": "30 22 * * *"
+    },
+    {
       "path": "/api/cron/blob-copy",
       "schedule": "*/5 * * * *"
     }

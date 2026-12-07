@@ -1687,8 +1687,15 @@ export function isNoteScope(v: unknown): v is NoteScope {
  * approvalCancel — 환경부 승인 취소(잘못 넣은 승인일을 지움, 한백 지시 2026-11-17). 승인 알림을 이미 읽은 사람에게만 간다 —
  * 안 읽은 승인 알림은 거둔다(store/notifications retractApproval).
  */
+/**
+ * kepcoUp · kepcoDown — 한전 여유용량 조회가 돌아옴 · 끊김(매일 아침 크론 app/api/cron/kepco · lib/solar/kepco-health, 한백 2026-12-07
+ * 「한전 503은 매일 다시 시도해보고」). 태양광 알림이고 한백 관리자만 받는다 · 현장 · 공지 · 담당이 없다 — 누르면 제안서 생성이고 누를 때 읽힌다.
+ */
 export type NotificationKind =
-  | 'note' | 'reject' | 'ask' | 'notice' | 'approval' | 'approvalCancel' | 'queue' | 'agent' | 'remind';
+  | 'note' | 'reject' | 'ask' | 'notice' | 'approval' | 'approvalCancel' | 'queue' | 'agent' | 'remind' | 'kepcoUp' | 'kepcoDown';
+
+/** 바깥 자료(한전)의 상태 알림인가 — 서는 탭 · 현장이 없고 쓴 쪽은 「자동 확인」 */
+export const isSourceNotice = (kind: NotificationKind): boolean => kind === 'kepcoUp' || kind === 'kepcoDown';
 
 export interface NoteNotification {
   id: string;

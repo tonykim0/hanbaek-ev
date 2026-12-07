@@ -1,5 +1,6 @@
 import type { GridLayer, GridRow } from '../types';
 import { getJson, qs, sleep, SourceError } from './http';
+import { KEPCO_PROBE, type ProbeResult } from '../kepco-health';
 
 /**
  * 한전 전력데이터 개방포털 OPEN API 「분산전원연계 정보」.
@@ -175,4 +176,24 @@ export async function gridRowsIn(codes: Codes[], where: Where): Promise<{ rows: 
     }
   }
   return { rows: [], code: null };
+}
+
+/**
+ * 한전이 지금 답하는가 — 매일 아침 크론(app/api/cron/kepco)이 기록이 있는 동네(kepco-health KEPCO_PROBE)를 묻는다. 줄이 오면 그 수,
+ * 끝내 못 받으면 마지막에 던진 것(답은 왔는데 줄이 없으면 0줄). 몰린 순간 한 번의 실패로 알림이 오가지 않게 tries 번까지 묻고 사이에 쉰다.
+ * 판정(되는가 · 까닭)은 kepco-health healthOf 다.
+ */
+export async function probeKepco(tries = 3, pauseMs = 2_000): Promise<ProbeResult> {
+  let last: ProbeResult = { rows: 0 };
+  for (let i = 0; i < tries; i++) {
+    if (i > 0) await sleep(pauseMs);
+    try {
+      const { rows } = await gridRowsIn([KEPCO_PROBE.code], KEPCO_PROBE.where);
+      if (rows.length) return { rows: rows.length };
+      last = { rows: 0 };
+    } catch (error) {
+      last = { error };
+    }
+  }
+  return last;
 }

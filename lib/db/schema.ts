@@ -121,6 +121,18 @@ export const solarRoofTraces = pgTable('solar_roof_traces', {
   byUser: index('solar_roof_traces_user_idx').on(t.userId, t.createdAt),
 }));
 
+/**
+ * 바깥 자료가 지금 되는가 — 자료마다 한 줄(migrations/0149). 매일 아침 크론(app/api/cron/kepco)이 적고, 상태가 바뀌면 한백 관리자에게
+ * 태양광 알림(lib/data/source-health). since 는 지금 상태가 시작된 때 · checked_at 은 마지막에 본 때.
+ */
+export const sourceHealth = pgTable('source_health', {
+  source: text('source').primaryKey(),
+  ok: boolean('ok').notNull(),
+  detail: text('detail'),
+  since: timestamp('since', { withTimezone: true }).notNull(),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const solarProposalTemplates = pgTable('solar_proposal_templates', {
   key: text('key').primaryKey(),
   fileUrl: text('file_url'),
@@ -626,7 +638,8 @@ export const notifications = pgTable('notifications', {
   noteId: text('note_id').references(() => projectNotes.id, { onDelete: 'cascade' }),
   /**
    * note(진행현황 글) · reject(서류 반려) · ask(누락 서류 보완요청) · notice(공지 메모) · approval · queue(환경부 승인 · 대기번호) ·
-   * agent(담당이 못 한 일 — 현장) · remind(담당의 정기 알림 — agent_id) — types/project NotificationKind
+   * agent(담당이 못 한 일 — 현장) · remind(담당의 정기 알림 — agent_id) · kepcoUp · kepcoDown(한전 여유용량 조회가 돌아옴 · 끊김 —
+   * 태양광 · 현장 없음, migrations/0149) — types/project NotificationKind
    */
   kind: text('kind').notNull().default('note'),
   /** 그 알림이 서는 탭의 갈래 — 계약·시공·기성. 그 탭을 열면 읽힌다 */

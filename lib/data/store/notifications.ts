@@ -24,7 +24,7 @@ import { agents, noticeMessages, notices, notifications, projectNotes, projects,
 import { stampOf } from '@/lib/date';
 import { isHanbaek } from '@/lib/roles';
 import { noteAudience } from '@/lib/notify';
-import { isNoteScope, type NoteNotification, type NoteScope, type NotificationKind } from '@/types/project';
+import { isNoteScope, isSourceNotice, type NoteNotification, type NoteScope, type NotificationKind } from '@/types/project';
 import type { Biz } from '@/lib/biz';
 import type { ProjectRepository } from '../repository';
 import type { TxLike } from './shared';
@@ -205,6 +205,20 @@ export async function notifyAgentRemind(tx: TxLike, input: { agentId: string; ti
   return rows.length;
 }
 
+/**
+ * 바깥 자료의 상태가 바뀌었다 — 한전 여유용량 조회가 돌아오거나 끊김(lib/data/source-health · 매일 아침 크론 app/api/cron/kepco, 한백
+ * 2026-12-07 「한전 503은 매일 다시 시도해보고」). 상태를 적는 트랜잭션 안에서 부른다. 받는 사람은 한백 관리자 — 그 칸을 쓰는 제안서가
+ * 한백의 눈만이다(사업자 자료). 태양광 알림이다. 현장 · 공지 · 담당이 없다 — 누르면 제안서 생성이고 누를 때 읽힌다(NotificationList).
+ */
+export async function notifySourceHealth(tx: TxLike, input: { kind: 'kepcoUp' | 'kepcoDown'; title: string; body: string }): Promise<number> {
+  const rows = await tx.select({ id: users.id }).from(users).where(and(eq(users.role, 'admin'), eq(users.active, true)));
+  if (rows.length === 0) return 0;
+  await tx.insert(notifications).values(rows.map((r) => ({
+    id: crypto.randomUUID(), userId: r.id, kind: input.kind, title: input.title, body: input.body, biz: 'solar',
+  })));
+  return rows.length;
+}
+
 /** 풀린 반려·취소된 보완요청의 안 읽은 알림을 거둔다 — docKind 를 주면 그 서류 것만 */
 export async function retractReview(tx: TxLike, input: {
   projectId: string; kind: 'reject' | 'ask'; docKind?: string | null;
@@ -216,7 +230,7 @@ export async function retractReview(tx: TxLike, input: {
   await tx.delete(notifications).where(and(...conds));
 }
 
-const KINDS: NotificationKind[] = ['note', 'reject', 'ask', 'notice', 'approval', 'approvalCancel', 'queue', 'agent', 'remind'];
+const KINDS: NotificationKind[] = ['note', 'reject', 'ask', 'notice', 'approval', 'approvalCancel', 'queue', 'agent', 'remind', 'kepcoUp', 'kepcoDown'];
 
 export const notificationStore: Pick<
   ProjectRepository,
@@ -257,11 +271,12 @@ export const notificationStore: Pick<
         agentName: r.agentName,
         noteId: r.noteId,
         title: r.title,
-        // 공지 메모 · 담당의 정기 알림은 서는 탭이 없다
-        scope: kind === 'notice' || kind === 'remind' ? null : isNoteScope(scope) ? scope : '시공',
-        // 반려·보완요청·환경부 대기번호·승인은 한백만 한다 · 공지 메시지는 그 글을 쓴 쪽 · 담당이 못 한 일 · 정기 알림은 AI 담당
+        // 공지 메모 · 담당의 정기 알림 · 바깥 자료의 상태는 서는 탭이 없다
+        scope: kind === 'notice' || kind === 'remind' || isSourceNotice(kind) ? null : isNoteScope(scope) ? scope : '시공',
+        // 반려·보완요청·환경부 대기번호·승인은 한백만 한다 · 공지 메시지는 그 글을 쓴 쪽 · 담당이 못 한 일 · 정기 알림은 AI 담당 ·
+        // 바깥 자료의 상태는 매일 아침의 자동 확인
         author: kind === 'note' ? r.noteAuthor ?? '' : kind === 'notice' ? r.msgAuthor ?? ''
-          : kind === 'agent' || kind === 'remind' ? 'AI 담당' : '한백',
+          : kind === 'agent' || kind === 'remind' ? 'AI 담당' : isSourceNotice(kind) ? '자동 확인' : '한백',
         body: (kind === 'note' ? r.noteBody : kind === 'notice' ? r.msgBody : r.ownBody) ?? '',
         at: stampOf(r.createdAt),
         read: r.readAt !== null,
