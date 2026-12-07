@@ -56,11 +56,11 @@ export const PICKABLE = [
   { key: 'chargerInstall', label: '충전기·캐노피 설치', group: '시공' },
   { key: 'install', label: '설치완료', group: '시공' },
   /*
-   * 시공완료 뒤의 전기 일 — 「전기사용신청 → 사용전점검/검사 → (한전불입: 외선공사 · 계량기) → 사용검사 → 개통」
+   * 시공완료 뒤의 전기 일 — 「전기사용신청 → 전기안전점검 혹은 사용전검사 → (한전불입: 외선공사 · 계량기) → 사용검사 → 개통」
    * (한백 공정 설명 2026-11-05). 묶음을 따로 둔다 — 「열」에서 한 번에 켜고 끈다.
    */
   { key: 'elecApply', label: '전기사용신청', group: '전기·개통' },
-  { key: 'safetyCheck', label: '사용전점검/검사', group: '전기·개통' },
+  { key: 'safetyCheck', label: '전기안전점검 혹은 사용전검사', group: '전기·개통' },
   { key: 'kepcoLine', label: '한전 외선공사', group: '전기·개통' },
   { key: 'meter', label: '계량기 부설', group: '전기·개통' },
   { key: 'useInspectApply', label: '사용검사 신청', group: '전기·개통' },

@@ -140,3 +140,17 @@ describe('열 — 단계 바로 뒤 · 두 페이지 다 기본으로 선다', (
     }
   });
 });
+
+describe('전기안전점검 혹은 사용전검사 — 한 이름을 표 머리 · 날짜 필터 · 최근 완료 · 엑셀이 같이 읽는다 (2026-12-07 리뷰)', () => {
+  const NAME = '전기안전점검 혹은 사용전검사';
+
+  it('표 머리(PICKABLE)와 날짜 필터의 축 이름이 같다', () => {
+    expect(labelOf('safetyCheck')).toBe(NAME);
+    expect(ATTR_BY_KEY.get('safetyCheck')?.label).toBe(NAME);
+  });
+
+  it('최근 완료에도 그 이름으로 선다', () => {
+    const p = site({}, { elecApplyDate: '2026-11-01', safetyCheckDate: '2026-11-10' });
+    expect(lastDoneOf(p)).toEqual({ key: 'safetyCheck', step: NAME, date: '2026-11-10' });
+  });
+});
