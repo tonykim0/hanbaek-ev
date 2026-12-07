@@ -17,7 +17,7 @@ import { PARTIES, PARTY_LABEL, type Party } from '@/lib/solar/proposal/party';
 import { missingTerms, PRODUCTS, productOf, TEMPLATES, termOf, UPCOMING, type ProductKey, type TemplateKey, type Terms } from '@/lib/solar/proposal/products';
 import type { Report } from '@/lib/solar/types';
 import { SearchBox } from './Checker';
-import GridRetry from './GridRetry';
+import SourceRetry from './SourceRetry';
 import ParcelBar from './ParcelBar';
 import { siteImager } from './proposal-image';
 import ProposalTemplates from './ProposalTemplates';
@@ -91,6 +91,10 @@ export default function ProposalMaker({ mapKey, initialQ, canManage }: { mapKey:
     return missingTerms(key, t.terms).length ? '조건 미지정' : null;
   };
   const place = report?.place;
+  // 묻고도 못 받은 바깥 자료 — 「1 현장」 줄에 다시 받기와 같이 선다
+  const missingSources = [report?.grid === null ? '한전 여유용량' : null, report?.roofArea === 'failed' ? '건축물대장' : null].filter(
+    (x): x is string => x !== null,
+  );
 
   return (
     <div className="space-y-4">
@@ -117,8 +121,13 @@ export default function ProposalMaker({ mapKey, initialQ, canManage }: { mapKey:
             <ParcelBar place={place} busy={loading !== null} onChange={reparcel} />
           </div>
         )}
-        {/* 한전이 답하지 않은 현장 — 서버가 한 번 더 물었는데도 못 받았다. 모햇 · 루모라는 이대로 못 짓는다(만들기 단추의 까닭) */}
-        {place && report?.grid === null && place.pnu && <GridRetry busy={loading !== null} onRetry={() => reparcel(siteQueryOf(place))} label={<Err>한전 여유용량 못 받음</Err>} />}
+        {/*
+         * 한전 · 건축물대장이 답하지 않은 현장 — 서버가 더 물었는데도 못 받았다. 한전이면 모햇 · 루모라, 대장이면 모햇(부지 검토 쪽의
+         * 건축면적 · 용도 · 사용승인일)을 이대로 못 짓는다(만들기 단추의 까닭). 대장이 빠지면 지붕 갈래(기와 — 지붕면 부착형)도 모른다.
+         */}
+        {place && place.pnu && missingSources.length > 0 && (
+          <SourceRetry busy={loading !== null} onRetry={() => reparcel(siteQueryOf(place))} label={<Err>{`${missingSources.join(' · ')} 못 받음`}</Err>} />
+        )}
       </SearchBox>
 
       <section className={`${PANEL} space-y-3 p-5`} aria-label="상품">
@@ -252,6 +261,7 @@ function ProposalSite({
     templateState: chosen ? stateOf(chosen.template) : null,
     pnu: traceKeyOf(place.parcels.map((x) => x.pnu)),
     gridMissing: !!chosen && TEMPLATES[chosen.template].usesGrid === true && report.grid === null,
+    registerMissing: !!chosen && TEMPLATES[chosen.template].usesRegister === true && report.roofArea === 'failed',
     hasPlan: !!plan,
     aiBusy,
     roofs: plan?.roofs.length ?? 0,

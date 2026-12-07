@@ -21,7 +21,7 @@ import {
   zonesInside,
 } from './rules';
 import type { Feature, LandTraits, Zone } from './sources/vworld';
-import type { Check, Fact, Level, Mode, SiteFacts } from './types';
+import type { Check, Fact, Level, Mode, RoofAreaSource, SiteFacts } from './types';
 import { worstLevel } from './verdict';
 
 /** 자료 하나를 받은 결과 — 못 받았으면 그 까닭(검사가 「못 받음 — …」으로 적는다) */
@@ -57,7 +57,7 @@ export function roofCheck(
   parcelPolys: PolygonCoords[],
   buildings: Settled<Feature[]>,
   register: Settled<RegisterBuilding[] | null>,
-): { check: Check; area: number | null; on: (Feature & { registered: boolean })[]; summary?: RegisterSummary } {
+): { check: Check; area: number | null; on: (Feature & { registered: boolean })[]; summary?: RegisterSummary; source: RoofAreaSource } {
   const title = '건물';
   const archOf = (b: Feature) => num(pick(b.properties, 'archarea', 'arch_area', 'bld_area'));
   const on = buildings.ok
@@ -66,23 +66,25 @@ export function roofCheck(
 
   if (register.ok && register.value?.length) {
     const r = registerCheck(register.value);
-    if (r) return { ...r, on };
+    if (r) return { ...r, on, source: 'register' };
   }
 
-  // 대장을 못 썼다 — 왜인지 사실 한 줄로 남긴다
+  // 대장을 못 썼다 — 왜인지 사실 한 줄로 남긴다(사유의 「[건축물대장] 」 머리는 이름 칸과 겹쳐 뗀다)
   const registerFact: Fact = !register.ok
-    ? { label: '건축물대장', value: `못 받음 — ${register.error}` }
+    ? { label: '건축물대장', value: `못 받음 — ${register.error.replace(/^\[건축물대장\]\s*/, '')}` }
     : register.value === null
       ? { label: '건축물대장', value: '연결 안 됨 (DATA_GO_KR_KEY 없음) — 지도 도형으로 잼' }
       : { label: '건축물대장', value: '이 지번으로 등록된 건물 없음' };
   const unregistered = register.ok && register.value !== null; // 대장을 봤는데 비었다
+  const source: RoofAreaSource = !register.ok ? 'failed' : register.value === null ? 'nokey' : 'empty';
 
-  if (!buildings.ok) return { check: unknown('roof', title, `건물 자료 못 받음 — ${buildings.error}`), area: null, on };
+  if (!buildings.ok) return { check: unknown('roof', title, `건물 자료 못 받음 — ${buildings.error}`), area: null, on, source };
   if (on.length === 0) {
     return {
       check: { key: 'roof', title, status: 'hard', summary: '이 필지에 건물이 없음 — 지상형으로 검토', facts: [registerFact], source: SRC_VWORLD },
       area: null,
       on,
+      source,
     };
   }
   const rows = on.map((b) => ({
@@ -107,7 +109,7 @@ export function roofCheck(
   if (biggest.use) facts.push({ label: '주용도(가장 큰 동)', value: biggest.use });
   if (age && age.why !== summary) facts.push({ label: '사용승인', value: age.why });
   if (!unregistered) facts.push(registerFact);
-  return { check: { key: 'roof', title, status, summary, facts, source: SRC_VWORLD }, area, on };
+  return { check: { key: 'roof', title, status, summary, facts, source: SRC_VWORLD }, area, on, source };
 }
 
 /** 대장 표제부로 본 건물 — 건축면적이 하나도 없으면 null(도형으로 돌아간다) */

@@ -199,8 +199,20 @@ describe('건물(지붕형)', () => {
   it('대장을 봤는데 이 지번에 건물이 없으면 등록부터', () => {
     expect(roofCheck(parcel, shapes, { ok: true, value: [] }).check).toMatchObject({ status: 'conditional', summary: '건축물대장에 이 지번 건물 없음 — 등록 여부 확인' });
   });
-  it('대장을 못 받으면 그 까닭을 사실에', () => {
+  it('대장을 못 받으면 그 까닭을 사실에 — 사유의 「[건축물대장] 」 머리는 뗀다', () => {
     expect(facts(roofCheck(parcel, shapes, { ok: false, error: '503' }).check)['건축물대장']).toBe('못 받음 — 503');
+    const r = roofCheck(parcel, shapes, { ok: false, error: '[건축물대장] 서버 응답 없음 — 공공데이터포털이 5초 만에 끊음' });
+    expect(facts(r.check)['건축물대장']).toBe('못 받음 — 서버 응답 없음 — 공공데이터포털이 5초 만에 끊음');
+  });
+  it('면적의 출처 — 대장 · 못 받음 · 대장에 없음 · 키 없음(화면의 근거 말이 이것으로 갈린다)', () => {
+    expect(roofCheck(parcel, shapes, { ok: true, value: [factory] }).source).toBe('register');
+    expect(roofCheck(parcel, shapes, { ok: false, error: '503' }).source).toBe('failed');
+    expect(roofCheck(parcel, shapes, { ok: true, value: [] }).source).toBe('empty');
+    expect(roofCheck(parcel, shapes, { ok: true, value: null }).source).toBe('nokey');
+    // 건축면적이 하나도 없는 대장 줄뿐이면 윤곽으로 잰다 — 대장에 없는 것과 같다
+    expect(roofCheck(parcel, shapes, { ok: true, value: [reg({ archArea: 0 })] }).source).toBe('empty');
+    // 도형을 못 받았거나 건물이 없어도 대장 쪽 사정은 그대로 남긴다
+    expect(roofCheck(parcel, { ok: true, value: [] }, { ok: false, error: '503' }).source).toBe('failed');
   });
   it('도형을 못 받음 · 필지에 건물 없음', () => {
     expect(roofCheck(parcel, { ok: false, error: '시간 초과' }, { ok: true, value: null })).toMatchObject({ check: { status: 'unknown', summary: '건물 자료 못 받음 — 시간 초과' }, area: null });

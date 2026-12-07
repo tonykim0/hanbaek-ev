@@ -51,6 +51,11 @@ export type TemplateDef = {
    * 그대로 지으면 그 칸이 「-」이고 모햇 8쪽에는 견본의 빨간 자리 글이 고객에게 나간다(2026-11-24 운영 — 한전 10초 무응답).
    */
   usesGrid?: boolean;
+  /**
+   * 건축물대장의 건물 칸을 제안서에 쓴다(모햇 「부지 검토」 쪽의 건축면적 · 건물용도 · 사용승인일) — 대장을 못 받은(포털이 끊은) 현장이면
+   * 만들기를 막는다. 그대로 지으면 그 칸이 「-」로 고객에게 나간다. 대장에 그 건물이 원래 없는 현장은 「-」가 맞아서 막지 않는다.
+   */
+  usesRegister?: boolean;
 };
 
 /**
@@ -129,6 +134,7 @@ export const TEMPLATES: Record<TemplateKey, TemplateDef> = {
     ],
     maxKw: ROOF_REC_CAP_KW,
     usesGrid: true,
+    usesRegister: true,
   },
   'lumora-rent': {
     key: 'lumora-rent',

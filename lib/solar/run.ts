@@ -14,11 +14,11 @@ import { pick, str } from './props';
 import { zonesInside } from './rules';
 import { FLUSH_KINDS, mergeLotChecks, mergeZones, roofCheck, roofSetbackCheck, setbackCheck, siteCheck, siteFactsOf, terrainCheck, zoneCheck, type Settled } from './site-checks';
 import { registerTitles } from './sources/bldg';
-import { onceMoreOnTimeout } from './sources/http';
+import { onceMoreOnTimeout, retryOnTimeout } from './sources/http';
 import { addressBuildingsIn, buildingsIn, landTraits, parcelAt, zonesOf, type Feature, type LandTraits, type Zone } from './sources/vworld';
 import { lotLabel, MAX_PARCELS, MAX_SPAN_M, spanOf, splitParcels } from './parcels';
 import { pointOfParcel, resolveTyped } from './suggest';
-import type { Check, Mode, Place, Report, SiteMap, Suggestion } from './types';
+import type { Check, Mode, Place, Report, RoofAreaSource, SiteMap, Suggestion } from './types';
 import { judge } from './verdict';
 
 /** 사람이 고쳐야 하는 입력 잘못 — 화면에 그대로 보인다(400). */
@@ -88,12 +88,14 @@ export async function runCheck(query: string, mode: Mode, picked?: Suggestion | 
   let area: number | null = null;
   let counted: (Feature & { registered: boolean })[] = [];
   let registerSummary: RegisterSummary | null = null;
+  let roofArea: RoofAreaSource | undefined;
   if (mode === 'roof') {
     const c = roofCheck(parcelPolys, buildings, register);
     checks.push(c.check);
     area = c.area;
     counted = c.on;
     registerSummary = c.summary ?? null;
+    roofArea = c.source;
   } else {
     const each = lots.map((l) => siteCheck(l.parcel, l.parcel.polygons));
     checks.push(mergeLotChecks(labels, each.map((c) => c.check)));
@@ -126,6 +128,7 @@ export async function runCheck(query: string, mode: Mode, picked?: Suggestion | 
     checks,
     verdict: judge(checks),
     estimate: est,
+    ...(roofArea ? { roofArea } : {}),
     grid: gridView,
     map: siteMapOf(hit, parcelPolys, counted, addressBuildings, houses, registerSummary),
     site: siteFactsOf(
@@ -174,12 +177,14 @@ async function settleAll<T>(ps: Promise<T>[]): Promise<Settled<T[]>> {
 
 /**
  * 건축물대장 — 필지마다의 표제부를 잇는다. 키가 없으면(null) 그대로 null. 두 필지의 조회에 같은 동이 같이 나오면(같은 줄) 한 번만.
+ * 포털이 5초 만에 끊으면(sources/bldg portalErrorOf) 두 번까지 더 묻는다 — 끊김은 몇 초씩 몰려 와서(2026-12-07 세 번 연달아)
+ * 한 번으로는 모자랐고, 받는 것은 0.1초 안팎이라 잘 될 때는 늘어나는 시간이 없다. 끝내 못 받으면 건물 윤곽으로 재고 그렇게 적는다(roofCheck).
  */
 async function registerOf(lots: Lot[]): Promise<Settled<RegisterBuilding[] | null>> {
   const each = await Promise.all(
     lots.map((l) => {
       const p = parsePnu(l.pnu);
-      return p ? settle(registerTitles(p)) : given<RegisterBuilding[] | null>(null);
+      return p ? settle(retryOnTimeout(() => registerTitles(p), 2, 300)) : given<RegisterBuilding[] | null>(null);
     }),
   );
   const bad = each.find((s): s is { ok: false; error: string } => !s.ok);

@@ -163,12 +163,21 @@ export type SiteFacts = {
   approvedOn: string | null;
 };
 
+/**
+ * 지붕형 — 용량을 센 건축면적이 어디서 왔나. 대장(register)이 아니면 지도의 건물 윤곽으로 쟀다: 대장을 못 받음(failed —
+ * 포털이 끊음 · 다시 받을 만하다) · 대장에 이 지번 건물 · 건축면적이 없음(empty) · 대장 키 없음(nokey — 개발용). 화면의 근거 말이
+ * 이것으로 갈린다(estimate roofBasisOf) — 대장을 못 받았는데 「건축물대장 면적 기준」이라고 적던 것(2026-12-07).
+ */
+export type RoofAreaSource = 'register' | 'failed' | 'empty' | 'nokey';
+
 export type Report = {
   place: Place;
   mode: Mode;
   checks: Check[];
   verdict: Verdict;
   estimate: Estimate | null;
+  /** 지붕형만 — 용량을 센 건축면적의 출처(RoofAreaSource) */
+  roofArea?: RoofAreaSource;
   grid: GridView | null;
   map: SiteMap | null;
   site: SiteFacts;

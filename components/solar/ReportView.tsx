@@ -4,13 +4,13 @@ import { useMemo, useState } from 'react';
 import { Badge, Btn, BtnLink } from '@/components/ui';
 import { AREA_PER_KW, LAYOUT, MODULE, TILT_DEG } from '@/lib/solar/assumptions';
 import { withCapacity } from '@/lib/solar/capacity-checks';
-import { areaLabel, estimateCapacity } from '@/lib/solar/estimate';
+import { areaLabel, estimateCapacity, roofBasisOf, roofBasisParts } from '@/lib/solar/estimate';
 import type { SiteReview } from '@/lib/solar/sites';
 import type { Check, CheckStatus, Estimate, GridView, Level, Report, Verdict } from '@/lib/solar/types';
 import { LEVEL_LABEL } from '@/lib/solar/verdict';
 import { siteQueryOf, traceKeyOf } from '@/lib/solar/parcels';
 import GridDetail from './GridDetail';
-import GridRetry from './GridRetry';
+import SourceRetry from './SourceRetry';
 import ParcelBar from './ParcelBar';
 import QuickAdd, { AddedLink, type Added } from './QuickAdd';
 import SiteMap from './SiteMap';
@@ -109,7 +109,7 @@ export default function ReportView({
         ? `주차장 캐노피 · 설치면적 ${boxCount}곳 · 패널 ${boxPanels.toLocaleString()}장`
         : `땅에 세움 · 설치면적 ${boxCount}곳 · ${Math.round(boxesArea).toLocaleString()}㎡`
       : report.mode === 'roof'
-        ? '건축물대장 면적 기준'
+        ? roofBasisOf(report.roofArea) // 대장을 못 받았으면 「건축물대장 못 받음 — 건물 윤곽 기준」(2026-12-07)
         : '땅 면적 기준';
   /*
    * 건축물대장 면적으로 센 용량 — AI 지붕 배치가 용량을 정한 뒤에도 따로 세운다(한백 2026-11-04 「건축물대장 면적상
@@ -155,8 +155,8 @@ export default function ReportView({
               grid={c.key === 'grid' ? grid : null}
               busy={busy}
               onRetry={
-                // 한전에 물었는데 못 받았다(필지는 있다) — 그 칸에서 다시 묻는다
-                c.key === 'grid' && report.grid === null && report.place.pnu && onParcels
+                // 한전 · 건축물대장에 물었는데 못 받았다(필지는 있다) — 그 칸에서 다시 묻는다
+                report.place.pnu && onParcels && ((c.key === 'grid' && report.grid === null) || (c.key === 'roof' && report.roofArea === 'failed'))
                   ? () => onParcels(siteQueryOf(report.place))
                   : null
               }
@@ -312,12 +312,13 @@ function Summary({
             sub={estimate ? basis : undefined}
           />
           {/* 연 발전량은 걷었다(한백 2026-11-08 「부지검토랑 제안서 생성결과에 연 발전량은 필요없어」) — 견줘 보는 값이 곁에 선다 */}
+          {/* 대장을 못 받았으면 이름이 「건물 윤곽 기준」이고 그 까닭이 밑 줄 앞에 선다(estimate roofBasisParts) */}
           {register && (
             <Num
-              label="건축물대장 면적 기준"
+              label={roofBasisParts(report.roofArea).name}
               value={`${register.capacityKw.toLocaleString()} kW`}
               roofArea={register.usableArea}
-              sub={`건축면적 ${AREA_PER_KW.roof}㎡당 1kW`}
+              sub={[roofBasisParts(report.roofArea).why, `건축면적 ${AREA_PER_KW.roof}㎡당 1kW`].filter(Boolean).join(' · ')}
             />
           )}
         </dl>
@@ -367,7 +368,7 @@ function CheckRow({
   check: Check;
   grid: GridView | null;
   busy?: boolean;
-  /** 한전 여유용량을 못 받은 계통 칸 — 「다시 받기」 */
+  /** 한전 여유용량을 못 받은 계통 칸 · 건축물대장을 못 받은 건물 칸 — 「다시 받기」 */
   onRetry?: (() => Promise<string | null>) | null;
 }) {
   return (
@@ -381,7 +382,7 @@ function CheckRow({
         <StatusPill status={check.status} />
       </div>
       {grid && <GridDetail grid={grid} summary={check.summary} />}
-      {onRetry && <GridRetry busy={busy} onRetry={onRetry} />}
+      {onRetry && <SourceRetry busy={busy} onRetry={onRetry} />}
       {check.facts && check.facts.length > 0 && (
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
           {check.facts.map((f) => (

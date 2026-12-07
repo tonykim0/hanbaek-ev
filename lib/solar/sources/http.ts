@@ -19,13 +19,19 @@ export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeou
  * 시간 초과면 잠깐 쉬고 한 번 더 — 다른 실패는 그대로 던진다. 한전이 한 번 10초 안에 답하지 않아 계통 칸과 모햇 제안서 8쪽의
  * 한전 여유용량 표가 통째로 빠진 일이 있었다(2026-11-24 운영).
  */
-export async function onceMoreOnTimeout<T>(f: () => Promise<T>, pauseMs = 500): Promise<T> {
-  try {
-    return await f();
-  } catch (err) {
-    if (!(err instanceof SourceError && err.timedOut)) throw err;
-    await sleep(pauseMs);
-    return f();
+export function onceMoreOnTimeout<T>(f: () => Promise<T>, pauseMs = 500): Promise<T> {
+  return retryOnTimeout(f, 1, pauseMs);
+}
+
+/** 시간 초과면 잠깐 쉬고 more 번까지 더 묻는다 — 마지막 실패를 던진다. 다른 실패는 바로 던진다. */
+export async function retryOnTimeout<T>(f: () => Promise<T>, more: number, pauseMs = 500): Promise<T> {
+  for (let left = more; ; left--) {
+    try {
+      return await f();
+    } catch (err) {
+      if (left <= 0 || !(err instanceof SourceError && err.timedOut)) throw err;
+      await sleep(pauseMs);
+    }
   }
 }
 

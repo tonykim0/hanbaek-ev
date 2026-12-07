@@ -1,5 +1,5 @@
 import { AREA_PER_KW } from './assumptions';
-import type { Estimate, Mode } from './types';
+import type { Estimate, Mode, RoofAreaSource } from './types';
 
 /** 1평 = 3.3058㎡ — 넓이는 평으로도 적는다(영업 현장은 「300평 지붕」으로 말한다) */
 const M2_PER_PYEONG = 3.3058;
@@ -39,4 +39,23 @@ export function estimateCapacity(input: {
     capacityKw,
     assumptions: [{ label: '용량', value: input.capacityNote }],
   };
+}
+
+/** 지붕형 면적 용량의 근거 — 이름(대장 · 윤곽)과 대장으로 못 잰 까닭. 화면의 근거 줄 · 견줘 보는 칸 이름 · 실사관리에 적어 두는 검토 모습이 같이 쓴다 */
+const ROOF_BASIS: Record<RoofAreaSource, { name: string; why: string | null }> = {
+  register: { name: '건축물대장 면적 기준', why: null },
+  failed: { name: '건물 윤곽 기준', why: '건축물대장 못 받음' },
+  empty: { name: '건물 윤곽 기준', why: '대장에 없음' },
+  nokey: { name: '건물 윤곽 기준', why: null },
+};
+
+/** 「건축물대장 면적 기준」 · 「건축물대장 못 받음 — 건물 윤곽 기준」 — 출처를 모르면(옛 결과) 대장으로 본다 */
+export function roofBasisOf(source: RoofAreaSource | undefined): string {
+  const b = ROOF_BASIS[source ?? 'register'];
+  return b.why ? `${b.why} — ${b.name}` : b.name;
+}
+
+/** 견줘 보는 칸의 이름(「건물 윤곽 기준」)과 그 밑 한 줄에 붙일 까닭(「건축물대장 못 받음」) */
+export function roofBasisParts(source: RoofAreaSource | undefined): { name: string; why: string | null } {
+  return ROOF_BASIS[source ?? 'register'];
 }

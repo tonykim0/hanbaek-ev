@@ -15,6 +15,8 @@ export type ProposalReadiness = {
   pnu: string | null;
   /** 고른 상품이 한전 여유용량을 쓰는데(TemplateDef usesGrid) 그 현장의 한전 조회를 못 받았다 — 현장을 다시 불러오면 다시 묻는다 */
   gridMissing: boolean;
+  /** 고른 상품이 건축물대장의 건물 칸을 쓰는데(TemplateDef usesRegister) 그 현장의 대장을 못 받았다(포털이 끊음) — 다시 불러오면 다시 묻는다 */
+  registerMissing: boolean;
   /** 지붕 배치 자료(지도)가 있는가 */
   hasPlan: boolean;
   aiBusy: boolean;
@@ -42,6 +44,7 @@ export function proposalBlocker(s: ProposalReadiness): string | null {
     [s.templateState !== null, s.templateState],
     [!s.pnu, '필지 없음'],
     [s.gridMissing, '한전 여유용량 못 받음'],
+    [s.registerMissing, '건축물대장 못 받음'],
     [!s.hasPlan, '지도 자료 없음'],
     [s.aiBusy, 'AI 패널 배치 중'],
     [!s.roofs, '패널 배치 전'],
