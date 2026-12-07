@@ -35,13 +35,16 @@ export default function Checker({
   mapKey,
   initial = null,
   canRegister = false,
+  orgs,
   canPropose = false,
 }: {
   mapKey: string | null;
   /** 들고 온 주소 — 그 갈래의 검색창에 넣고 한 번 돈다(현장 상세의 「부지 검토」) */
   initial?: { q: string; mode: Mode } | null;
-  /** 결과에서 상담 접수로 가는 길을 세우는가 — 쓰는 계정만(열람 전용은 아니다) */
+  /** 결과에 「실사관리에 넣기」를 세우는가 — 상담 접수를 하는 계정만(열람 전용은 아니다) */
   canRegister?: boolean;
+  /** 한백 관리자에게만 — 넣을 때 고를 담당 협력사(태양광 참여 협력사의 소속) */
+  orgs?: readonly string[];
   /**
    * 지붕형 결과에 「이 부지로 제안서 만들기」(제안서 생성으로 가는 고리)를 세우는가 — 한백의 눈. 제안서는 그 화면에서만 짓는다
    * (한백 2026-11-08 「부지검토와 제안서 생성기능이 너무 겹치는데 따로따로 구분해줘」 — 그전에는 결과 밑에 제안서 칸이 통째로 섰다)
@@ -82,6 +85,7 @@ export default function Checker({
           report={report}
           mapKey={mapKey}
           canRegister={canRegister}
+          orgs={orgs}
           canPropose={canPropose}
           busy={busy !== null}
           onParcels={(q) => reparcel(report.mode, q)}

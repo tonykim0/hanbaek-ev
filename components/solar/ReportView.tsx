@@ -1,16 +1,18 @@
 'use client';
 
-import { useMemo } from 'react';
-import { Badge, BtnLink } from '@/components/ui';
+import { useMemo, useState } from 'react';
+import { Badge, Btn, BtnLink } from '@/components/ui';
 import { AREA_PER_KW, LAYOUT, MODULE, TILT_DEG } from '@/lib/solar/assumptions';
 import { withCapacity } from '@/lib/solar/capacity-checks';
 import { areaLabel, estimateCapacity } from '@/lib/solar/estimate';
+import type { SiteReview } from '@/lib/solar/sites';
 import type { Check, CheckStatus, Estimate, GridView, Level, Report, Verdict } from '@/lib/solar/types';
 import { LEVEL_LABEL } from '@/lib/solar/verdict';
 import { siteQueryOf, traceKeyOf } from '@/lib/solar/parcels';
 import GridDetail from './GridDetail';
 import GridRetry from './GridRetry';
 import ParcelBar from './ParcelBar';
+import QuickAdd, { AddedLink, type Added } from './QuickAdd';
 import SiteMap from './SiteMap';
 import { LEVEL_TONE, PANEL, StatusPill, TEXT } from './ui';
 import { useGroundBoxes } from './useGroundBoxes';
@@ -37,13 +39,17 @@ export default function ReportView({
   report,
   mapKey,
   canRegister = false,
+  orgs,
   canPropose = false,
   busy = false,
   onParcels,
 }: {
   report: Report;
   mapKey: string | null;
+  /** 「실사관리에 넣기」를 세우는가 — 상담 접수를 하는 계정(한백 관리자 · 태양광 참여 협력사) */
   canRegister?: boolean;
+  /** 한백 관리자에게만 — 넣을 때 고를 담당 협력사(태양광 참여 협력사의 소속) */
+  orgs?: readonly string[];
   /** 지붕형 결과에 「이 부지로 제안서 만들기」를 세우는가 — 한백의 눈(관리자 · 열람 전용). 사업자 자료라 협력사에게는 없다 */
   canPropose?: boolean;
   /** 다른 검토가 도는 중 — 필지 더하기 · 빼기를 막는다 */
@@ -121,6 +127,7 @@ export default function ReportView({
         basis={basis}
         register={register}
         canRegister={canRegister}
+        orgs={orgs}
         canPropose={canPropose && report.mode === 'roof'}
         busy={busy}
         onParcels={onParcels}
@@ -170,6 +177,7 @@ function Summary({
   basis,
   register,
   canRegister,
+  orgs,
   canPropose,
   busy,
   onParcels,
@@ -182,6 +190,7 @@ function Summary({
   /** AI 지붕 배치로 용량을 정했을 때만 — 건축물대장 면적으로 센 용량(견줘 보는 값) */
   register: Estimate | null;
   canRegister: boolean;
+  orgs?: readonly string[];
   /** 「이 부지로 제안서 만들기」 — 지붕형 · 한백의 눈 */
   canPropose: boolean;
   busy: boolean;
@@ -194,6 +203,18 @@ function Summary({
   // 자료를 못 받아 조건부가 된 판정은 「확인 못한 것」 — 사유가 다르다
   const head = verdict.level === 'conditional' && verdict.because.every((c) => c.status === 'unknown') ? '확인 못한 것' : BECAUSE[verdict.level];
   const judged = checks.filter((c) => c.status !== 'skip').length;
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<Added | null>(null);
+  // 넣을 때 들고 가는 검토 모습 — 화면에 보이는 그대로(지도에서 지붕 · 설치면적을 고르면 용량 · 판정이 따라 바뀐다)
+  const review: SiteReview = {
+    verdict: LEVEL_LABEL[verdict.level],
+    because: verdict.because.map((c) => c.title),
+    capacityKw: estimate?.capacityKw ?? null,
+    basis: estimate ? basis : null,
+    areaM2: estimate ? Math.round(estimate.usableArea) : null,
+    grid: checks.find((c) => c.key === 'grid')?.summary ?? null,
+    checkedAt: report.checkedAt,
+  };
 
   return (
     <div className={`${PANEL} p-5`}>
@@ -203,18 +224,22 @@ function Summary({
           <Badge>{report.mode === 'roof' ? '지붕형' : '지상형'}</Badge>
           {place.buildingName ?? place.roadAddress ?? place.query}
         </h2>
-        {/* 다음 걸음 — 검토한 부지를 그대로 상담 접수(현장관리) · 제안서 생성으로. 주소를 들고 간다 */}
+        {/*
+         * 다음 걸음 — 검토한 부지를 그대로 실사관리(상담 접수 칸) · 제안서 생성으로. 넣기는 이 자리에서 바로 한다(2026-12-07 —
+         * 그전 「이 부지로 상담 접수」는 접수 폼으로 데려갔다). 넣은 뒤에는 그 현장으로 가는 고리가 단추 자리에 선다.
+         */}
         {(canRegister || canPropose) && (
-          <div className="flex flex-wrap gap-2">
-            {canRegister && (
-              <BtnLink
-                kind="side"
-                size="sm"
-                href={`/solar/sites/new?${new URLSearchParams({ address, name: place.buildingName ?? '', kind: report.mode })}`}
-              >
-                이 부지로 상담 접수
-              </BtnLink>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            {canRegister &&
+              (added ? (
+                <AddedLink added={added} />
+              ) : (
+                !adding && (
+                  <Btn kind="side" size="sm" onClick={() => setAdding(true)}>
+                    실사관리에 넣기
+                  </Btn>
+                )
+              ))}
             {canPropose && (
               <BtnLink kind="side" size="sm" href={`/solar/proposals?${new URLSearchParams({ q: address })}`}>
                 이 부지로 제안서 만들기
@@ -233,6 +258,22 @@ function Summary({
           <span className={TEXT.label}>{siteQueryOf({ ...place, roadAddress: null })}</span>
         )}
       </div>
+
+      {/* 넣기 — 제목 · 주소 바로 밑(무엇을 넣는지 위에 보인다) */}
+      {canRegister && adding && !added && (
+        <QuickAdd
+          initialName={place.buildingName ?? place.roadAddress ?? place.query}
+          address={address}
+          kind={report.mode}
+          review={review}
+          orgs={orgs}
+          onDone={(a) => {
+            setAdded(a);
+            setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      )}
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-t border-slate-100 pt-4">
         <div className="min-w-0">
