@@ -12,15 +12,17 @@
  *            (한백 2026-11-10 — lib/solar/proposal/party · sample-fill filterParty). 채우기 전에 거른다.
  * 견본에 글로 없는 것만 여기서 한다:
  *   「가배치 도면」 자리         그 현장의 가배치 그림(패널을 그린 항공사진)
- *   「한전ON … 조회 화면」 자리   같은 한전 공개 자료의 단계별 표(변전소 · 주변압기 · 배전선로) — 자료가 없으면 자리를 그대로 둔다
+ *   「한전ON … 조회 화면」 자리   같은 한전 공개 자료의 단계별 표(변전소 · 주변압기 · 배전선로) — 자료가 없으면(조회 못 함 · 기록 없음)
+ *                            「한전 확인 필요」 한 칸과 그 까닭
  *   영업사                    표지 고객 줄 밑 한 줄 · 마지막 장 두 줄
- * 견본의 빨강 둘: 「FF0000」(채울 자리 표시)은 채우며 검정으로, 「C00000」(강조 — 용량 · 임대수익)은 그대로.
+ * 견본의 빨강 둘: 「FF0000」(채울 자리 표시)은 채우며 검정으로, 「C00000」(강조 — 용량 · 임대수익)은 그대로. 한전 여유용량을 몰라
+ * 「한전 확인 필요」로 쓴 칸은 FF0000 을 남긴다 — 사람이 확인해 채울 자리다(2026-12-07 한백 「일단 확인 필요로 표시해두자」).
  */
 import { Deck } from '@/lib/pptx/deck';
 import { EMU_PER_PT, pictureXml, tableXml, textBoxXml, type Cell } from '@/lib/pptx/xml';
 import type { GridLayerKey, GridView } from '@/lib/solar/types';
 import { capacityKw, kwText, mohaet } from './calc';
-import { bestGridRow, gridCondition, sellerBlock, sellerCover, type FillArgs, type ProposalInput } from './fill-common';
+import { bestGridRow, CHECK_RED, GRID_CHECK, gridCondition, sellerBlock, sellerCover, type FillArgs, type ProposalInput } from './fill-common';
 import type { Terms } from './products';
 import type { Amounts, FieldKey } from './sample';
 import { fillSample, filterParty, findSlot, fitTo, type FieldValue, type FilledBody } from './sample-fill';
@@ -92,10 +94,13 @@ export function mohaetAmounts(kw: number, terms: Terms): Amounts {
 /**
  * 빈칸의 값 — 견본이 빈칸 뒤에 단위를 적었으면(「[    ] ㎡」) 숫자만, 아니면 단위까지. 모르는 값은 null(그 칸 「-」).
  * 부지 검토 쪽은 부지 검토가 받은 공적 자료 그대로다 — 한전선로 칸의 괄호는 이 용량이 붙는가의 한 마디(gridCondition).
+ * ★한전 여유용량을 모르면(조회 못 함 · 기록 없음) 한전선로 칸은 통째로 「한전 확인 필요」다 — 빨강 그대로★(2026-12-07 한백 「일단 확인
+ * 필요로 표시해두자」 — 그전에는 조회를 못 받으면 만들기를 막았고, 기록이 없으면 「-」였다. 「-」는 「없음」으로 읽혀 확인할 칸이 묻힌다).
  */
 export function mohaetValue(input: Pick<ProposalInput, 'customer' | 'address' | 'site' | 'grid' | 'panels' | 'mount'>, kw: number) {
   const { site, grid } = input;
   const best = bestGridRow(grid);
+  const check = { check: GRID_CHECK };
   return (key: FieldKey, unit: string): FieldValue | null | undefined => {
     const withUnit = (v: string, u: string) => (unit ? v : `${v}${u}`);
     switch (key) {
@@ -118,14 +123,14 @@ export function mohaetValue(input: Pick<ProposalInput, 'customer' | 'address' | 
         return d === '-' ? null : d;
       }
       case 'substation':
-        return best?.substation ?? null;
+        return best ? best.substation : check;
       case 'spareMw': {
-        if (!best) return null;
+        if (!best) return check;
         const sub = best.layers.substation.spareKw;
         return sub === null ? { text: '-', eatUnit: true } : withUnit(mwNumber(sub), 'MW');
       }
       case 'gridCondition':
-        return grid && best ? gridCondition(grid, kw) : null;
+        return grid && best ? gridCondition(grid, kw) : check;
       case 'capacity':
         return withUnit(kwText(kw), 'kW');
       case 'panels':
@@ -196,34 +201,54 @@ function fillCover(filled: FilledBody[], input: ProposalInput): void {
   );
 }
 
-/** 「한전ON 배전선로 여유용량 조회 화면」 자리 — 같은 공개 자료의 표로. 자료가 없으면 자리를 그대로 둔다(영업사가 화면을 붙인다) */
+/** 한전 표를 못 지을 때 「한전 확인 필요」 칸 밑의 까닭 — 조회를 못 받았는가(grid null), 받았는데 이 부지의 여유를 아는 기록이 없는가 */
+export function gridCheckNotes(grid: GridView | null, today: string): string[] {
+  if (!grid) return [`한전 배전선로 여유용량 공개 자료 조회 안 됨(${today}) — 접속 가능 여부는 한전 확인`];
+  return [`한전 배전선로 여유용량 공개 자료에 이 부지의 여유용량 기록 없음(${today} 조회) — 접속 가능 여부는 한전 확인`, ...(grid.region ? [grid.region] : [])];
+}
+
+/**
+ * 「한전ON 배전선로 여유용량 조회 화면」 자리 — 같은 공개 자료의 단계별 표로. 자료가 없으면(조회 못 함 · 기록 없음) 「한전 확인 필요」 한 칸
+ * (빨강 — 사람이 확인해 채울 칸)과 그 까닭(2026-12-07 — 그전에는 자리를 그대로 둬 견본의 빨간 안내 글이 고객에게 나갈 수 있었다).
+ */
 async function fillGrid(deck: Deck, input: ProposalInput): Promise<void> {
-  const rows = gridTableRows(input.grid);
-  if (!rows || !input.grid) return;
   const slot = await findSlot(deck, GRID_SLOT);
   if (!slot) return;
   const s = slot.slide;
   const box = s.boxOfEl(slot.shape);
   s.removeEl(slot.shape);
   let id = s.nextId();
-  const head = (text: string): Cell => ({ text, fill: C.head, color: C.text, bold: true, size: 10.5 });
-  const best = bestGridRow(input.grid)!;
-  const table: Cell[][] = [
-    [{ text: '한전 배전선로 여유용량', fill: C.navy, color: 'FFFFFF', bold: true, size: 14, span: 5 }],
-    [head('단계'), head('이름'), head('접속기준용량'), head('접수기준 접속용량'), head('여유용량')],
-    ...rows.map((cells) => cells.map((text, i): Cell => ({ text, color: C.text, bold: i === 0 || i === 4, size: 12 }))),
-    [
-      { text: '접속 여유(셋 중 가장 작은 값)', color: C.text, bold: true, size: 12, span: 4 },
-      { text: best.spareKw === null ? '-' : mwText(best.spareKw), color: C.red, bold: true, size: 13 },
-    ],
-  ];
   const w = box.w;
-  const cols = [0.17, 0.21, 0.2, 0.22, 0.2].map((f) => f * w);
-  const heights = [30, 36, 38, 38, 38, 34].map((h) => h * PT);
-  const tableH = heights.reduce((a, b) => a + b, 0);
+  const title = (span: number): Cell => ({ text: '한전 배전선로 여유용량', fill: C.navy, color: 'FFFFFF', bold: true, size: 14, span });
+  const rows = gridTableRows(input.grid);
+  const best = bestGridRow(input.grid);
+  const head = (text: string): Cell => ({ text, fill: C.head, color: C.text, bold: true, size: 10.5 });
+  const plan: { cols: number[]; heights: number[]; table: Cell[][]; notes: string[] } =
+    rows && best && input.grid
+      ? {
+          cols: [0.17, 0.21, 0.2, 0.22, 0.2].map((f) => f * w),
+          heights: [30, 36, 38, 38, 38, 34].map((h) => h * PT),
+          table: [
+            [title(5)],
+            [head('단계'), head('이름'), head('접속기준용량'), head('접수기준 접속용량'), head('여유용량')],
+            ...rows.map((cells) => cells.map((text, i): Cell => ({ text, color: C.text, bold: i === 0 || i === 4, size: 12 }))),
+            [
+              { text: '접속 여유(셋 중 가장 작은 값)', color: C.text, bold: true, size: 12, span: 4 },
+              { text: best.spareKw === null ? '-' : mwText(best.spareKw), color: C.red, bold: true, size: 13 },
+            ],
+          ],
+          notes: gridNotes(input.grid, input.today),
+        }
+      : {
+          cols: [w],
+          heights: [30, 56].map((h) => h * PT),
+          table: [[title(1)], [{ text: GRID_CHECK, color: CHECK_RED, bold: true, size: 16 }]],
+          notes: gridCheckNotes(input.grid, input.today),
+        };
+  const tableH = plan.heights.reduce((a, b) => a + b, 0);
   s.append(
     [
-      tableXml(id++, '한전 여유용량', { x: box.x, y: box.y, w, h: tableH }, cols, heights, table, {
+      tableXml(id++, '한전 여유용량', { x: box.x, y: box.y, w, h: tableH }, plan.cols, plan.heights, plan.table, {
         font: FONT,
         size: 12,
         border: { color: C.line, w: 12_700 },
@@ -234,7 +259,7 @@ async function fillGrid(deck: Deck, input: ProposalInput): Promise<void> {
         '한전 자료 출처',
         { x: box.x, y: box.y + tableH + 8 * PT, w, h: 60 * PT },
         // 「※」는 글머리로 걸면 표 왼쪽 밖으로 내밀려 그려졌다(맥 미리보기) — 글 앞에 붙인다(견본의 각주와 같은 모양)
-        gridNotes(input.grid, input.today).map((line) => ({ runs: [{ text: `※ ${line}`, size: 10.5, color: C.note, font: FONT }] })),
+        plan.notes.map((line) => ({ runs: [{ text: `※ ${line}`, size: 10.5, color: C.note, font: FONT }] })),
         { anchor: 't' },
       ),
     ].join(''),

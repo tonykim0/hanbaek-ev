@@ -14,7 +14,7 @@ import {
 } from '@/lib/solar/proposal/fill-common';
 import { formatKoreanPhone } from '@/lib/contract-form';
 import { lumoraPlans } from '@/lib/solar/proposal/fill-lumora';
-import { dateText, gridNotes, gridTableRows, mohaetAmounts, mohaetValue } from '@/lib/solar/proposal/fill-henergy';
+import { dateText, gridCheckNotes, gridNotes, gridTableRows, mohaetAmounts, mohaetValue } from '@/lib/solar/proposal/fill-henergy';
 import type { GridRow, GridView, SiteFacts } from '@/lib/solar/types';
 import { cleanTerms, missingTerms, PRODUCTS, TEMPLATE_KEYS, TEMPLATES, termOf, UPCOMING } from '@/lib/solar/proposal/products';
 import { paraXml, rectXml, tableXml, textBoxXml } from '@/lib/pptx/xml';
@@ -127,7 +127,12 @@ describe('모햇 부지 검토 — 공적 자료 · 한전 여유용량', () => 
     expect(mohaetValue({ ...input, mount: { style: 'flush', tiltDeg: 0 } }, 500)('tilt', '도')).toEqual({ text: '지붕면 부착', eatUnit: true });
     const blank: SiteFacts = { zoning: [], landCategory: null, landAreaM2: null, buildingAreaM2: null, buildingUse: null, approvedOn: null };
     const none = mohaetValue({ ...input, site: blank, grid: null }, 500);
-    expect(['zoning', 'landCategory', 'landArea', 'buildingArea', 'buildingUse', 'approvedOn', 'substation', 'spareMw', 'gridCondition'].map((k) => none(k as never, ''))).toEqual(Array(9).fill(null));
+    expect(['zoning', 'landCategory', 'landArea', 'buildingArea', 'buildingUse', 'approvedOn'].map((k) => none(k as never, ''))).toEqual(Array(6).fill(null));
+    // 한전 여유용량을 모르면(조회 못 함 · 기록 없음) 한전선로 칸은 통째로 「한전 확인 필요」 — 빨강을 남긴다(2026-12-07)
+    const check = { check: '한전 확인 필요' };
+    expect(['substation', 'spareMw', 'gridCondition'].map((k) => none(k as never, ''))).toEqual([check, check, check]);
+    const noRecord = mohaetValue({ ...input, grid: { rows: [], best: null, basis: { kind: 'none' }, capacityKw: null, region: null } }, 500);
+    expect(['substation', 'spareMw', 'gridCondition'].map((k) => noRecord(k as never, ''))).toEqual([check, check, check]);
     // 변전소 여유를 모르면 그 자리는 「-」(뒤의 MW 까지 먹는다)
     expect(mohaetValue({ ...input, grid: view(row(3_597, layers(null, 9_726, 3_597))) }, 500)('spareMw', 'MW')).toEqual({ text: '-', eatUnit: true });
     expect(dateText('2024')).toBe('2024');
@@ -150,6 +155,14 @@ describe('모햇 부지 검토 — 공적 자료 · 한전 여유용량', () => 
     expect(gridNotes(view(row(3_597), { kind: 'dong', dong: '산척면 영덕리' }), '2026-11-09')).toEqual([
       '단위 MW · 한전 배전선로 여유용량 공개 자료(2026-11-09 조회)',
       '산척면 영덕리 선로 1개 중 여유가 가장 큰 선로 — 접속 선로는 한전 확인',
+    ]);
+  });
+  it('한전 표를 못 지으면 「한전 확인 필요」 칸 밑의 까닭 — 조회를 못 받았는가 · 이 부지의 기록이 없는가(지역 사정은 같이)', () => {
+    expect(gridTableRows(null)).toBeNull();
+    expect(gridCheckNotes(null, '2026-12-07')).toEqual(['한전 배전선로 여유용량 공개 자료 조회 안 됨(2026-12-07) — 접속 가능 여부는 한전 확인']);
+    expect(gridCheckNotes({ rows: [], best: null, basis: { kind: 'none' }, capacityKw: null, region: '호남 접수 제한' }, '2026-12-07')).toEqual([
+      '한전 배전선로 여유용량 공개 자료에 이 부지의 여유용량 기록 없음(2026-12-07 조회) — 접속 가능 여부는 한전 확인',
+      '호남 접수 제한',
     ]);
   });
 });
@@ -200,8 +213,11 @@ describe('루모라 제안서 — 바뀌는 쪽의 칸 계획', () => {
   it('4쪽 한전연계 — 견본의 두 줄(둘째 줄은 견본 현장의 계통 조건)을 다 지우고 이 현장의 잔여용량 · 붙는가의 한 마디를 쓴다', () => {
     // 견본 둘째 줄의 자리(424~436.3pt)까지 지운다
     expect(plan[4].masks.some(([x0, y0, , y1]) => x0 <= 133 && y0 <= 408 && y1 >= 437)).toBe(true);
-    const texts = (p: typeof plan) => p[4].overlays.find((o) => o.name === '한전연계')!.paras.map((q) => q.runs.map((r) => r.text).join(''));
+    const paras = (p: typeof plan) => p[4].overlays.find((o) => o.name === '한전연계')!.paras;
+    const texts = (p: typeof plan) => paras(p).map((q) => q.runs.map((r) => r.text).join(''));
     expect(texts(plan)).toEqual(['연계가능 잔여용량 : 한전 확인 필요']);
+    // 모르는 잔여용량은 빨강(채울 자리) — 사람이 확인해 채울 칸이다(2026-12-07)
+    expect(paras(plan)[0].runs.find((r) => r.text === '한전 확인 필요')?.color).toBe('FF0000');
     const grid: GridView = {
       rows: [{ substation: '가', transformer: '1', feeder: '나', spareKw: 3_000, layers: { substation: { spareKw: 9_000, acceptedKw: 1, limitKw: 2 }, transformer: { spareKw: 5_000, acceptedKw: 1, limitKw: 2 }, feeder: { spareKw: 3_000, acceptedKw: 1, limitKw: 2 } } }],
       best: 0,
@@ -211,6 +227,10 @@ describe('루모라 제안서 — 바뀌는 쪽의 칸 계획', () => {
     };
     const withGrid = lumoraPlans(lumoraRent(120, t), { ...plan4Input, gridSpareKw: 3_000, grid }, 600);
     expect(texts(withGrid)).toEqual(['연계가능 잔여용량 : 3MW (26년 11월 조회)', '접속 가능']);
+    expect(paras(withGrid)[0].runs.every((r) => r.color !== 'FF0000')).toBe(true);
+    // 기록은 있는데 여유를 모르면 첫 줄만 — 둘째 줄에 「한전 확인 필요」를 겹쳐 쓰지 않는다
+    const unknownSpare: GridView = { ...grid, rows: [{ ...grid.rows[0], spareKw: null }] };
+    expect(texts(lumoraPlans(lumoraRent(120, t), { ...plan4Input, gridSpareKw: null, grid: unknownSpare }, 600))).toEqual(['연계가능 잔여용량 : 한전 확인 필요']);
   });
 });
 

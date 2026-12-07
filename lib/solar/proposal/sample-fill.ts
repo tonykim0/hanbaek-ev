@@ -11,14 +11,17 @@
 import type { Deck, Paragraph, Slide, TextEdit } from '@/lib/pptx/deck';
 import { estWidthPt, FIT_SAFE } from './fill-common';
 import { markerOf, PARTY_LABEL, partyEdits, partyOf, type Party } from './party';
-import { blankEdit, blanksIn, exampleEdits, exampleKwOf, FIELD_LABEL, fieldOf, swapTableOf, wattsIn, type Amounts, type Blank, type FieldKey, type FieldValue } from './sample';
+import {
+  blankEdit, blanksIn, bodyRewriteOf, exampleEdits, exampleKwOf, FIELD_LABEL, fieldOf, swapTableOf, wattsIn, type Amounts, type Blank, type FieldKey, type FieldValue,
+} from './sample';
 
 export type { FieldValue };
 
 export type SampleSpec = {
   /**
    * 빈칸의 값 — unit 은 견본이 그 빈칸 뒤에 적은 단위(없으면 '' — 값에 단위를 붙인다).
-   * 모르면 null(그 칸은 「-」), 이 상품이 대지 않는 값이면 undefined(모르는 빈칸으로 멈춘다).
+   * 모르면 null(그 칸은 「-」), 사람이 확인해 채울 값이면 { check }(그 칸은 통째로 그 글 · 빨강 그대로),
+   * 이 상품이 대지 않는 값이면 undefined(모르는 빈칸으로 멈춘다).
    */
   value: (key: FieldKey, unit: string) => FieldValue | null | undefined;
   /** 견본에 꼭 있어야 하는 빈칸 — 없으면 견본이 크게 바뀐 것이라 멈춘다 */
@@ -178,29 +181,36 @@ function planBlanks(slides: Slide[], spec: SampleSpec): BlankPlan[] {
 
 /**
  * 고친다 — 덩이마다 예시 숫자 · 빈칸의 고칠 자리를 모아 한 번에(앞의 고침이 뒤의 자리를 밀지 않게). 빈칸이 든 칸(글 몸통)은
- * 모르는 값이 하나라도 있으면 통째로 「-」, 채울 자리 빨강은 검정으로, 넘치면 글자를 줄인다.
+ * 확인할 값이 있으면 통째로 그 글(「한전 확인 필요」 — 채울 자리 빨강 그대로), 모르는 값이 있으면 통째로 「-」(sample bodyRewriteOf),
+ * 다 채운 칸의 채울 자리 빨강은 검정으로, 넘치면 글자를 줄인다.
  */
 function apply(swaps: { slide: Slide; p: Paragraph; edits: TextEdit[] }[], plans: BlankPlan[]): FilledBody[] {
   const byBody = new Map<Element, BlankPlan[]>();
   for (const x of plans) byBody.set(x.p.body, [...(byBody.get(x.p.body) ?? []), x]);
-  const dashed = new Set([...byBody].filter(([, list]) => list.some((x) => x.value === null)).map(([body]) => body));
+  const whole = new Map<Element, { text: string; mark: boolean }>();
+  for (const [body, list] of byBody) {
+    const w = bodyRewriteOf(list.map((x) => x.value));
+    if (w) whole.set(body, w);
+  }
   const edits = new Map<Element, { slide: Slide; edits: TextEdit[] }>();
   const add = (slide: Slide, p: Paragraph, es: TextEdit[]) => {
-    if (dashed.has(p.body)) return;
+    if (whole.has(p.body)) return;
     const cur = edits.get(p.el) ?? { slide, edits: [] };
     cur.edits.push(...es);
     edits.set(p.el, cur);
   };
   for (const w of swaps) add(w.slide, w.p, w.edits);
-  // 모르는 값이 있는 칸은 통째로 「-」라 고칠 자리를 짓지 않는다
+  // 통째로 바꾸는 칸(「-」 · 확인할 값)은 고칠 자리를 짓지 않는다
   for (const x of plans) if (x.value !== null) add(x.slide, x.p, [blankEdit(x.b, x.value)]);
   for (const [p, { slide, edits: es }] of edits) slide.editParagraph(p, es);
 
   const filled: FilledBody[] = [];
   for (const [body, list] of byBody) {
     const { slide } = list[0];
-    if (dashed.has(body)) slide.rewriteBody(body, '-');
-    slide.recolor(body, MARK_RED, INK);
+    const w = whole.get(body);
+    if (w) slide.rewriteBody(body, w.text, w.mark ? { color: MARK_RED } : {});
+    // 확인할 칸은 빨강을 남긴다 — 사람이 채울 자리라는 표시다
+    if (!w?.mark) slide.recolor(body, MARK_RED, INK);
     fitTo(slide, body, slide.innerWidthPt(body), FIT.min);
     filled.push({ slide, body, shape: list[0].p.shape, keys: list.map((x) => x.key) });
   }

@@ -188,13 +188,22 @@ export const proposalFileName = (customer: string, product: string, today: strin
 export const bestGridRow = (grid: GridView | null) => (grid && grid.best !== null ? (grid.rows[grid.best] ?? null) : null);
 
 /**
+ * 한전 여유용량을 모를 때(조회 못 함 · 기록 없음) 제안서의 한전 칸에 적는 말과 그 글자색 — 견본(모햇)의 「채울 자리」 빨강이다:
+ * 사람이 확인해 채울 칸이라 표시를 남긴다. 한전 개방포털이 2026-11-24 부터 답하지 않아 모햇 · 루모라 지붕임대를 막고 있었는데,
+ * 한백 2026-12-07 「한전 503은 매일 다시 시도해보고, 일단 확인 필요로 표시해두자」 — 막지 않고 이 말로 짓는다(매일 다시 묻는 것은
+ * app/api/cron/kepco).
+ */
+export const GRID_CHECK = '한전 확인 필요';
+export const CHECK_RED = 'FF0000';
+
+/**
  * 이 용량(kw)이 붙을 수 있는가의 한 마디 — 모햇 한전선로 칸의 괄호 · 루모라 한전연계 칸의 둘째 줄. 셋(변전소 · 주변압기 · 배전선로) 중
  * 가장 작은 여유가 0 이면 보강 뒤, 용량보다 작으면 여유 부족, 지역 계통 사정이 있거나 이 번지의 기록이 아니면(옆 번지 · 같은 동)
  * 한전 확인, 그 밖에는 접속 가능. 판정의 말(lib/solar/rules judgeGrid)을 제안서의 짧은 말로 옮겼다.
  */
 export function gridCondition(grid: GridView, kw: number): string {
   const row = bestGridRow(grid);
-  if (!row || row.spareKw === null) return '한전 확인 필요';
+  if (!row || row.spareKw === null) return GRID_CHECK;
   const spare = row.spareKw;
   if (spare <= 0) return row.layers.substation.spareKw! <= 0 || row.layers.transformer.spareKw! <= 0 ? '한전 보강 후 접속' : '선로 보강 후 접속';
   if (spare < kw) return '여유 부족 — 용량 협의';

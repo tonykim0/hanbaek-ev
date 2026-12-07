@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { editRuns, type TextEdit } from '@/lib/pptx/deck';
-import { blanksIn, exampleEdits, exampleKwOf, fieldOf, kwIn, moneyIn, swapTableOf, wattsIn, type Amounts } from '@/lib/solar/proposal/sample';
+import { blankEdit, blanksIn, bodyRewriteOf, exampleEdits, exampleKwOf, fieldOf, kwIn, moneyIn, swapTableOf, wattsIn, type Amounts } from '@/lib/solar/proposal/sample';
 
 /** 꾸민 셈 — 해마다 kW × 10,000원 · 선지급 kW × 45,000원 · 20년 합 */
 const amounts = (kw: number): Amounts => ({ yearly: Math.round(kw * 10_000), upfront: Math.round(kw * 45_000), total: Math.round(kw * 10_000) * 20 });
@@ -40,6 +40,20 @@ describe('빈칸', () => {
     expect([of('[    ] ㎡', '대지면적'), of('[    ] ㎡', '건축면적'), of('[    ] ㎡', '연면적')]).toEqual(['landArea', 'buildingArea', null]);
     expect([of('[   ]MW'), of('[    ] kW'), of('[   ]EA'), of('[  ]도')]).toEqual(['spareMw', 'capacity', 'panels', 'tilt']);
     expect([of('[전국 기본풍속]'), of('[    ]')]).toEqual([null, null]);
+  });
+});
+
+describe('칸째 바꾸기', () => {
+  it('확인할 값(check)이 있으면 칸 전체를 그 글로 · 빨강을 남긴다 — 모르는 값(「-」)보다 먼저다', () => {
+    const check = { check: '한전 확인 필요' };
+    expect(bodyRewriteOf(['가', check, null])).toEqual({ text: '한전 확인 필요', mark: true });
+    expect(bodyRewriteOf([null, check])).toEqual({ text: '한전 확인 필요', mark: true });
+    expect(bodyRewriteOf(['가', null])).toEqual({ text: '-', mark: false });
+    expect(bodyRewriteOf(['가', { text: '-', eatUnit: true }])).toBeNull();
+  });
+  it('check 가 빈칸 하나로 오면 대괄호 자리에 그 글(칸째 바꾸는 길이 먼저라 보통은 안 온다)', () => {
+    const [b] = blanksIn('[   ]MW');
+    expect(apply('[   ]MW', [blankEdit(b, { check: '한전 확인 필요' })])).toBe('한전 확인 필요MW');
   });
 });
 

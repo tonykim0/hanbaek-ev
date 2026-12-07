@@ -75,12 +75,34 @@ export function blanksIn(text: string): Blank[] {
   });
 }
 
-/** 빈칸에 넣을 글 — 대괄호 자리만 바꾼다. eatUnit 이면 뒤의 단위까지(「[  ]도」 → 「지붕면 부착」) */
-export type FieldValue = string | { text: string; eatUnit: true };
+/**
+ * 빈칸에 넣을 글 — 대괄호 자리만 바꾼다. eatUnit 이면 뒤의 단위까지(「[  ]도」 → 「지붕면 부착」).
+ * check 면 그 빈칸이 든 칸(글 몸통)을 통째로 그 글로 바꾸고 「채울 자리」 빨강을 남긴다 — 값을 몰라 사람이 확인해 채울 칸이다
+ * (「한전 확인 필요」 — 한전 개방포털이 답하지 않을 때, 2026-12-07).
+ */
+export type FieldValue = string | { text: string; eatUnit: true } | { check: string };
 
-/** 빈칸을 값으로 바꿀 자리 */
+const checkOf = (v: FieldValue | null): string | null => (v !== null && typeof v === 'object' && 'check' in v ? v.check : null);
+
+/** 빈칸을 값으로 바꿀 자리 — check 는 칸째 바꾸므로(bodyRewriteOf) 여기 오지 않지만, 오면 대괄호 자리에 그 글 */
 export const blankEdit = (b: Blank, v: FieldValue): TextEdit =>
-  typeof v === 'string' ? { start: b.start, end: b.end, text: v } : { start: b.start, end: b.unitEnd, text: v.text };
+  typeof v === 'string'
+    ? { start: b.start, end: b.end, text: v }
+    : 'check' in v
+      ? { start: b.start, end: b.end, text: v.check }
+      : { start: b.start, end: b.unitEnd, text: v.text };
+
+/**
+ * 빈칸이 든 칸(글 몸통)을 통째로 바꿀 글 — 확인할 값(check)이 하나라도 있으면 그 글(빨강을 남긴다 · mark), 모르는 값(null)이 있으면 「-」,
+ * 아니면 null(빈칸만 채운다). 확인할 값이 모르는 값보다 먼저다 — 「-」는 「없음」으로 읽혀 확인할 칸이 묻힌다.
+ */
+export function bodyRewriteOf(values: (FieldValue | null)[]): { text: string; mark: boolean } | null {
+  for (const v of values) {
+    const c = checkOf(v);
+    if (c !== null) return { text: c, mark: true };
+  }
+  return values.some((v) => v === null) ? { text: '-', mark: false } : null;
+}
 
 /**
  * 빈칸이 어느 값의 자리인가 — 이름이 있으면 이름으로(「[(주)고객사명]」 · 「[용도지역]」 · 「[YYYY.MM.DD]」), 빈 대괄호면 뒤의 단위로.

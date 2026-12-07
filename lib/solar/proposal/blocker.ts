@@ -1,6 +1,8 @@
 /**
  * 제안서를 못 짓는 까닭 — 화면 위에서부터(2 상품 → 3 패널 배치 → 4 고객 · 영업사) 처음 걸리는 것 하나. 만들기 단추에 「… — 제안서 불가」로
  * 적는다(화면 규칙 3). 없으면 null. [순수]
+ * 한전 여유용량을 못 받은 현장은 막지 않는다 — 그 칸을 「한전 확인 필요」(빨강)로 짓는다(2026-12-07 한백 「한전 503은 매일 다시
+ * 시도해보고, 일단 확인 필요로 표시해두자」 · fill-common GRID_CHECK). 11-24 부터 그 사이에는 「한전 여유용량 못 받음」으로 막았다.
  */
 import { kwText } from './calc';
 import { PHONE_DIGITS, phoneDigitsOf, type Seller } from './fill-common';
@@ -13,8 +15,6 @@ export type ProposalReadiness = {
   /** 고른 상품의 템플릿이 못 짓는 까닭(「템플릿 없음」 · 「조건 미지정」) — 지을 수 있으면 null */
   templateState: string | null;
   pnu: string | null;
-  /** 고른 상품이 한전 여유용량을 쓰는데(TemplateDef usesGrid) 그 현장의 한전 조회를 못 받았다 — 현장을 다시 불러오면 다시 묻는다 */
-  gridMissing: boolean;
   /** 고른 상품이 건축물대장의 건물 칸을 쓰는데(TemplateDef usesRegister) 그 현장의 대장을 못 받았다(포털이 끊음) — 다시 불러오면 다시 묻는다 */
   registerMissing: boolean;
   /** 지붕 배치 자료(지도)가 있는가 */
@@ -43,7 +43,6 @@ export function proposalBlocker(s: ProposalReadiness): string | null {
     [!s.productChosen, '상품 미선택'],
     [s.templateState !== null, s.templateState],
     [!s.pnu, '필지 없음'],
-    [s.gridMissing, '한전 여유용량 못 받음'],
     [s.registerMissing, '건축물대장 못 받음'],
     [!s.hasPlan, '지도 자료 없음'],
     [s.aiBusy, 'AI 패널 배치 중'],

@@ -10,7 +10,7 @@ import type { LngLat } from '@/lib/solar/geo';
 import { capacityKw, kwText } from '@/lib/solar/proposal/calc';
 import { proposalBlocker } from '@/lib/solar/proposal/blocker';
 import { buildProposal, fetchProposalTemplates } from '@/lib/solar/proposal/client';
-import { proposalFileName, storedSeller, type ProposalInput, type Seller } from '@/lib/solar/proposal/fill-common';
+import { GRID_CHECK, proposalFileName, storedSeller, type ProposalInput, type Seller } from '@/lib/solar/proposal/fill-common';
 import { proposalLayout, type ProposalLayout } from '@/lib/solar/proposal/layout-rule';
 import { siteQueryOf, traceKeyOf } from '@/lib/solar/parcels';
 import { PARTIES, PARTY_LABEL, type Party } from '@/lib/solar/proposal/party';
@@ -122,8 +122,9 @@ export default function ProposalMaker({ mapKey, initialQ, canManage }: { mapKey:
           </div>
         )}
         {/*
-         * 한전 · 건축물대장이 답하지 않은 현장 — 서버가 더 물었는데도 못 받았다. 한전이면 모햇 · 루모라, 대장이면 모햇(부지 검토 쪽의
-         * 건축면적 · 용도 · 사용승인일)을 이대로 못 짓는다(만들기 단추의 까닭). 대장이 빠지면 지붕 갈래(기와 — 지붕면 부착형)도 모른다.
+         * 한전 · 건축물대장이 답하지 않은 현장 — 서버가 더 물었는데도 못 받았다. 한전이면 모햇 · 루모라의 한전 칸이 「한전 확인 필요」(빨강)로
+         * 나가고(2026-12-07 — 그전에는 막았다), 대장이면 모햇(부지 검토 쪽의 건축면적 · 용도 · 사용승인일)을 이대로 못 짓는다(만들기 단추의
+         * 까닭). 대장이 빠지면 지붕 갈래(기와 — 지붕면 부착형)도 모른다.
          */}
         {place && place.pnu && missingSources.length > 0 && (
           <SourceRetry busy={loading !== null} onRetry={() => reparcel(siteQueryOf(place))} label={<Err>{`${missingSources.join(' · ')} 못 받음`}</Err>} />
@@ -260,7 +261,6 @@ function ProposalSite({
     productChosen: !!chosen,
     templateState: chosen ? stateOf(chosen.template) : null,
     pnu: traceKeyOf(place.parcels.map((x) => x.pnu)),
-    gridMissing: !!chosen && TEMPLATES[chosen.template].usesGrid === true && report.grid === null,
     registerMissing: !!chosen && TEMPLATES[chosen.template].usesRegister === true && report.roofArea === 'failed',
     hasPlan: !!plan,
     aiBusy,
@@ -310,7 +310,9 @@ function ProposalSite({
       downloadBlob(blob, name, 60_000);
       saveSeller(input.seller);
       const kw = capacityKw(lay.count, (template.terms.moduleWatt as number) ?? 0);
-      setDone(`받았습니다 — ${name} · 패널 ${lay.count.toLocaleString()}장 · ${kwText(kw)} kW`);
+      // 한전 여유용량을 몰라 한전 칸을 「한전 확인 필요」(빨강)로 지었으면 그 말을 같이 — 고쳐서 보내야 한다(fill-common GRID_CHECK)
+      const gridCheck = TEMPLATES[chosen.template].usesGrid === true && input.gridSpareKw === null;
+      setDone(`받았습니다 — ${name} · 패널 ${lay.count.toLocaleString()}장 · ${kwText(kw)} kW${gridCheck ? ` · 한전 칸 「${GRID_CHECK}」` : ''}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

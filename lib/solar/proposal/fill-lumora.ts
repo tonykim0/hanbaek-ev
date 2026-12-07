@@ -16,7 +16,7 @@ import { buildPptx, type BuildSlide } from '@/lib/pptx/build';
 import { Deck } from '@/lib/pptx/deck';
 import { EMU_PER_PT, paras, pictureXml, rectXml, tableXml, textBoxXml, type Align, type Cell, type Para, type Run } from '@/lib/pptx/xml';
 import { capacityKw, eokManText, kwText, LUMORA_PREPAYS, lumoraRent, millionText, monthAfter, type Lumora, type LumoraOption } from './calc';
-import { bestGridRow, fitText, gridCondition, sellerContact, sellerCover, type FillArgs, type ProposalInput, type Seller } from './fill-common';
+import { bestGridRow, CHECK_RED, fitText, GRID_CHECK, gridCondition, sellerContact, sellerCover, type FillArgs, type ProposalInput, type Seller } from './fill-common';
 
 const PT = EMU_PER_PT;
 const PAGES = 23;
@@ -126,12 +126,13 @@ function overviewPage({ r, input, o1, o5, o10, kw, yy, mm }: Ctx): PagePlan {
     const m = monthAfter(yy, mm, 1 + n);
     return `${m.year}년 ${String(m.month).padStart(2, '0')}월`;
   };
-  const spare =
+  // 잔여용량을 모르면(한전 조회 못 함 · 기록 없음) 「한전 확인 필요」를 빨강으로 — 사람이 확인해 채울 칸이다(2026-12-07 · fill-common GRID_CHECK)
+  const spare: Run[] =
     input.gridSpareKw === null
-      ? '연계가능 잔여용량 : 한전 확인 필요'
-      : `연계가능 잔여용량 : ${input.gridSpareKw >= 1000 ? `${(input.gridSpareKw / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}MW` : `${Math.round(input.gridSpareKw).toLocaleString('ko-KR')}kW`} (${String(yy).slice(2)}년 ${String(mm).padStart(2, '0')}월 조회)`;
-  // 붙는가의 한 마디 — 모햇 한전선로 칸과 같은 말(fill-common gridCondition). 한전 기록이 없으면 첫 줄이 「한전 확인 필요」라 한 줄만
-  const grid = input.grid && bestGridRow(input.grid) ? gridCondition(input.grid, r.kw) : null;
+      ? [body('연계가능 잔여용량 : '), body(GRID_CHECK, { color: CHECK_RED, bold: true })]
+      : [body(`연계가능 잔여용량 : ${input.gridSpareKw >= 1000 ? `${(input.gridSpareKw / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}MW` : `${Math.round(input.gridSpareKw).toLocaleString('ko-KR')}kW`} (${String(yy).slice(2)}년 ${String(mm).padStart(2, '0')}월 조회)`)];
+  // 붙는가의 한 마디 — 모햇 한전선로 칸과 같은 말(fill-common gridCondition). 잔여용량을 모르면 첫 줄이 「한전 확인 필요」라 한 줄만
+  const grid = input.gridSpareKw !== null && input.grid && bestGridRow(input.grid) ? gridCondition(input.grid, r.kw) : null;
   // 머리 문장 — 쪽 폭을 거의 다 쓰는 긴 줄이라 칸의 90% 에 들게(fitText) 글자를 줄인다
   const head = [`${kw}kW 규모 발전소를 SPC가 투자 · 운영하고, 임대인은 `, `20년간 최대 ${eokManText(o1.total)}의 임대료 수령`];
   const headSize = fitText(head.join(''), 16, 764, 12);
@@ -164,7 +165,7 @@ function overviewPage({ r, input, o1, o5, o10, kw, yy, mm }: Ctx): PagePlan {
         // 원본 첫 줄 위 408.1 · 둘째 줄 424.0 — 연간 임대료 칸처럼 글상자 위를 2pt 올린다
         rect: [133.2, 406.1, 414, 440],
         anchor: 't',
-        paras: [spare, ...(grid ? [grid] : [])].map((t) => ({ runs: [body(t)], bullet: '•', lineSpacingPt: 15.9 })),
+        paras: [spare, ...(grid ? [[body(grid)]] : [])].map((runs) => ({ runs, bullet: '•', lineSpacingPt: 15.9 })),
       },
       {
         name: '사업 일정',
