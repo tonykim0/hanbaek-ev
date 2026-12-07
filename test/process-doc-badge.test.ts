@@ -11,7 +11,7 @@
  * (shownProcessDocs) 다시 갈리지 않게 했다.
  */
 import { describe, expect, it } from 'vitest';
-import { groupsByStatus, shownProcessDocs } from '@/components/project/construction/milestones';
+import { docSlotKept, groupsByStatus, shownProcessDocs } from '@/components/project/construction/milestones';
 import type { GateContext } from '@/lib/process';
 import type { ProjectDetail } from '@/types/project';
 
@@ -28,7 +28,7 @@ describe('배지 분모는 화면이 그리는 서류다', () => {
   });
 
   it('그 칸을 실제로 쓴 현장은 다시 센다 — 파일이 화면에서 사라지면 안 된다', () => {
-    const legacy = P({ docs: [{ kind: 'completion', status: 'uploaded' }] });
+    const legacy = P({ docs: [{ kind: 'completion', status: 'uploaded', files: [{}] }] });
     expect(keys(legacy, '환경부')).toContain('completion');
     /* 옛 칸 하나만큼 늘어난다 */
     expect(keys(legacy, '환경부').length).toBe(keys(P(), '환경부').length + 1);
@@ -46,19 +46,19 @@ describe('배지 분모는 화면이 그리는 서류다', () => {
     const sk = shownProcessDocs(P(), { ...ctxOf('환경부'), cpo: 'SK일렉링크' }).map((d) => d.key);
     expect(sk).toContain('orderQuote');
     expect(keys(P(), '환경부')).not.toContain('orderQuote');
-    expect(keys(P({ docs: [{ kind: 'orderQuote', status: 'uploaded' }] }), '환경부')).toContain('orderQuote');
+    expect(keys(P({ docs: [{ kind: 'orderQuote', status: 'uploaded', files: [{}] }] }), '환경부')).toContain('orderQuote');
   });
 
   it('★통신확인(플러그링크_deviceid 파일)은 플러그링크 현장에만 — 다른 현장은 이미 올렸을 때만★', () => {
     expect(keys(P(), '환경부')).toContain('comm'); // ctxOf 의 운영사가 플러그링크다
     const nice = { ...ctxOf('환경부'), cpo: '나이스인프라' as const };
     expect(shownProcessDocs(P(), nice).map((d) => d.key)).not.toContain('comm');
-    expect(shownProcessDocs(P({ docs: [{ kind: 'comm', status: 'uploaded' }] }), nice).map((d) => d.key)).toContain('comm');
+    expect(shownProcessDocs(P({ docs: [{ kind: 'comm', status: 'uploaded', files: [{}] }] }), nice).map((d) => d.key)).toContain('comm');
   });
 
   it('★설치완료보고서 칸은 걷었다 — 이미 올린 현장에만 남는다★', () => {
     expect(keys(P(), '환경부')).not.toContain('installReport');
-    expect(keys(P({ docs: [{ kind: 'installReport', status: 'uploaded' }] }), '환경부')).toContain('installReport');
+    expect(keys(P({ docs: [{ kind: 'installReport', status: 'uploaded', files: [{}] }] }), '환경부')).toContain('installReport');
   });
 
   it('「(환경부)」 준공서류 둘도 사업구분을 따른다 — doc-rules 의 조건이 여기까지 온다', () => {
@@ -70,11 +70,32 @@ describe('배지 분모는 화면이 그리는 서류다', () => {
   it('★견적서 (SK) 칸은 걷었다 (2026-12-05) — 이미 올린 SK 현장에만 남는다★', () => {
     const SK = { ...ctxOf('환경부'), cpo: 'SK일렉링크' as const };
     expect(shownProcessDocs(P(), SK).map((d) => d.key)).not.toContain('skQuote');
-    const had = P({ docs: [{ kind: 'skQuote', status: 'uploaded' }], notifySkippedAt: '2026-10-13' });
+    const had = P({ docs: [{ kind: 'skQuote', status: 'uploaded', files: [{}] }], notifySkippedAt: '2026-10-13' });
     expect(shownProcessDocs(had, SK).map((d) => d.key)).toContain('skQuote');
     /* 「대상 아님」을 골라도 남는다 — 행위신고 상자 밖의 따로 선 구역이다 */
     const own = groupsByStatus(had, SK)['행위신고']?.find((g) => g.docs?.includes('skQuote'));
     expect(own?.need).toBeUndefined();
+  });
+
+  it('★반려된 칸은 걷은 칸이어도 남는다 — 파일이 없는 보완요청도 칸 · 사유 · 다시 올릴 자리가 있어야 한다★', () => {
+    const SK = { ...ctxOf('환경부'), cpo: 'SK일렉링크' as const };
+    const NICE = { ...ctxOf('환경부'), cpo: '나이스인프라' as const };
+    const rejected = (kind: string, files: unknown[] = []) => ({ kind, status: 'rejected', files, rejectReason: '다시 올려주세요' });
+    /* 걷은 칸 다섯이 같은 판정(docSlotKept)을 쓴다 */
+    expect(shownProcessDocs(P({ docs: [rejected('skQuote')] }), SK).map((d) => d.key)).toContain('skQuote');
+    expect(shownProcessDocs(P({ docs: [rejected('orderQuote')] }), NICE).map((d) => d.key)).toContain('orderQuote');
+    expect(shownProcessDocs(P({ docs: [rejected('installReport')] }), SK).map((d) => d.key)).toContain('installReport');
+    expect(shownProcessDocs(P({ docs: [rejected('comm')] }), NICE).map((d) => d.key)).toContain('comm');
+    expect(shownProcessDocs(P({ docs: [rejected('completion')] }), SK).map((d) => d.key)).toContain('completion');
+    /* 반려된 skQuote 의 구역은 행위신고 상자 밖에서 그대로 선다 */
+    const own = groupsByStatus(P({ docs: [rejected('skQuote')], notifySkippedAt: '2026-10-13' }), SK)['행위신고']
+      ?.find((g) => g.docs?.includes('skQuote'));
+    expect(own).toBeDefined();
+    /* 파일도 반려도 없는 빈 칸(미제출)은 여전히 걷힌다 */
+    expect(shownProcessDocs(P({ docs: [{ kind: 'skQuote', status: 'none', files: [] }] }), SK).map((d) => d.key)).not.toContain('skQuote');
+    expect(docSlotKept(undefined)).toBe(false);
+    expect(docSlotKept({ files: [{}], status: 'uploaded' })).toBe(true);
+    expect(docSlotKept({ files: [], status: 'rejected' })).toBe(true);
   });
 
   it('분모가 사업구분마다 다르다 — 연동이 가장 좁다', () => {

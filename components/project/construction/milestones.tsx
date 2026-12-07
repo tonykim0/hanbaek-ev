@@ -145,17 +145,25 @@ export function shownProcessDocs(
   return processDocsFor(keys, { powerType: ctx.powerType, bizType: ctx.bizType, cpo: ctx.cpo });
 }
 
+/**
+ * ★걷은 서류 칸을 화면에 남길지 가르는 판정 — 한 곳이다★ (2026-12-07 리뷰 「반려하면 칸이 사라집니다」).
+ * 파일이 있거나 한백이 반려한 칸이면 남긴다. 상태가 uploaded · approved 일 때만 참이던 때는 반려하는 순간
+ * 칸이 빠져, 협력사는 반려 알림을 받고도 시공 탭에서 칸 · 사유 · 다시 올릴 자리를 찾을 수 없었다.
+ */
+export const docSlotKept = (d: { files?: unknown[]; status?: string } | undefined): boolean =>
+  !!d && ((d.files?.length ?? 0) > 0 || d.status === 'rejected');
+
 /** 구간마다의 묶음 — 화면이 이 정의를 받아 그린다 */
 export function groupsByStatus(
   p: ProjectDetail['process'],
   /** 게이트가 보는 현장 사정 — 준공서류가 현장마다 갈린다(한전불입만 받는 것이 있다) */
   ctx: GateContext
 ): Partial<Record<ProcessStatus, Group[]>> {
-  /** 그 칸에 파일이 올라와 있는가 — 옛 칸을 남길지, 완료를 열지 정한다 */
-  const uploaded = (kind: string): boolean => {
-    const d = p.docs.find((x) => x.kind === kind);
-    return d?.status === 'uploaded' || d?.status === 'approved';
-  };
+  /**
+   * 걷은 칸을 남길지 — 파일이 있거나 반려된 칸이다 (docSlotKept).
+   * 「이미 올린 현장에만 남긴다」로 건 칸 다섯(skQuote · orderQuote · installReport · comm · completion)이 같이 쓴다.
+   */
+  const uploaded = (kind: string): boolean => docSlotKept(p.docs.find((x) => x.kind === kind));
 
   /* 준공서류 중 아직 안 온 것 — 완료 선언을 막는 것과 같은 판정을 쓴다 */
   const missingDocs = missingCompletionDocs(p, ctx);
