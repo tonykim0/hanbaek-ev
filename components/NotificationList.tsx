@@ -10,6 +10,8 @@
  * 현장이 없다 — 머리에 그 담당, 노란 꼬리표(사람이 할 일이다), 누르면 그 담당과의 대화고 거기를 열면 읽힌다(ReadAgentAlarms).
  * 한전 여유용량 조회가 돌아오거나 끊긴 것(매일 아침 크론 · lib/solar/kepco-health — 태양광, 한백 관리자)은 머리가 「한전 여유용량」, 쓴 쪽이
  * 「자동 확인」 · 돌아옴은 초록 · 끊김은 노랑이고, 누르면 제안서 생성이다 — 갈 화면에 읽을 자리가 없어 누를 때 그 한 줄을 읽음으로 찍는다.
+ * 태양광 현장의 진행현황 글(2026-12-08 · lib/data/solar-site-notes)은 머리가 그 현장 · 갈래가 「진행현황」이고, 누르면 그 현장 상세다 —
+ * 태양광 현장은 탭이 없어 상세를 열면 그 현장의 글 알림이 다 읽힌다(NoteThread).
  * 안 읽은 줄은 굵고 왼쪽에 점이 선다. 줄을 누르면 그 현장의 그 탭으로 간다 — 그 탭을 열면 그 갈래의 알림이 읽힌다(ProgressLog).
  */
 import { BIZ_NOTICES, type Biz } from '@/lib/biz';
@@ -30,6 +32,8 @@ function hrefOf(n: NoteNotification, biz: Biz): string {
   if (n.kind === 'remind' && n.agentId) return `/admin/agents/${encodeURIComponent(n.agentId)}`;
   // 한전 여유용량 — 그 칸을 쓰는 것이 제안서다(모햇 · 루모라 지붕임대)
   if (isSourceNotice(n.kind)) return '/solar/proposals';
+  // 태양광 현장의 진행현황 글 — 그 현장 상세(진행현황 및 메모가 맨 위다)
+  if (n.kind === 'siteNote' && n.siteId) return `/solar/sites/${encodeURIComponent(n.siteId)}`;
   return `/projects/${encodeURIComponent(n.projectId ?? '')}?tab=${TAB_OF_SCOPE[n.scope ?? '시공']}`;
 }
 
@@ -43,12 +47,14 @@ const toneOf = (n: NoteNotification) =>
 
 /**
  * 줄의 머리와 갈래 — 공지 메모는 그 공지 · 「공지」, 담당의 정기 알림은 그 담당 · 「AI에이전트」, 한전 여유용량은 그 이름 · 「제안서 생성」
- * (누르면 가는 곳), 나머지는 현장 · 탭
+ * (누르면 가는 곳), 태양광 현장 글은 그 현장 · 「진행현황」(탭이 없다), 나머지는 현장 · 탭
  */
 const headOf = (n: NoteNotification) =>
-  n.kind === 'notice' ? n.noticeTitle : n.kind === 'remind' ? n.agentName : isSourceNotice(n.kind) ? '한전 여유용량' : n.projectName;
+  n.kind === 'notice' ? n.noticeTitle : n.kind === 'remind' ? n.agentName : isSourceNotice(n.kind) ? '한전 여유용량'
+    : n.kind === 'siteNote' ? n.siteName : n.projectName;
 const laneOf = (n: NoteNotification) =>
-  n.kind === 'notice' ? '공지' : n.kind === 'remind' ? 'AI에이전트' : isSourceNotice(n.kind) ? '제안서 생성' : n.scope;
+  n.kind === 'notice' ? '공지' : n.kind === 'remind' ? 'AI에이전트' : isSourceNotice(n.kind) ? '제안서 생성'
+    : n.kind === 'siteNote' ? '진행현황' : n.scope;
 
 export default function NotificationList({ items, viewingAs, biz = 'ev' }: {
   items: NoteNotification[];
@@ -124,7 +130,8 @@ export default function NotificationList({ items, viewingAs, biz = 'ev' }: {
                     <span className={`truncate ${n.read ? 'font-semibold text-slate-600' : 'font-black text-slate-900'}`}>
                       {headOf(n)}
                     </span>
-                    {/* 갈래 꼬리표 — 현장 알림은 탭(계약·시공·기성), 공지 메모는 「공지」, 담당의 정기 알림은 「AI에이전트」, 한전 여유용량은 「제안서 생성」 */}
+                    {/* 갈래 꼬리표 — 현장 알림은 탭(계약·시공·기성), 공지 메모는 「공지」, 담당의 정기 알림은 「AI에이전트」, 한전 여유용량은 「제안서 생성」,
+                        태양광 현장 글은 「진행현황」 */}
                     <span className="rounded-tag bg-slate-100 px-1.5 py-0.5 text-tiny leading-tight font-bold text-slate-500">
                       {laneOf(n)}
                     </span>

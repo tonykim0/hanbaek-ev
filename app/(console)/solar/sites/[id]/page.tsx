@@ -3,11 +3,13 @@
  * 404 다(있는지도 안 알린다). 볼 수 있는 사람: 한백 · 그 현장의 담당 협력사 · 실사 협력사.
  * 누가 무엇을 하는지는 lib/solar/progress(canAct · sidesOf) 하나가 정하고 — 화면은 단추를 감추고, 저장소가 한 번 더 본다.
  * 협력사는 태양광 참여를 켠 계정만 손을 쓴다(참여를 끄면 저장소가 막는다 — 화면은 여기까지만 본다).
+ * 진행현황 및 메모(2026-12-08)는 그 현장을 보는 사람 모두가 읽고, 손을 쓰는 사람(active)이 남긴다 — 열면 이 현장의 알림이 읽힌다.
  */
 import { notFound, redirect } from 'next/navigation';
 import SiteDetail from '@/components/solar/SiteDetail';
 import { getSessionUser, viewerOf } from '@/lib/auth/session';
 import { userStore } from '@/lib/auth/users';
+import { solarNoteStore, siteNoteAuthorOf } from '@/lib/data/solar-site-notes';
 import { solarSiteStore } from '@/lib/data/solar-sites';
 import { canWrite } from '@/lib/roles';
 import { ACTION_NAMES, canAct, FILE_SLOTS, isMyTurn, sidesOf, slotSide, stageOf, type ActionName, type FileSlot } from '@/lib/solar/progress';
@@ -48,6 +50,10 @@ export default async function SolarSitePage({
   // 담당 · 실사 협력사는 한백 관리자만 고른다 — 고를 소속(태양광 참여 협력사)
   const orgs = session.role === 'admin' ? await solarSiteStore.partnerOrgs() : undefined;
 
+  // 진행현황 및 메모 — 차례로 읽는다(쿼리를 나란히 던지지 않는다 · 코드 규칙)
+  const notes = await solarNoteStore.list(site.id);
+  const fresh = await solarNoteStore.unread(session.id, site.id);
+
   // 접수 폼이 파일을 다 못 올렸으면 그 수를 들고 온다 — 상세의 파일 구역이 알린다
   const unsent = Math.max(0, Math.min(99, Number(searchParams.unsent) || 0));
   return (
@@ -60,6 +66,10 @@ export default async function SolarSitePage({
       orgs={orgs}
       createdByName={maker?.name ?? site.createdBy}
       unsent={unsent}
+      notes={notes}
+      noteAuthor={siteNoteAuthorOf(session)}
+      canPost={active}
+      fresh={fresh}
     />
   );
 }

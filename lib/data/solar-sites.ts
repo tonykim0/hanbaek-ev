@@ -102,12 +102,12 @@ const auditFileName = (slot: unknown): string => {
 /** 맡은 쪽이 아닐 때의 말 */
 const SIDE_REFUSAL = { hanbaek: '한백만 하는 일입니다.', surveyor: '실사 협력사가 하는 일입니다.', owner: '담당 협력사가 하는 일입니다.' } as const;
 
-/** 그 사람이 이 현장을 보는가 — 한백은 전부, 협력사는 제 소속이 담당이거나 실사 협력사인 현장 */
-const sees = (viewer: Viewer, site: { org: string | null; surveyOrg: string | null }): boolean =>
+/** 그 사람이 이 현장을 보는가 — 한백은 전부, 협력사는 제 소속이 담당이거나 실사 협력사인 현장(진행현황 글도 같은 문 — solar-site-notes) */
+export const sees = (viewer: Viewer, site: { org: string | null; surveyOrg: string | null }): boolean =>
   isHanbaek(viewer.role) || (!!viewer.org && (site.org === viewer.org || site.surveyOrg === viewer.org));
 
 /** 쓰는 사람이 태양광에 참여하는가 — 한백 관리자는 늘, 협력사는 users.solar 를 지금 값으로 */
-async function participates(actor: Actor): Promise<boolean> {
+export async function participates(actor: Actor): Promise<boolean> {
   if (actor.role === 'admin') return true;
   if (isHanbaek(actor.role)) return false; // 열람 전용 — 껍데기가 먼저 막지만 여기도 쓰기는 없다
   const [row] = await getDb().select({ solar: users.solar, active: users.active }).from(users).where(eq(users.id, actor.id)).limit(1);

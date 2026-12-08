@@ -102,6 +102,21 @@ export const solarSites = pgTable('solar_sites', {
 }));
 
 /**
+ * 태양광 현장의 진행현황 및 메모 (migrations/0150, 2026-12-08) — 전기차 project_notes 와 같은 줄기, 현장만 태양광이다.
+ * 쓴 쪽은 소속(「한백」 · 협력사 이름)이고, 자기 글만 고치고(edited_at) 지운다(lib/data/solar-site-notes).
+ */
+export const solarSiteNotes = pgTable('solar_site_notes', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => solarSites.id, { onDelete: 'cascade' }),
+  author: text('author').notNull(),
+  body: text('body').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  editedAt: timestamp('edited_at', { withTimezone: true }),
+}, (t) => ({
+  bySite: index('solar_site_notes_site_idx').on(t.siteId, t.at),
+}));
+
+/**
  * 태양광 제안서의 틀과 조건 (migrations/0124, 2026-11-06) — 틀(lib/solar/proposal/products TemplateKey)마다 한 줄.
  * 파일은 Blob 의 solar-proposals/<틀>/ 아래(사업자가 준 원본 그대로), 조건은 숫자들(terms). 둘 다 한백 관리자가 화면에서 넣는다 —
  * 저장소가 공개라 값을 코드 · 마이그레이션에 두지 않는다.
@@ -639,7 +654,8 @@ export const notifications = pgTable('notifications', {
   /**
    * note(진행현황 글) · reject(서류 반려) · ask(누락 서류 보완요청) · notice(공지 메모) · approval · queue(환경부 승인 · 대기번호) ·
    * agent(담당이 못 한 일 — 현장) · remind(담당의 정기 알림 — agent_id) · kepcoUp · kepcoDown(한전 여유용량 조회가 돌아옴 · 끊김 —
-   * 태양광 · 현장 없음, migrations/0149) — types/project NotificationKind
+   * 태양광 · 현장 없음, migrations/0149) · siteNote(태양광 현장의 진행현황 글 — solar_site_id · solar_note_id, migrations/0150) —
+   * types/project NotificationKind
    */
   kind: text('kind').notNull().default('note'),
   /** 그 알림이 서는 탭의 갈래 — 계약·시공·기성. 그 탭을 열면 읽힌다 */
@@ -661,6 +677,12 @@ export const notifications = pgTable('notifications', {
    * (migrations/0115 · 정산 담당의 열린구매 상신 알림, lib/agents/open-purchase)
    */
   agentId: text('agent_id').references(() => agents.id, { onDelete: 'cascade' }),
+  /**
+   * 태양광 현장의 진행현황 글 알림(kind 'siteNote')이면 그 현장과 그 글 (migrations/0150) — 위의 project_id · note_id 는 전기차 표를
+   * 가리켜 쓸 수 없다. 누르면 그 현장 상세고 거기를 열면 읽힌다. 글이나 현장을 지우면 같이 지워진다.
+   */
+  solarSiteId: text('solar_site_id').references(() => solarSites.id, { onDelete: 'cascade' }),
+  solarNoteId: text('solar_note_id').references(() => solarSiteNotes.id, { onDelete: 'cascade' }),
 }, (t) => ({
   byUser: index('notifications_user_idx').on(t.userId, t.createdAt),
 }));

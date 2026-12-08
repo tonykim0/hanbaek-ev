@@ -20,10 +20,10 @@
  */
 import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
-import { agents, noticeMessages, notices, notifications, projectNotes, projects, users } from '@/lib/db/schema';
+import { agents, noticeMessages, notices, notifications, projectNotes, projects, solarSiteNotes, solarSites, users } from '@/lib/db/schema';
 import { stampOf } from '@/lib/date';
 import { isHanbaek } from '@/lib/roles';
-import { noteAudience } from '@/lib/notify';
+import { noteAudience, siteNoteAudience } from '@/lib/notify';
 import { isNoteScope, isSourceNotice, type NoteNotification, type NoteScope, type NotificationKind } from '@/types/project';
 import type { Biz } from '@/lib/biz';
 import type { ProjectRepository } from '../repository';
@@ -38,6 +38,8 @@ const accessible = (me: { role: Parameters<typeof isHanbaek>[0]; org: string | n
     and(isNotNull(notifications.projectId), or(eq(projects.salesOrg, me.org ?? ''), eq(projects.gcOrg, me.org ?? ''))),
     // 공지 메모는 모두가 보는 한 줄기다(migrations/0095) — 제 앞으로 온 알림이면 볼 수 있다
     isNotNull(notifications.noticeId),
+    // 태양광 현장의 글(migrations/0150) — 지금도 그 현장의 담당이거나 실사 협력사일 때(배정이 바뀌면 옛 알림이 갈 데 없는 링크가 된다)
+    and(isNotNull(notifications.solarSiteId), or(eq(solarSites.org, me.org ?? ''), eq(solarSites.surveyOrg, me.org ?? ''))),
   );
 
 /** 받는 사람 — 그 갈래의 기록을 같이 쓰는 계정 모두, 쓴 사람(actorId)·멈춘 계정은 빼고 */
@@ -219,6 +221,29 @@ export async function notifySourceHealth(tx: TxLike, input: { kind: 'kepcoUp' | 
   return rows.length;
 }
 
+/**
+ * 태양광 현장의 진행현황 글 하나를 펼친다 — 글을 남기는 트랜잭션 안에서(lib/data/solar-site-notes · migrations/0150). 받는 사람은
+ * lib/notify siteNoteAudience: 한백 관리자 전부 + 그 현장의 담당 · 실사 협력사 계정 중 ★태양광 참여를 켠 것★(끈 계정은 태양광 화면을 못
+ * 연다), 쓴 사람 · 멈춘 계정은 빼고. 열람 전용은 받지 않는다(전기차와 같다). 태양광 알림이다.
+ */
+export async function fanOutSiteNote(tx: TxLike, input: {
+  noteId: string; siteId: string; actorId: string; org: string | null; surveyOrg: string | null;
+}): Promise<number> {
+  const to = siteNoteAudience(input);
+  const sides: SQL[] = [];
+  if (to.hanbaek) sides.push(eq(users.role, 'admin'));
+  // 협력사 쪽 — 그 소속의 계정 중 태양광 참여를 켠 것(열람 전용은 소속이 없어 여기 안 든다)
+  if (to.orgs.length) sides.push(and(inArray(users.org, to.orgs), eq(users.solar, true))!);
+  if (sides.length === 0) return 0;
+  const rows = await tx.select({ id: users.id }).from(users)
+    .where(and(or(...sides), eq(users.active, true), ne(users.id, input.actorId)));
+  if (rows.length === 0) return 0;
+  await tx.insert(notifications).values(rows.map((r) => ({
+    id: crypto.randomUUID(), userId: r.id, kind: 'siteNote', solarSiteId: input.siteId, solarNoteId: input.noteId, biz: 'solar',
+  })));
+  return rows.length;
+}
+
 /** 풀린 반려·취소된 보완요청의 안 읽은 알림을 거둔다 — docKind 를 주면 그 서류 것만 */
 export async function retractReview(tx: TxLike, input: {
   projectId: string; kind: 'reject' | 'ask'; docKind?: string | null;
@@ -230,7 +255,7 @@ export async function retractReview(tx: TxLike, input: {
   await tx.delete(notifications).where(and(...conds));
 }
 
-const KINDS: NotificationKind[] = ['note', 'reject', 'ask', 'notice', 'approval', 'approvalCancel', 'queue', 'agent', 'remind', 'kepcoUp', 'kepcoDown'];
+const KINDS: NotificationKind[] = ['note', 'reject', 'ask', 'notice', 'approval', 'approvalCancel', 'queue', 'agent', 'remind', 'kepcoUp', 'kepcoDown', 'siteNote'];
 
 export const notificationStore: Pick<
   ProjectRepository,
@@ -247,6 +272,8 @@ export const notificationStore: Pick<
         noticeId: notifications.noticeId, noticeTitle: notices.title,
         msgAuthor: noticeMessages.author, msgBody: noticeMessages.body,
         agentId: notifications.agentId, agentName: agents.name,
+        siteId: notifications.solarSiteId, siteName: solarSites.name,
+        siteNoteAuthor: solarSiteNotes.author, siteNoteBody: solarSiteNotes.body,
       })
       .from(notifications)
       .leftJoin(projects, eq(projects.id, notifications.projectId))
@@ -254,6 +281,8 @@ export const notificationStore: Pick<
       .leftJoin(notices, eq(notices.id, notifications.noticeId))
       .leftJoin(noticeMessages, eq(noticeMessages.id, notifications.noticeMsgId))
       .leftJoin(agents, eq(agents.id, notifications.agentId))
+      .leftJoin(solarSites, eq(solarSites.id, notifications.solarSiteId))
+      .leftJoin(solarSiteNotes, eq(solarSiteNotes.id, notifications.solarNoteId))
       .where(and(eq(notifications.userId, me.id), eq(notifications.biz, biz), accessible(me)))
       .orderBy(desc(notifications.createdAt))
       .limit(limit);
@@ -269,15 +298,17 @@ export const notificationStore: Pick<
         noticeTitle: r.noticeTitle,
         agentId: r.agentId,
         agentName: r.agentName,
+        siteId: r.siteId,
+        siteName: r.siteName,
         noteId: r.noteId,
         title: r.title,
-        // 공지 메모 · 담당의 정기 알림 · 바깥 자료의 상태는 서는 탭이 없다
-        scope: kind === 'notice' || kind === 'remind' || isSourceNotice(kind) ? null : isNoteScope(scope) ? scope : '시공',
+        // 공지 메모 · 담당의 정기 알림 · 바깥 자료의 상태 · 태양광 현장의 글은 서는 탭이 없다
+        scope: kind === 'notice' || kind === 'remind' || kind === 'siteNote' || isSourceNotice(kind) ? null : isNoteScope(scope) ? scope : '시공',
         // 반려·보완요청·환경부 대기번호·승인은 한백만 한다 · 공지 메시지는 그 글을 쓴 쪽 · 담당이 못 한 일 · 정기 알림은 AI 담당 ·
-        // 바깥 자료의 상태는 매일 아침의 자동 확인
-        author: kind === 'note' ? r.noteAuthor ?? '' : kind === 'notice' ? r.msgAuthor ?? ''
+        // 바깥 자료의 상태는 매일 아침의 자동 확인 · 태양광 현장의 글은 그 글을 쓴 쪽(글이 정본이다)
+        author: kind === 'note' ? r.noteAuthor ?? '' : kind === 'siteNote' ? r.siteNoteAuthor ?? '' : kind === 'notice' ? r.msgAuthor ?? ''
           : kind === 'agent' || kind === 'remind' ? 'AI 담당' : isSourceNotice(kind) ? '자동 확인' : '한백',
-        body: (kind === 'note' ? r.noteBody : kind === 'notice' ? r.msgBody : r.ownBody) ?? '',
+        body: (kind === 'note' ? r.noteBody : kind === 'siteNote' ? r.siteNoteBody : kind === 'notice' ? r.msgBody : r.ownBody) ?? '',
         at: stampOf(r.createdAt),
         read: r.readAt !== null,
       };
@@ -290,6 +321,8 @@ export const notificationStore: Pick<
       .from(notifications)
       .leftJoin(projects, eq(projects.id, notifications.projectId))
       .leftJoin(noticeMessages, eq(noticeMessages.id, notifications.noticeMsgId))
+      // 태양광 현장의 글 — 협력사는 지금도 그 현장의 담당 · 실사 협력사일 때만 센다(accessible)
+      .leftJoin(solarSites, eq(solarSites.id, notifications.solarSiteId))
       .where(and(eq(notifications.userId, me.id), eq(notifications.biz, biz), isNull(notifications.readAt), accessible(me)));
     return row?.n ?? 0;
   },
@@ -314,6 +347,8 @@ export const notificationStore: Pick<
     if (where.noticeId) conds.push(eq(notifications.noticeId, where.noticeId));
     // 담당 하나 — 그 담당과의 대화를 열면 그 담당의 정기 알림이 읽힌다
     if (where.agentId) conds.push(eq(notifications.agentId, where.agentId));
+    // 태양광 현장 하나 — 그 현장 상세를 열면 그 현장의 글 알림이 읽힌다(갈래가 없다)
+    if (where.solarSiteId) conds.push(eq(notifications.solarSiteId, where.solarSiteId));
     if (where.scope) conds.push(eq(notifications.scope, where.scope));
     // 「모두 읽음」은 그 사업의 것만 — 전기차 알림 화면에서 누른 것이 태양광 알림을 읽은 것은 아니다
     if (where.biz) conds.push(eq(notifications.biz, where.biz));

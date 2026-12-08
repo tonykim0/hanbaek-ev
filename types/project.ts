@@ -1691,8 +1691,13 @@ export function isNoteScope(v: unknown): v is NoteScope {
  * kepcoUp · kepcoDown — 한전 여유용량 조회가 돌아옴 · 끊김(매일 아침 크론 app/api/cron/kepco · lib/solar/kepco-health, 한백 2026-12-07
  * 「한전 503은 매일 다시 시도해보고」). 태양광 알림이고 한백 관리자만 받는다 · 현장 · 공지 · 담당이 없다 — 누르면 제안서 생성이고 누를 때 읽힌다.
  */
+/**
+ * siteNote — 태양광 현장의 진행현황 글(한백 2026-12-08 · migrations/0150). 전기차 note 와 같은 규칙(그 현장을 같이 쓰는 사람 모두, 쓴 사람만
+ * 빼고 — lib/notify siteNoteAudience)이고 태양광 알림이다. 갈래(탭)가 없다 — 누르면 그 현장 상세고, 거기를 열면 읽힌다.
+ */
 export type NotificationKind =
-  | 'note' | 'reject' | 'ask' | 'notice' | 'approval' | 'approvalCancel' | 'queue' | 'agent' | 'remind' | 'kepcoUp' | 'kepcoDown';
+  | 'note' | 'reject' | 'ask' | 'notice' | 'approval' | 'approvalCancel' | 'queue' | 'agent' | 'remind' | 'kepcoUp' | 'kepcoDown'
+  | 'siteNote';
 
 /** 바깥 자료(한전)의 상태 알림인가 — 서는 탭 · 현장이 없고 쓴 쪽은 「자동 확인」 */
 export const isSourceNotice = (kind: NotificationKind): boolean => kind === 'kepcoUp' || kind === 'kepcoDown';
@@ -1709,6 +1714,9 @@ export interface NoteNotification {
   /** 담당의 정기 알림이면 그 담당 — 줄을 누르면 그 담당과의 대화(/admin/agents/[id]) */
   agentId: string | null;
   agentName: string | null;
+  /** 태양광 현장의 진행현황 글 알림(siteNote)이면 그 현장 — 줄을 누르면 그 현장 상세(/solar/sites/[id]) */
+  siteId: string | null;
+  siteName: string | null;
   /** 진행현황 글 알림일 때만 */
   noteId: string | null;
   /** 반려·보완요청의 머리 — 「반려 — 계약서」 · 「누락 서류 보완요청 3건」 */

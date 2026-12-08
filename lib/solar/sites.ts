@@ -88,6 +88,20 @@ export function siteFilePathname(siteId: string, filename: string, now: number =
 /** 파일 한 장의 한도 — 전기차 서류 칸과 같다(types/project MAX_DOC_BYTES) */
 export const SITE_FILE_MAX_BYTES = 100 * 1024 * 1024;
 
+/**
+ * 진행현황 및 메모 한 줄 (migrations/0150 · lib/data/solar-site-notes) — 전기차 ProjectNote 와 같은 모양에서 갈래만 없다(태양광 현장 상세는
+ * 탭 없이 한 줄기다). 쓴 쪽은 사람이 아니라 소속이다 — 「한백」 또는 협력사 이름.
+ */
+export type SiteNote = {
+  id: string;
+  author: string;
+  body: string;
+  /** 남긴 시각 (YYYY-MM-DD HH:mm) */
+  at: string;
+  /** 고친 시각 — null 이면 처음 쓴 그대로 */
+  editedAt: string | null;
+};
+
 export type SolarSite = SiteProgress & {
   /** SL-2026-001 — 지운 현장의 번호를 다시 쓰지 않는다(시퀀스) */
   id: string;

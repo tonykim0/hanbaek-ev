@@ -27,6 +27,16 @@ export function noteAudience(input: { scope: NoteScope; salesOrg: string | null;
   return { hanbaek: true, orgs };
 }
 
+/**
+ * 태양광 현장의 진행현황 글 (한백 2026-12-08 「여기서 현장누르면 진행현황과 메모를 따로 적을 수 있는 곳을 만들어」 · migrations/0150) —
+ * 전기차 계약 · 시공 갈래와 같은 규칙이다: 한백 관리자 전부 + 그 현장의 협력사(담당 · 실사 둘 다). 쓴 사람만 뺀다.
+ * 협력사 쪽은 태양광 참여를 켠 계정만 받는다 — 끈 계정은 태양광 화면을 못 연다(받는 쪽 거르기는 store/notifications fanOutSiteNote).
+ * 갈래가 없다 — 태양광 현장 상세는 탭 없이 한 줄기다.
+ */
+export function siteNoteAudience(site: { org: string | null; surveyOrg: string | null }): NoteAudience {
+  return { hanbaek: true, orgs: [...new Set([site.org, site.surveyOrg].filter((o): o is string => !!o))] };
+}
+
 /** 글의 갈래 → 그 글이 서는 현장 상세의 탭(주소의 ?tab=) */
 export const TAB_OF_SCOPE: Record<NoteScope, 'intake' | 'construction' | 'receivable'> = {
   계약: 'intake',

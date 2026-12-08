@@ -2,7 +2,8 @@
  * 태양광 알림 (2026-11-03, 한백 「알림도 전기차랑 태양광이랑 구분」 · migrations/0107).
  *
  * 전기차 알림(/notifications)과 같은 목록이고 사업만 다르다 — 상단 바의 「알림」은 지금 사업의 것으로 가고 배지도 그것만 센다.
- * 지금은 태양광 알림을 남기는 일이 없어 0건이다 — 태양광 현장에 글 · 반려 같은 일이 생기면 biz 'solar' 로 남긴다.
+ * 남는 것 둘: 한전 여유용량 조회가 끊기거나 돌아온 날(2026-12-07 · 매일 아침 크론 · 한백 관리자)과 태양광 현장의 진행현황 글
+ * (2026-12-08 · 그 현장을 같이 쓰는 사람 모두 — 쓴 사람 빼고, lib/data/solar-site-notes). 반려 같은 일이 생기면 biz 'solar' 로 남긴다.
  */
 import { redirect } from 'next/navigation';
 import NotificationList from '@/components/NotificationList';

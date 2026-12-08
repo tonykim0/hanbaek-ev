@@ -809,12 +809,13 @@ export interface ProjectRepository {
   /** 내가 안 읽은 알림 수 — 상단 바 배지. 사업마다 센다(없으면 전기차) */
   countUnreadNotifications(me: Recipient, biz?: Biz): Promise<number>;
   /**
-   * 알림을 읽었다고 찍는다 — 범위: 알림 하나 · 현장 하나(갈래까지) · 공지 하나 · 담당 하나(그 담당의 정기 알림) · 없으면 전부.
+   * 알림을 읽었다고 찍는다 — 범위: 알림 하나 · 현장 하나(갈래까지) · 공지 하나 · 담당 하나(그 담당의 정기 알림) ·
+   * 태양광 현장 하나(그 현장의 글 알림) · 없으면 전부.
    * 찍은 수를 돌려준다. ★열람 전용도 부른다★ — 제 읽음 표시다(공지와 같다). 대행 중에는 라우트가 부르지 않는다.
    */
   markNotificationsRead(
     userId: string,
-    where?: { id?: string; projectId?: string; noticeId?: string; agentId?: string; scope?: NoteScope; biz?: Biz }
+    where?: { id?: string; projectId?: string; noticeId?: string; agentId?: string; solarSiteId?: string; scope?: NoteScope; biz?: Biz }
   ): Promise<number>;
   /** 내가 안 읽은 공지 메시지 id — 공지 화면의 「새 글」·「새 메시지 N」 */
   unreadNoticeMessages(userId: string): Promise<string[]>;

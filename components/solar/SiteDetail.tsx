@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { Btn, BtnLink, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
 import { BOARD_HREF, BOARD_LABEL, boardOf, platformLock, stageOf, turnOf } from '@/lib/solar/progress';
-import { draftOf, SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
+import { draftOf, SITE_KIND_LABEL, type SiteNote, type SolarSite } from '@/lib/solar/sites';
+import { NoteThread } from '@/components/NoteThread';
 import { kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteFiles from './SiteFiles';
 import SiteForm from './SiteForm';
@@ -19,6 +20,9 @@ import SiteProgress, { type ProgressCan } from './SiteProgress';
  * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다
  * (같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5).
  * 부지 검토로 가는 길은 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=) — 상담하며 그 부지를 바로 본다.
+ * ★맨 위는 「진행현황 및 메모」다★(2026-12-08 한백 「현장누르면 진행현황과 메모를 따로 적을 수 있는 곳을 만들어」) — 어느 칸에도 안 들어가는
+ * 사정을 한백과 그 현장의 협력사가 한 줄기로 남긴다(전기차 현장 상세와 같은 NoteThread · 저장소 lib/data/solar-site-notes). ①의 「상담 메모」는
+ * 접수 때의 한 칸이라 그대로 두고, 이것은 그 뒤로 이어지는 기록이다. 단계마다 가르지 않는다 — 현장 하나에 한 줄기.
  */
 export default function SiteDetail({
   site,
@@ -29,6 +33,10 @@ export default function SiteDetail({
   orgs,
   createdByName,
   unsent = 0,
+  notes,
+  noteAuthor,
+  canPost,
+  fresh = [],
 }: {
   site: SolarSite;
   /** 상담 값 고치기 · 상담 첨부 — 한백 관리자 · 그 현장의 담당 협력사 */
@@ -45,6 +53,14 @@ export default function SiteDetail({
   createdByName: string;
   /** 접수 때 못 올린 파일 수(접수 폼이 ?unsent= 로 데려온다) */
   unsent?: number;
+  /** 진행현황 및 메모 — 최신이 위 */
+  notes: SiteNote[];
+  /** 지금 남기면 붙을 이름 — 한백 관리자는 「한백」, 협력사는 소속(서버가 적는 값과 같다) */
+  noteAuthor: string;
+  /** 남길 수 있는가 — 한백 관리자 · 태양광 참여를 켠 협력사(열람 전용은 읽기만) */
+  canPost: boolean;
+  /** 내가 아직 안 읽은 글 — 「새 글」. 이 화면을 열면 이 현장의 알림이 읽힌다 */
+  fresh?: string[];
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
@@ -117,6 +133,22 @@ export default function SiteDetail({
       </p>
 
       <div className="grid gap-4">
+        <section className={`${PANEL} p-5`}>
+          <SectionHead title="진행현황 및 메모" meta={`${notes.length}건`} />
+          <div className="mt-3">
+            <NoteThread
+              endpoint={`/api/solar/sites/${encodeURIComponent(site.id)}/notes`}
+              readScope={{ solarSiteId: site.id }}
+              notes={notes}
+              author={noteAuthor}
+              canPost={canPost}
+              fresh={fresh}
+              unread={fresh.length > 0}
+              placeholder="예) 관리인 통화 — 지붕 방수 공사 끝난 뒤에 실사 원함"
+            />
+          </div>
+        </section>
+
         {/* ① 상담 */}
         <section className={`${PANEL} p-5`}>
           <SectionHead

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalNotice, noteAudience, queueNotice, TAB_OF_SCOPE } from '@/lib/notify';
+import { approvalNotice, noteAudience, queueNotice, siteNoteAudience, TAB_OF_SCOPE } from '@/lib/notify';
 
 describe('진행현황 글은 그 현장의 기록을 같이 쓰는 사람 모두에게 알림으로 간다', () => {
   const p = { salesOrg: '네이비인프라', gcOrg: '대상전력' };
@@ -16,6 +16,17 @@ describe('진행현황 글은 그 현장의 기록을 같이 쓰는 사람 모�
   });
   it('갈래마다 그 글이 서는 탭', () => {
     expect(TAB_OF_SCOPE).toEqual({ 계약: 'intake', 시공: 'construction', 기성: 'receivable' });
+  });
+});
+
+describe('태양광 현장의 진행현황 글은 그 현장을 같이 쓰는 사람 모두에게 간다(2026-12-08)', () => {
+  it('한백과 담당 협력사 · 실사 협력사 — 갈래가 없다(현장 하나에 한 줄기)', () => {
+    expect(siteNoteAudience({ org: '에코일렉', surveyOrg: '보승이앤씨' })).toEqual({ hanbaek: true, orgs: ['에코일렉', '보승이앤씨'] });
+  });
+  it('담당과 실사가 같은 회사면 한 번 · 실사 협력사 배정 전이면 담당만 · 담당이 빈 옛 현장이면 한백만', () => {
+    expect(siteNoteAudience({ org: '에코일렉', surveyOrg: '에코일렉' })).toEqual({ hanbaek: true, orgs: ['에코일렉'] });
+    expect(siteNoteAudience({ org: '에코일렉', surveyOrg: null })).toEqual({ hanbaek: true, orgs: ['에코일렉'] });
+    expect(siteNoteAudience({ org: null, surveyOrg: null })).toEqual({ hanbaek: true, orgs: [] });
   });
 });
 
