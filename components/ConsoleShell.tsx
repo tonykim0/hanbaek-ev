@@ -285,12 +285,21 @@ const SOLAR_GROUPS: Group[] = [
     ],
   },
   {
-    // 태양광 참여 협력사도 본다 — 태양광 구역의 문은 (console)/solar/layout(seesSolar)이다
-    label: '진행',
+    /*
+     * 영업지원 — 현장이 되기 전에 영업이 쓰는 도구(한백 2026-12-09 「사이드바에서 부지검토 제안서 생성은 영업지원으로 따로 나눠줘」).
+     * 상담 접수도 부지 검토에서 한다(같은 날 「상담접수 하는 것도 부지검토로 넘겨서」 — 결과의 「상담 접수」 · components/solar/QuickAdd).
+     * 태양광 참여 협력사도 본다 — 태양광 구역의 문은 (console)/solar/layout(seesSolar)이다. 협력사에게는 부지 검토 하나다.
+     */
+    label: '영업지원',
     items: [
-      { href: '/solar/check', label: '부지 검토', short: '부지' },
+      { href: '/solar/check', label: '부지 검토', short: '부지', note: '검토하고 상담 접수' },
       // 사업자 틀로 짓는 제안서 — 한백의 눈만(사업자 자료 · 타이런트 업무협약서 3조). 한백 2026-11-07 「사이드바에 제안서 생성 이라는 기능으로」
       { href: '/solar/proposals', label: '제안서 생성', short: '제안', hanbaekOnly: true },
+    ],
+  },
+  {
+    label: '진행',
+    items: [
       /*
        * 현장의 진행 — 실사 · 계약 · 시공 세 보드(한백 지시 2026-12-07 「실사관리 / 계약관리 / 시공관리로 나눠줘. 태양광 공정에 맞춰서」).
        * 그전의 한 보드 「현장관리」(/solar/sites)는 첫 보드로 넘긴다 — 현장 한 곳은 그대로 /solar/sites/[id] 다.

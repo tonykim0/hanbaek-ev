@@ -46,7 +46,7 @@ export default function ReportView({
 }: {
   report: Report;
   mapKey: string | null;
-  /** 「실사관리에 넣기」를 세우는가 — 상담 접수를 하는 계정(한백 관리자 · 태양광 참여 협력사) */
+  /** 결과에 「상담 접수」를 세우는가 — 상담 접수를 하는 계정(한백 관리자 · 태양광 참여 협력사) */
   canRegister?: boolean;
   /** 한백 관리자에게만 — 넣을 때 고를 담당 협력사(태양광 참여 협력사의 소속) */
   orgs?: readonly string[];
@@ -225,8 +225,8 @@ function Summary({
           {place.buildingName ?? place.roadAddress ?? place.query}
         </h2>
         {/*
-         * 다음 걸음 — 검토한 부지를 그대로 실사관리(상담 접수 칸) · 제안서 생성으로. 넣기는 이 자리에서 바로 한다(2026-12-07 —
-         * 그전 「이 부지로 상담 접수」는 접수 폼으로 데려갔다). 넣은 뒤에는 그 현장으로 가는 고리가 단추 자리에 선다.
+         * 다음 걸음 — 검토한 부지를 그대로 상담 접수(실사관리의 첫 칸) · 제안서 생성으로. 상담 접수는 이 자리에서만 한다(2026-12-09
+         * 한백 「상담접수 하는 것도 부지검토로 넘겨서」 — 따로 있던 접수 폼은 걷었다). 접수한 뒤에는 그 현장으로 가는 고리가 단추 자리에 선다.
          */}
         {(canRegister || canPropose) && (
           <div className="flex flex-wrap items-center gap-2">
@@ -236,7 +236,7 @@ function Summary({
               ) : (
                 !adding && (
                   <Btn kind="side" size="sm" onClick={() => setAdding(true)}>
-                    실사관리에 넣기
+                    상담 접수
                   </Btn>
                 )
               ))}
@@ -259,7 +259,7 @@ function Summary({
         )}
       </div>
 
-      {/* 넣기 — 제목 · 주소 바로 밑(무엇을 넣는지 위에 보인다) */}
+      {/* 상담 접수 — 제목 · 주소 바로 밑(무엇을 접수하는지 위에 보인다) */}
       {canRegister && adding && !added && (
         <QuickAdd
           initialName={place.buildingName ?? place.roadAddress ?? place.query}

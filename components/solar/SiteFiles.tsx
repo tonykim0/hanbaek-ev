@@ -29,7 +29,7 @@ const eulReul = (w: string): string => {
  * 한 목록(solar_sites.files)이고 자리마다 이 부품 하나가 제 자리의 장만 그린다 — 자리 없는 옛 파일은 상담 첨부다. 올리고 빼는 쪽은
  * 자리마다 다르다(실사보고서는 실사 협력사 · 나머지는 담당 협력사 · 한백 관리자는 다) — 부르는 쪽이 canEdit 으로 넘긴다.
  *
- * @param unsent 접수 때 못 올린 장 수 — 접수 폼이 현장을 만든 뒤 파일을 올리다 실패하면 여기로 데려와 알린다(상담 첨부만)
+ * @param unsent 접수 때 못 올린 장 수 — 부지 검토의 상담 접수(QuickAdd)가 현장을 만든 뒤 파일을 올리다 실패하면 여기로 데려와 알린다(상담 첨부만)
  */
 export default function SiteFiles({
   siteId,

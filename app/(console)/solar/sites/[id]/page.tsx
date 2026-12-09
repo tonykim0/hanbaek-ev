@@ -54,7 +54,7 @@ export default async function SolarSitePage({
   const notes = await solarNoteStore.list(site.id);
   const fresh = await solarNoteStore.unread(session.id, site.id);
 
-  // 접수 폼이 파일을 다 못 올렸으면 그 수를 들고 온다 — 상세의 파일 구역이 알린다
+  // 부지 검토의 상담 접수가 파일을 다 못 올렸으면 그 수를 들고 온다 — 상세의 파일 구역이 알린다
   const unsent = Math.max(0, Math.min(99, Number(searchParams.unsent) || 0));
   return (
     <SiteDetail

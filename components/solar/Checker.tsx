@@ -41,7 +41,7 @@ export default function Checker({
   mapKey: string | null;
   /** 들고 온 주소 — 그 갈래의 검색창에 넣고 한 번 돈다(현장 상세의 「부지 검토」) */
   initial?: { q: string; mode: Mode } | null;
-  /** 결과에 「실사관리에 넣기」를 세우는가 — 상담 접수를 하는 계정만(열람 전용은 아니다) */
+  /** 결과에 「상담 접수」를 세우는가 — 상담 접수를 하는 계정만(열람 전용은 아니다) */
   canRegister?: boolean;
   /** 한백 관리자에게만 — 넣을 때 고를 담당 협력사(태양광 참여 협력사의 소속) */
   orgs?: readonly string[];

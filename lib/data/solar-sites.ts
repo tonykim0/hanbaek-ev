@@ -193,7 +193,7 @@ export const solarSiteStore = {
     const org = actor.role === 'admin' ? await assignableOrg((raw as { org?: unknown } | null)?.org) : actor.org;
     if (!org) throw new Error('소속이 없는 계정은 접수할 수 없습니다.');
     const review = cleanReview((raw as { review?: unknown } | null)?.review);
-    // 예상 용량을 안 적었으면 부지 검토의 설치 가능 용량으로 — 「실사관리에 넣기」는 그 용량을 들고 온다(0 은 없는 것)
+    // 예상 용량을 안 적었으면 부지 검토의 설치 가능 용량으로 — 부지 검토의 「상담 접수」는 그 용량을 들고 온다(0 은 없는 것)
     const expectedKw = input.expectedKw ?? (review?.capacityKw || null);
 
     const db = getDb();
@@ -202,7 +202,8 @@ export const solarSiteStore = {
         /*
          * 부지 검토에서 바로 넣을 때 — 같은 주소 · 형태가 진행 중이면 넣지 않고 그 현장으로 잇는다(검토 화면에서 두 번 누르는 일이
          * 흔하다). 볼 수 있는 현장만 본다(남의 현장이 있다는 것을 알리지 않는다) · 끝 칸(설치 불가 · 계약 실패 · 상업운전)은 다시 넣는다.
-         * 상담 접수 폼은 이 검사를 안 한다 — 같은 주소의 다른 건물을 사람이 따로 적는 길이다.
+         * 검토 없이 온 접수는 이 검사를 안 한다 — 같은 주소의 다른 건물을 사람이 따로 적던 길(옛 상담 접수 폼)이다. 2026-12-09 부터
+         * 화면의 접수는 부지 검토에서만 하므로(components/solar/QuickAdd) 화면으로 오는 접수는 늘 이 검사를 거친다.
          */
         // 같은 부지를 두 창에서 같이 넣어도 하나만 선다 — 주소 · 형태마다 잠그고 본다(잠금 없이는 둘 다 「없음」을 본다)
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hb_solar_site:${input.kind}:${input.address}`}))`);

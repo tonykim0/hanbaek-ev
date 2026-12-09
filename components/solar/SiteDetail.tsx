@@ -51,7 +51,7 @@ export default function SiteDetail({
   orgs?: readonly string[];
   /** 접수한 사람 — 계정 이름(없으면 로그인 ID) */
   createdByName: string;
-  /** 접수 때 못 올린 파일 수(접수 폼이 ?unsent= 로 데려온다) */
+  /** 접수 때 못 올린 파일 수(부지 검토의 상담 접수가 ?unsent= 로 데려온다) */
   unsent?: number;
   /** 진행현황 및 메모 — 최신이 위 */
   notes: SiteNote[];
