@@ -17,6 +17,7 @@
  * 순수 모듈이다 — 화면(단추 · 차례)과 저장소(lib/data/solar-sites)가 같은 판정을 본다.
  */
 import type { Role } from '@/lib/roles';
+import { checkGate, missingOf, type Checklist } from './checklist';
 import { PRODUCTS, UPCOMING } from './proposal/products';
 
 export const SURVEY_RESULTS = ['설치 가능', '조건부 가능', '설치 불가'] as const;
@@ -72,11 +73,17 @@ export type SiteProgress = {
   handedAt: string | null;
   failedAt: string | null;
   failReason: string | null;
+  /**
+   * 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist · migrations/0151, 2026-12-10). 13개에 다 답해야 제안한다 · 실사 완료의
+   * 차례가 답 없는 쪽으로 간다(turnOf)
+   */
+  checklist: Checklist;
 } & Record<BuildKey, string | null>;
 
 export const EMPTY_PROGRESS: SiteProgress = {
   surveyOrg: null, surveyDate: null, surveyedAt: null, surveyResult: null, surveyKw: null, surveyNote: null,
   partner: null, product: null, proposedAt: null, contractedAt: null, contractKw: null, handedAt: null, failedAt: null, failReason: null,
+  checklist: {},
   permitAt: null, gridAt: null, startAt: null, installedAt: null, inspectedAt: null, operatingAt: null,
 };
 
@@ -150,8 +157,14 @@ export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
       return p.surveyOrg ? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기' } : { who: ACTION_SIDE.assign, what: '실사 협력사 배정' };
     case '실사 예정':
       return { who: ACTION_SIDE.result, what: '실사 결과 올리기' };
-    case '실사 완료':
+    case '실사 완료': {
+      // 제안은 체크리스트가 다 차야 열린다(progressPatch) — 그 전에는 답이 빈 쪽의 차례다. 상담(담당 협력사)이 먼저 — 번호 차례
+      const consult = missingOf(p.checklist, 'consult').length;
+      if (consult) return { who: 'owner', what: `상담 체크리스트 ${consult}개 채우기` };
+      const survey = missingOf(p.checklist, 'survey').length;
+      if (survey) return { who: 'surveyor', what: `실사 체크리스트 ${survey}개 채우기` };
       return { who: ACTION_SIDE.propose, what: '제안 적기' };
+    }
     case '제안':
       return { who: ACTION_SIDE.contract, what: '계약 체결 적기' };
     case '계약 체결':
@@ -204,10 +217,14 @@ export const PROPOSAL_PRODUCTS: readonly { company: string; label: string }[] = 
  */
 export const platformLock = (p: Pick<SiteProgress, 'proposedAt'>): string | null => (p.proposedAt ? '제안 뒤 — 제안에서 고침' : null);
 
-/** 파일의 자리 — 상담 첨부 · 실사보고서 · 계약서 · 시공 서류(허가증 · 검사필증 …). 옛 파일(자리 없음)은 상담 첨부다 */
+/**
+ * 파일의 자리 — 상담 첨부 · 실사보고서 · 계약 서류 · 시공 서류(허가증 · 검사필증 …). 옛 파일(자리 없음)은 상담 첨부다.
+ * 계약 자리는 계약서와 같이 내는 증빙(등기부 · 의사록 · 결의서 · 허가서)도 받는다 — 이름이 「계약서」였다가 「계약 서류」가 됐다
+ * (2026-12-10 한백 「증빙파일은 근데 계약서랑 같이 넣어야하는거 아닌가」 · lib/solar/checklist 는 답만 받는다). 저장값 'contract' 는 그대로다.
+ */
 export type FileSlot = 'consult' | 'survey' | 'contract' | 'build';
 export const FILE_SLOTS: readonly FileSlot[] = ['consult', 'survey', 'contract', 'build'];
-export const FILE_SLOT_LABEL: Record<FileSlot, string> = { consult: '첨부파일', survey: '실사보고서', contract: '계약서', build: '시공 서류' };
+export const FILE_SLOT_LABEL: Record<FileSlot, string> = { consult: '첨부파일', survey: '실사보고서', contract: '계약 서류', build: '시공 서류' };
 /** 그 자리에 올리고 빼는 쪽 — 실사보고서는 실사 협력사, 나머지는 담당 협력사(한백 관리자는 다) */
 export const slotSide = (slot: FileSlot): 'surveyor' | 'owner' => (slot === 'survey' ? 'surveyor' : 'owner');
 export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s === raw) ?? 'consult';
@@ -219,7 +236,8 @@ export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s =
  *   assign     실사 협력사 배정 · 바꾸기 · 지정 취소(org null)       — 한백 관리자. 결과 전까지. 바꾸면 잡힌 실사일이 걷힌다
  *   schedule   실사일 잡기 · 바꾸기 · 무르기(date null)             — 실사 협력사
  *   result     실사 결과 올리기 · 고치기 · 무르기(result null)       — 실사 협력사. 제안 뒤에는 잠긴다
- *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤. 사업자 · 상품은 진행
+ *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤 · 체크리스트 13개가 다
+ *              찬 뒤(lib/solar/checklist — 2026-12-10). 사업자 · 상품은 진행
  *              플랫폼(상담 때 적은 것)을 이어받아 고칠 수 있고, 무르면 제안일만 걷힌다(플랫폼은 남는다 — 상담 때 적은 값이다)
  *   contract   계약 체결 적기 · 무르기                               — 한백 관리자
  *   fail       계약 실패로 닫기(reason) · 다시 진행(reason null)     — 한백 관리자. 실사 완료부터 사업자 접수 전까지
@@ -325,6 +343,10 @@ export function progressPatch(p: SiteProgress, a: ProgressAction, today: string)
       // 무르기는 제안일만 — 사업자 · 상품은 진행 플랫폼이라 남는다(상담 칸에서 다시 고칠 수 있게 된다)
       if (a.partner === null) return p.proposedAt ? { proposedAt: null } : {};
       if (stage !== '실사 완료' && stage !== '제안') throw new Error(stage === '설치 불가' ? '설치 불가 현장 — 제안할 수 없습니다.' : '실사 완료 전 — 제안을 적을 수 없습니다.');
+      // 처음 제안할 때만 체크리스트를 본다 — 제안 뒤에는 답을 못 지우므로(checkPatch) 다시 제안(사업자 · 상품 고치기)할 때도 차 있다.
+      // 체크리스트 전에 제안한 현장이 사업자를 바꾸느라 막히지 않게 하는 것이기도 하다
+      const gate = p.proposedAt ? null : checkGate(p.checklist);
+      if (gate) throw new Error(`${gate.replace(' — 제안 불가', '')} — 상담 · 실사 체크리스트에 다 답해야 제안합니다.`);
       const partner = textOf(a.partner);
       const product = textOf(a.product);
       if (!PROPOSAL_PRODUCTS.some((x) => x.company === partner && x.label === product)) throw new Error('사업자 · 상품을 골라 주세요.');

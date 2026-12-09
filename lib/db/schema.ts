@@ -13,6 +13,7 @@ import {
   smallint, text, timestamp, uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import type { NoticeFile } from '@/types/project';
+import type { Checklist } from '@/lib/solar/checklist';
 import type { SiteFile, SiteReview } from '@/lib/solar/sites';
 import type { AgentMessageMeta } from '@/types/agents';
 import type { ConsultDup } from '@/lib/consult-dup';
@@ -96,6 +97,8 @@ export const solarSites = pgTable('solar_sites', {
   installedAt: text('installed_at'),
   inspectedAt: text('inspected_at'),
   operatingAt: text('operating_at'),
+  /** 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist Checklist · migrations/0151, 2026-12-10). 13개에 다 답해야 제안한다 */
+  checklist: jsonb('checklist').$type<Checklist>().notNull().default({}),
 }, (t) => ({
   byOrg: index('solar_sites_org_idx').on(t.org, t.createdAt),
   bySurveyOrg: index('solar_sites_survey_org_idx').on(t.surveyOrg),

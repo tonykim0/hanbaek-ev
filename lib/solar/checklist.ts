@@ -1,0 +1,157 @@
+/**
+ * 태양광 현장의 상담 · 실사 체크리스트 (2026-12-09 한백 「상담과 실사 과정에서 많은 것들이 확인 필요해. 그거에 대한 체크리스트가 필요할듯 —
+ * 개인인지 법인인지 · 보증보험 발급가능한지 · 건물일 경우에는 지붕에 대한 임대권한이 있는지 · 정관상 의사결정(보증서 발급 및 옥상 임대에 대한
+ * 결정) 조항이 있는지 · 해당 의사결정에 개별 호수 분양자들의 동의가 필요한지」 → 12-10 항목 13개 그대로 · 막는 곳은 「제안」 하나 · 상담은
+ * 담당 협력사 · 실사는 실사 협력사 · 플랫폼 상관없이 다 · 증빙은 계약서와 같이).
+ *
+ * 항목은 한백이 꼽은 다섯(임대인 구분 · 보증 · 임대 권한 · 정관상 의사결정 · 구분소유자 동의)에, 지붕을 20년 빌리는 계약이 따로 묻는 것
+ * (등기부의 부담 · 20년 안의 매각 · 증축 · 위반건축물 · 지붕 상태 · 도면 · 화재보험)을 더했다. 구분소유자 동의는 「집합건물」(4)과
+ * 「의사결정」(9 — 관리단 결의)으로 나눠 묻는다: 집합건물의 옥상은 공용부분이라 제3자에게 빌려주려면 관리단 결의가 필요하고, 법인은 이사회 ·
+ * 비영리법인은 주무관청 허가가 그 자리다(정족수 · 허가 범위는 법무 확인 — 문구로 굳히지 않았다).
+ *
+ * ★답이 없는 것만 막는다★ — 13개에 다 답해야 한백이 「제안」을 적는다(lib/solar/progress progressPatch · 화면은 「체크리스트 N개 남음 —
+ *   제안 불가」). 걸리는 답(위반건축물 있음 · 의사결정 어려움 …)은 노랑 · 빨강으로 짚기만 하고 막지 않는다 — 진행할지는 한백이 정한다
+ *   (설치 불가 · 계약 실패가 따로 있다).
+ * ★막는 곳이 「제안」인 까닭★ — 제안은 고객에게 「이 사업자 · 이 조건」을 내미는 일이다. 지붕을 빌려줄 권한을 모르고 내밀면 계약에서 막혀
+ *   계약 실패로 끝난다. 실사 협력사 배정은 막지 않는다 — 보증 가입처럼 상담 때 모르는 답이 있어(사업자가 조회해야 안다) 배정을 막으면
+ *   실사만 늦어진다.
+ * ★누가 적나★ — 상담 7개는 담당 협력사(고객과 이야기한다), 실사 6개는 실사 협력사(서류 · 현장을 본다), 한백 관리자는 다. 따로 「한백 확인」
+ *   단계는 없다 — 한백이 「제안」을 누르는 것이 그 확인이다.
+ * ★증빙 파일은 받지 않는다★ — 등기부 · 의사록 · 결의서 · 허가서는 계약할 때 계약서와 같이 내는 서류라 ③ 계약의 「계약 서류」에 올린다
+ *   (한백 「증빙파일은 근데 계약서랑 같이 넣어야하는거 아닌가」). 여기는 답만이다.
+ * ★사업자(플랫폼)와 상관없이 13개가 다 선다★ — 플랫폼은 진행 중에 바뀔 수 있다(한백 「나중에 a플랫폼으로 했다가 b로 바꿀 경우가 있으니
+ *   다 열어두자」). 그 사업자가 안 묻는 항목은 「해당없음」이 아니라 그대로 답한다(보증만 「해당없음」이 있다).
+ *
+ * ★제안 뒤에는 답을 지우지 못한다★(다른 답으로는 고친다 — 결의가 「진행 중」에서 「확보함」이 되듯) · ★사업자 접수 뒤에는 잠긴다★(사업자에게
+ * 넘긴 그때의 기록). 무르는 길은 제안 · 사업자 접수를 무르는 것이다(화면 규칙 7).
+ * 순수 모듈이다 — 화면(칩 · 단추 이름)과 저장소(lib/data/solar-sites check)가 같은 판정을 본다.
+ */
+
+export type CheckGroup = 'consult' | 'survey';
+export const CHECK_GROUPS: readonly CheckGroup[] = ['consult', 'survey'];
+export const CHECK_GROUP_LABEL: Record<CheckGroup, string> = { consult: '상담 체크리스트', survey: '실사 체크리스트' };
+/** 그 묶음을 적는 쪽 — 상담은 담당 협력사, 실사는 실사 협력사(한백 관리자는 둘 다 — lib/solar/progress sidesOf) */
+export const CHECK_SIDE: Record<CheckGroup, 'owner' | 'surveyor'> = { consult: 'owner', survey: 'surveyor' };
+
+/** 답의 뜻 — ok 통과 · warn 봐야 함(노랑) · stop 걸림(빨강) · null 뜻 없음(임대인 구분처럼 고르는 값) */
+export type CheckTone = 'ok' | 'warn' | 'stop' | null;
+export type CheckOption = {
+  label: string;
+  tone: CheckTone;
+  /** 메모 칸 이름 — 있으면 이 답을 고를 때 메모가 필수다(「있음」이면 무엇이 있는지) */
+  note?: string;
+};
+export type CheckItem = { key: string; group: CheckGroup; label: string; options: readonly CheckOption[] };
+
+const ok = (label: string, note?: string): CheckOption => ({ label, tone: 'ok', ...(note ? { note } : {}) });
+const warn = (label: string, note?: string): CheckOption => ({ label, tone: 'warn', ...(note ? { note } : {}) });
+const stop = (label: string, note?: string): CheckOption => ({ label, tone: 'stop', ...(note ? { note } : {}) });
+const plain = (label: string): CheckOption => ({ label, tone: null });
+
+/**
+ * 열세 항목 — 차례가 번호다(화면 · 대화에서 「3번」으로 부른다). 선택지 이름은 저장되는 값이라 ★바꾸면 그 답은 다시 묻는다★(answered —
+ * 지금 선택지에 없는 답은 안 센다). 항목을 더하면 제안 전의 현장이 다시 막힌다.
+ */
+export const CHECK_ITEMS: readonly CheckItem[] = [
+  // 상담 — 담당 협력사가 고객에게 묻는다
+  { key: 'lessorType', group: 'consult', label: '임대인 구분', options: [plain('개인'), plain('개인사업자'), plain('법인'), warn('비영리법인')] },
+  // 지붕 임대료는 세금계산서로 오가는 일이 많다 — 개인이면 임대업 사업자등록을 할지 묻는다
+  { key: 'bizReg', group: 'consult', label: '사업자등록 (임대업)', options: [ok('있음'), warn('등록 예정'), warn('안 함')] },
+  { key: 'sameOwner', group: 'consult', label: '토지 · 건물 소유자', options: [ok('같음'), warn('다름'), warn('공동소유')] },
+  // 집합건물의 옥상은 공용부분 — 빌려주려면 관리단 결의가 필요하다(9번에서 확보했는지 본다)
+  { key: 'collective', group: 'consult', label: '집합건물', options: [ok('아님'), warn('집합건물')] },
+  { key: 'encumbrance', group: 'consult', label: '신탁 · 근저당 · 가압류 · 통임차인', options: [ok('없음'), warn('있음', '무엇이 있는지')] },
+  { key: 'plan20', group: 'consult', label: '20년 안 매각 · 증축 · 재건축 계획', options: [ok('없음'), warn('있음', '어떤 계획인지')] },
+  // 보증은 사업자가 조회해야 아는 일이 많다 — 상담 때 모르면 비워 두고 제안 전까지 채운다
+  { key: 'guarantee', group: 'consult', label: '보증 가입', options: [ok('가능'), stop('불가'), plain('해당없음')] },
+  // 실사 — 실사 협력사가 서류 · 현장을 본다
+  { key: 'registry', group: 'survey', label: '등기부 확인 (토지 · 건물)', options: [ok('상담 답과 같음'), warn('다름', '무엇이 다른지')] },
+  {
+    key: 'decision',
+    group: 'survey',
+    label: '의사결정 (이사회 · 관리단 · 주무관청)',
+    options: [ok('필요 없음'), ok('확보함', '무슨 결의 · 허가인지'), warn('진행 중', '무엇을 진행 중인지'), stop('어려움', '까닭')],
+  },
+  { key: 'illegal', group: 'survey', label: '위반건축물', options: [ok('없음'), stop('있음', '무엇이 위반인지')] },
+  { key: 'roof', group: 'survey', label: '지붕 상태', options: [ok('양호'), warn('보수 필요', '무엇을 보수할지'), warn('슬레이트')] },
+  { key: 'drawing', group: 'survey', label: '도면', options: [ok('있음'), warn('없음')] },
+  { key: 'insurance', group: 'survey', label: '건물 화재보험', options: [ok('있음'), warn('없음')] },
+];
+
+/** 답 하나 — 고른 선택지 · 메모 · 적은 계정(로그인 ID) · 날(YYYY-MM-DD) */
+export type CheckAnswer = { answer: string; note: string | null; by: string; at: string };
+/** 항목 열쇠 → 답. 안 적은 항목은 열쇠가 없다 */
+export type Checklist = Partial<Record<string, CheckAnswer>>;
+
+export const CHECK_NOTE_MAX = 200;
+
+export const itemsOf = (group: CheckGroup): CheckItem[] => CHECK_ITEMS.filter((i) => i.group === group);
+/** 화면의 번호 — 1부터, 열세 항목의 차례 */
+export const itemNo = (item: CheckItem): number => CHECK_ITEMS.indexOf(item) + 1;
+export const optionOf = (item: CheckItem, answer: string | null | undefined): CheckOption | null =>
+  item.options.find((o) => o.label === answer) ?? null;
+
+/** 답이 있는가 — 지금 선택지에 있는 답만 센다(선택지 이름을 바꾸면 옛 답은 다시 묻는다) */
+export const answered = (list: Checklist | null | undefined, item: CheckItem): boolean => !!optionOf(item, list?.[item.key]?.answer);
+
+/** 아직 답이 없는 항목 — 묶음을 주면 그 묶음만 */
+export const missingOf = (list: Checklist | null | undefined, group?: CheckGroup): CheckItem[] =>
+  CHECK_ITEMS.filter((i) => (!group || i.group === group) && !answered(list, i));
+
+/** 제안을 막는 까닭 — 답 없는 항목이 있으면 단추 이름(화면 규칙 3), 다 찼으면 null */
+export function checkGate(list: Checklist | null | undefined): string | null {
+  const n = missingOf(list).length;
+  return n ? `체크리스트 ${n}개 남음 — 제안 불가` : null;
+}
+
+/** 잠긴 까닭 — 사업자 접수 뒤에는 그때의 기록이다. null 이면 고친다 */
+export const checkLock = (p: { handedAt: string | null }): string | null => (p.handedAt ? '사업자 접수 뒤 잠김' : null);
+
+/** 감사 기록 · 화면의 한 줄 — 「있음 · 근저당(○○은행)」 */
+export const answerText = (a: CheckAnswer | null | undefined): string | null => (a ? (a.note ? `${a.answer} · ${a.note}` : a.answer) : null);
+
+/** 받은 본문 — 항목 하나의 답. answer null 은 지우기 */
+export type CheckInput = { key: string; answer: string | null; note: string | null };
+
+const textOf = (v: unknown): string => (typeof v === 'string' ? v.normalize('NFC').trim() : '');
+
+/** 본문 모양 — 틀리면 던진다(라우트가 400) */
+export function checkInputOf(raw: unknown): CheckInput {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const key = textOf(r.key);
+  if (!CHECK_ITEMS.some((i) => i.key === key)) throw new Error('체크리스트 항목을 찾지 못했습니다.');
+  if (r.answer !== null && r.answer !== undefined && typeof r.answer !== 'string') throw new Error('답을 글자로 보내 주세요.');
+  if (r.note !== null && r.note !== undefined && typeof r.note !== 'string') throw new Error('메모를 글자로 보내 주세요.');
+  return { key, answer: textOf(r.answer) || null, note: textOf(r.note) || null };
+}
+
+/**
+ * 답 하나 → 바뀐 체크리스트. 바뀐 것이 없으면 null(기록을 안 남긴다). 지금 할 수 없으면 그 까닭으로 던진다(저장소에서 422).
+ * 누가 적는지(쪽)는 저장소가 본다(CHECK_SIDE · sidesOf) — 여기는 「지금 적을 수 있는 답인가」만.
+ */
+export function checkPatch(
+  p: { checklist: Checklist | null | undefined; proposedAt: string | null; handedAt: string | null },
+  a: CheckInput,
+  who: { by: string; at: string },
+): Checklist | null {
+  const item = CHECK_ITEMS.find((i) => i.key === a.key);
+  if (!item) throw new Error('체크리스트 항목을 찾지 못했습니다.');
+  if (checkLock(p)) throw new Error('사업자 접수 뒤에는 체크리스트가 잠깁니다 — 사업자 접수를 먼저 무릅니다.');
+  const list = p.checklist ?? {};
+  const before = list[item.key];
+  if (a.answer === null) {
+    if (!before) return null;
+    if (p.proposedAt) throw new Error('제안 뒤에는 답을 지울 수 없습니다 — 다른 답을 고르거나 제안을 먼저 무릅니다.');
+    const rest = { ...list };
+    delete rest[item.key];
+    return rest;
+  }
+  const option = optionOf(item, a.answer);
+  if (!option) throw new Error(`${item.label} — 고를 수 있는 답이 아닙니다(${item.options.map((o) => o.label).join(' · ')}).`);
+  // 메모는 메모 칸이 있는 답에만 — 칸이 없는 답으로 바꾸면 앞 메모는 걷힌다(「있음 · 근저당」 → 「없음」)
+  const note = option.note ? a.note : null;
+  if (option.note && !note) throw new Error(`${item.label} — ${option.note}을(를) 적어 주세요.`);
+  if (note && note.length > CHECK_NOTE_MAX) throw new Error(`메모는 ${CHECK_NOTE_MAX}자까지입니다.`);
+  if (before && before.answer === option.label && (before.note ?? null) === note) return null;
+  return { ...list, [item.key]: { answer: option.label, note, by: who.by, at: who.at } };
+}

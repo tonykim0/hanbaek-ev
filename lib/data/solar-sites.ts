@@ -15,6 +15,7 @@
  *          담당 협력사가 지우는 것은 실사 협력사가 배정되기 전뿐이다(그 뒤의 기록은 한백만 걷는다)
  *   진행   실사 협력사 배정 · 제안 · 사업자 접수는 한백 관리자, 실사 일정 · 결과는 실사 협력사, 계약 · 시공은 담당 협력사(2026-12-07 ·
  *          lib/solar/progress — 무엇을 언제 할 수 있는지도 거기서 본다). 파일은 자리마다 같은 쪽이 올리고 뺀다(실사보고서는 실사 협력사)
+ *   체크리스트   상담 항목은 담당 협력사, 실사 항목은 실사 협력사, 한백 관리자는 다(2026-12-10 · lib/solar/checklist)
  * 열람 전용의 쓰기는 쓰기 껍데기(lib/api/write-route)가 먼저 막는다. 참여 여부는 여기서 한 번 더 DB 에서 읽는다 —
  * 껍데기가 넘긴 actor 에는 그 값이 없고, 계정설정에서 방금 끈 계정이 쓰면 안 된다.
  */
@@ -42,6 +43,7 @@ import {
   type SiteProgress,
   type SurveyResult,
 } from '@/lib/solar/progress';
+import { answerText, CHECK_ITEMS, CHECK_SIDE, checkInputOf, checkPatch } from '@/lib/solar/checklist';
 import { cleanReview, cleanSiteInput, siteFilePrefix, siteIdOf, type SiteFile, type SiteInput, type SiteKind, type SolarSite } from '@/lib/solar/sites';
 
 /** 남의 현장 · 없는 현장 — 같은 말로 답한다 */
@@ -84,6 +86,7 @@ const siteOf = (r: Row): SolarSite => ({
   installedAt: r.installedAt,
   inspectedAt: r.inspectedAt,
   operatingAt: r.operatingAt,
+  checklist: r.checklist ?? {},
 });
 
 /** 부지 검토에서 넣으려는 부지가 이미 진행 중이면 — 라우트가 { id, existing: true } 로 답한다(화면이 그 현장으로 잇는다) */
@@ -328,6 +331,36 @@ export const solarSiteStore = {
         field: actionLabel(action),
         oldValue: keys.map((k) => show(before[k])).filter(Boolean).join(' · ') || null,
         newValue: keys.map((k) => show(patch[k])).filter(Boolean).join(' · ') || null,
+      });
+    });
+  },
+
+  /**
+   * 체크리스트 답 하나(lib/solar/checklist) — 그 항목의 묶음을 맡은 쪽만(상담은 담당 협력사 · 실사는 실사 협력사 · 한백 관리자는 다).
+   * 줄을 잠그고 지금 값으로 고친다 — 두 사람이 다른 항목을 같이 적어도 서로를 덮지 않는다(읽고-고치고-쓰기를 잠금 안에서).
+   */
+  async check(id: string, raw: unknown, actor: Actor): Promise<void> {
+    if (!hasDatabase()) throw new Error(NO_DB);
+    const input = checkInputOf(raw);
+    const item = CHECK_ITEMS.find((i) => i.key === input.key)!;
+    if (actor.role !== 'admin' && !(await participates(actor))) throw new Error('태양광에 참여하는 계정만 고칠 수 있습니다.');
+    const db = getDb();
+    await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(solarSites).where(eq(solarSites.id, id)).for('update').limit(1);
+      if (!row || !sees(actor, row)) throw new Error(SITE_NOT_FOUND);
+      const side = CHECK_SIDE[item.group];
+      if (!sidesOf(actor, row)[side]) throw new Error(SIDE_REFUSAL[side]);
+      const before = siteOf(row);
+      const next = checkPatch(before, input, { by: actor.id, at: today() });
+      if (!next) return;
+      await tx.update(solarSites).set({ checklist: next, updatedAt: new Date() }).where(eq(solarSites.id, id));
+      await writeAudit(tx, {
+        projectId: null,
+        actor,
+        action: `태양광 ${id}`,
+        field: `체크리스트 · ${item.label}`,
+        oldValue: answerText(before.checklist[item.key]),
+        newValue: answerText(next[item.key]),
       });
     });
   },

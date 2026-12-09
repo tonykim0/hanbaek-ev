@@ -8,14 +8,20 @@ import {
   BUILD_STEPS, NOTE_MAX, sectionsOf, stageOf, SURVEY_RESULTS,
   type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
 } from '@/lib/solar/progress';
+import { checkGate, type CheckGroup } from '@/lib/solar/checklist';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
 import PlatformPick, { type PlatformValue } from './PlatformPick';
 import { dayLabel, kwLabel, ResultTag } from './progress-bits';
+import SiteChecklist from './SiteChecklist';
 import SiteFiles from './SiteFiles';
 
 /** 이 사람이 이 현장에 할 수 있는 일 — 서버가 lib/solar/progress canAct · sidesOf 로 셈해 넘긴다(저장소가 한 번 더 본다) */
-export type ProgressCan = Record<ActionName, boolean> & { files: Record<FileSlot, boolean> };
+export type ProgressCan = Record<ActionName, boolean> & {
+  files: Record<FileSlot, boolean>;
+  /** 체크리스트 묶음마다 — 상담은 담당 협력사, 실사는 실사 협력사(lib/solar/checklist CHECK_SIDE · 한백 관리자는 둘 다) */
+  check: Record<CheckGroup, boolean>;
+};
 
 /**
  * 태양광 현장의 진행 — ② 실사 ③ 계약 ④ 시공 (2026-12-07 · 실사관리 · 계약관리 · 시공관리). 위에서 아래로 일의 차례다.
@@ -225,6 +231,9 @@ function SurveySection({ s, can, orgs }: { s: SolarSite; can: ProgressCan; orgs?
             )}
           </div>
         </div>
+
+        <HR />
+        <SiteChecklist site={s} group="survey" canEdit={can.check.survey} />
 
         <HR />
         <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.survey} slot="survey" />
@@ -507,7 +516,9 @@ function ProposeForm({
   // 상담 때 적은 진행 플랫폼을 이어받는다 — 바꿀 수 있고, 미정이면 여기서 고른다
   const [pick, setPick] = useState<PlatformValue>({ partner: s.partner, product: s.product });
   const [date, setDate] = useState<string>(s.proposedAt ?? today());
-  const block = !pick.partner || !pick.product ? '사업자 · 상품 미선택 — 제안 불가' : null;
+  // 처음 제안은 체크리스트 13개가 다 차야 한다(progressPatch 와 같다) — 위의 ①② 에 있으니 그것이 먼저 걸리는 까닭이다
+  const gate = s.proposedAt ? null : checkGate(s.checklist);
+  const block = gate ?? (!pick.partner || !pick.product ? '사업자 · 상품 미선택 — 제안 불가' : null);
   return (
     <div className="grid gap-3">
       <PlatformPick value={pick} disabled={busy} label="제안할 사업자 · 상품" onChange={setPick} />

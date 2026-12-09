@@ -5,9 +5,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, EMPTY_PROGRESS, fileSlotOf,
+  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, EMPTY_PROGRESS, FILE_SLOT_LABEL, fileSlotOf,
   isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
 } from '@/lib/solar/progress';
+import { CHECK_ITEMS, type Checklist } from '@/lib/solar/checklist';
 
 const TODAY = '2026-12-07';
 const [PICK] = PROPOSAL_PRODUCTS;
@@ -20,7 +21,11 @@ const site = (p: Partial<SiteProgress> = {}): SiteProgress & { org: string | nul
 // 차례대로 쌓은 현장 — 각 칸에 선 모습
 const assigned = site({ surveyOrg: '나협력사' });
 const scheduled = site({ surveyOrg: '나협력사', surveyDate: '2026-12-10' });
-const surveyed = site({ ...scheduled, surveyedAt: '2026-12-05', surveyResult: '설치 가능', surveyKw: 98.5 });
+// 체크리스트 13개에 다 답한 모습 — 처음 제안은 이것이 차야 한다(2026-12-10 · lib/solar/checklist)
+const FULL: Checklist = Object.fromEntries(
+  CHECK_ITEMS.map((i) => [i.key, { answer: i.options[0].label, note: i.options[0].note ? '메모' : null, by: 'test', at: '2026-12-05' }]),
+);
+const surveyed = site({ ...scheduled, surveyedAt: '2026-12-05', surveyResult: '설치 가능', surveyKw: 98.5, checklist: FULL });
 const proposed = site({ ...surveyed, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
 const contracted = site({ ...proposed, contractedAt: '2026-12-06', contractKw: 95 });
 const handed = site({ ...contracted, handedAt: '2026-12-07' });
@@ -285,6 +290,38 @@ describe('받은 본문 → 일', () => {
     expect(actionLabel({ action: 'fail', reason: null })).toBe('다시 진행');
     expect(actionLabel({ action: 'build', key: 'operatingAt', date: TODAY })).toBe('상업운전 개시일');
     expect(actionLabel({ action: 'build', key: 'operatingAt', date: null })).toBe('상업운전 개시일 지움');
+  });
+});
+
+describe('체크리스트 — 13개에 다 답해야 제안한다 (2026-12-10)', () => {
+  const bare = site({ ...surveyed, checklist: {} });
+  const consultOnly = site({
+    ...surveyed,
+    checklist: Object.fromEntries(Object.entries(FULL).filter(([k]) => CHECK_ITEMS.find((i) => i.key === k)!.group === 'consult')),
+  });
+
+  it('실사 완료의 차례는 답이 빈 쪽 — 상담(담당 협력사)이 먼저, 그다음 실사(실사 협력사), 다 차면 한백의 제안', () => {
+    expect(turnOf(bare)).toEqual({ who: 'owner', what: '상담 체크리스트 7개 채우기' });
+    expect(turnOf(consultOnly)).toEqual({ who: 'surveyor', what: '실사 체크리스트 6개 채우기' });
+    expect(turnOf(surveyed)).toEqual({ who: 'hanbaek', what: '제안 적기' });
+    // 실사 완료 전의 차례는 체크리스트와 상관없다 — 배정 · 일정 · 결과는 막지 않는다
+    expect(turnOf(site({ ...scheduled, checklist: {} }))).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
+    expect(isMyTurn({ role: 'sales', org: '가협력사' }, bare)).toBe(true);
+    expect(isMyTurn({ role: 'admin', org: null }, bare)).toBe(false);
+  });
+
+  it('처음 제안은 막고 남은 수를 말한다 · 이미 제안한 현장의 다시 제안(사업자 바꾸기)은 막지 않는다', () => {
+    expect(() => progressPatch(bare, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 13개 남음');
+    expect(() => progressPatch(consultOnly, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 6개 남음');
+    // 체크리스트 전에 제안한 현장 — 사업자를 바꾸느라 막히지 않는다 · 무르기도 그대로
+    const old = site({ ...bare, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
+    const [, OTHER] = PROPOSAL_PRODUCTS;
+    expect(progressPatch(old, { action: 'propose', partner: OTHER.company, product: OTHER.label }, TODAY)).toMatchObject({ partner: OTHER.company });
+    expect(progressPatch(old, { action: 'propose', partner: null }, TODAY)).toEqual({ proposedAt: null });
+  });
+
+  it('계약 자리의 이름은 「계약 서류」 — 계약서와 같이 내는 증빙도 거기 올린다(저장값은 contract 그대로)', () => {
+    expect(FILE_SLOT_LABEL.contract).toBe('계약 서류');
   });
 });
 

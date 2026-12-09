@@ -45,6 +45,8 @@ export default async function SolarSitePage({
   const can = {
     ...(Object.fromEntries(ACTION_NAMES.map((a) => [a, active && canAct(v, site, a)])) as Record<ActionName, boolean>),
     files: Object.fromEntries(FILE_SLOTS.map((slot) => [slot, active && sides[slotSide(slot)]])) as Record<FileSlot, boolean>,
+    // 체크리스트 — 상담은 담당 협력사, 실사는 실사 협력사(저장소 check 가 같은 쪽을 본다)
+    check: { consult: active && sides.owner, survey: active && sides.surveyor },
   };
   const maker = await userStore.find(site.createdBy);
   // 담당 · 실사 협력사는 한백 관리자만 고른다 — 고를 소속(태양광 참여 협력사)

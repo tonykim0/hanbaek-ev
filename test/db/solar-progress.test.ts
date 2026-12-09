@@ -11,10 +11,12 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { POST } from '@/app/api/solar/sites/route';
 import { DELETE, PATCH as EDIT } from '@/app/api/solar/sites/[id]/route';
 import { PATCH as PROGRESS } from '@/app/api/solar/sites/[id]/progress/route';
+import { PATCH as CHECK } from '@/app/api/solar/sites/[id]/checklist/route';
 import { SITE_NOT_FOUND, solarSiteStore } from '@/lib/data/solar-sites';
 import { today } from '@/lib/date';
 import { getDb } from '@/lib/db/client';
 import { auditLog, solarSites, users } from '@/lib/db/schema';
+import { CHECK_ITEMS, type Checklist } from '@/lib/solar/checklist';
 import { PROPOSAL_PRODUCTS, stageOf, type FileSlot } from '@/lib/solar/progress';
 import { actorOf, call, RUN, signIn, USERS, viewerOf } from './kit';
 
@@ -35,6 +37,17 @@ async function step(user: (typeof USERS)[keyof typeof USERS], id: string, body: 
   await signIn(user);
   return call(PROGRESS, { method: 'PATCH', body, params: { id } });
 }
+
+async function check(user: (typeof USERS)[keyof typeof USERS], id: string, body: Record<string, unknown>) {
+  await signIn(user);
+  return call(CHECK, { method: 'PATCH', body, params: { id } });
+}
+
+/** 체크리스트 13개에 다 답한 모습 — 처음 제안은 이것이 차야 한다(2026-12-10). 길(라우트)을 보는 시험이 아닌 곳은 DB 에 바로 넣는다 */
+const FULL: Checklist = Object.fromEntries(
+  CHECK_ITEMS.map((i) => [i.key, { answer: i.options[0].label, note: i.options[0].note ? '메모' : null, by: 'test', at: today() }]),
+);
+const fillChecklist = (id: string) => getDb().update(solarSites).set({ checklist: FULL }).where(eq(solarSites.id, id));
 
 /** 며칠 뒤(실사 예정일은 앞날이다) — YYYY-MM-DD 그대로 하루씩 */
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -131,6 +144,15 @@ describe('진행 — 일마다 맡은 쪽', () => {
     // 제안 · 계약 · 실패 · 사업자 접수 · 시공 날짜는 한백만(계약 · 실패 · 시공 날짜는 2026-12-07 「일단 한백이 적는거로」) — 담당 ·
     // 실사 협력사 모두 「한백만 하는 일」로 막는다
     expect((await step(USERS.ecoelec, id, { action: 'propose', partner: P.company, product: P.label })).json?.error).toBe('한백만 하는 일입니다.');
+    // 체크리스트 13개에 다 답해야 제안한다(2026-12-10) — 상담은 담당 협력사, 실사는 실사 협력사가 적는다
+    const early = await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label });
+    expect([early.status, String(early.json?.error)]).toEqual([422, expect.stringContaining('체크리스트 13개 남음')]);
+    for (const item of CHECK_ITEMS) {
+      const [mine, other] = item.group === 'consult' ? [USERS.ecoelec, USERS.navy] : [USERS.navy, USERS.ecoelec];
+      const body = { key: item.key, answer: item.options[0].label, note: item.options[0].note ? '메모' : null };
+      expect((await check(other, id, body)).json?.error).toBe(item.group === 'consult' ? '담당 협력사가 하는 일입니다.' : '실사 협력사가 하는 일입니다.');
+      expect((await check(mine, id, body)).status).toBe(200);
+    }
     expect((await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label })).status).toBe(200);
     for (const user of [USERS.ecoelec, USERS.navy]) {
       expect((await step(user, id, { action: 'contract', date: today(), kw: 85 })).json?.error).toBe('한백만 하는 일입니다.');
@@ -152,7 +174,10 @@ describe('진행 — 일마다 맡은 쪽', () => {
 
     // 일마다 감사 기록
     const fields = (await getDb().select().from(auditLog).where(eq(auditLog.action, `태양광 ${id}`))).map((l) => l.field);
-    expect(fields).toEqual(expect.arrayContaining(['실사 협력사 배정', '실사일', '실사 결과', '제안', '계약 체결', '사업자 접수', '발전사업허가일']));
+    expect(fields).toEqual(expect.arrayContaining(['실사 협력사 배정', '실사일', '실사 결과', '체크리스트 · 집합건물', '제안', '계약 체결', '사업자 접수', '발전사업허가일']));
+    // 사업자 접수 뒤에는 체크리스트가 잠긴다(한백도)
+    const sealed = await check(USERS.admin, id, { key: 'drawing', answer: '없음' });
+    expect([sealed.status, String(sealed.json?.error)]).toEqual([422, expect.stringContaining('사업자 접수를 먼저 무릅니다')]);
   });
 
   it('열람 전용은 403 · 남의 현장은 「찾지 못했습니다」 · 모르는 일은 400 · 참여를 끄면 실사 협력사도 손을 못 쓴다', async () => {
@@ -229,7 +254,7 @@ describe('지우기 · 파일 — 실사 협력사가 붙은 뒤', () => {
     await solarSiteStore.removeFile(id, fileOf(id, 1).url, navy);
 
     const fields = (await getDb().select().from(auditLog).where(eq(auditLog.action, `태양광 ${id}`))).map((l) => l.field);
-    expect(fields).toEqual(expect.arrayContaining(['실사보고서 올림', '계약서 올림', '실사보고서 뺌']));
+    expect(fields).toEqual(expect.arrayContaining(['실사보고서 올림', '계약 서류 올림', '실사보고서 뺌']));
   });
 });
 
@@ -274,6 +299,7 @@ describe('진행 플랫폼 · 예상 용량 — 상담 때 적고 제안이 이�
     expect((await edit(USERS.navy, id, { partner: Q.company, product: Q.label })).json?.error).toBe('담당 협력사가 하는 일입니다.');
     expect((await step(USERS.navy, id, { action: 'schedule', date: addDays(today(), 1) })).status).toBe(200);
     expect((await step(USERS.navy, id, { action: 'result', result: '설치 가능', kw: 98 })).status).toBe(200);
+    await fillChecklist(id);
 
     // 제안 — 한백이 상담 때 적은 것을 바꿔 제안하면 그것이 현장의 플랫폼이다
     expect((await step(USERS.admin, id, { action: 'propose', partner: Q.company, product: Q.label })).status).toBe(200);
@@ -299,5 +325,37 @@ describe('진행 플랫폼 · 예상 용량 — 상담 때 적고 제안이 이�
     expect(logs.filter((l) => l.field === '진행 플랫폼').map((l) => [l.oldValue, l.newValue])).toEqual(
       expect.arrayContaining([[null, `${P.company} · ${P.label}`], [`${Q.company} · ${Q.label}`, null]]),
     );
+  });
+});
+
+describe('체크리스트 — 답 하나씩 · 제안 뒤 · 손 (2026-12-10)', () => {
+  it('메모가 필요한 답은 메모와 같이 · 제안 전에는 지우고 제안 뒤에는 다른 답으로만 · 열람 전용 403 · 모르는 항목 400 · 남의 현장은 없다', async () => {
+    const id = String((await quickAdd(USERS.ecoelec, addressOf())).json?.id);
+    // 배정 전에도 담당 협력사는 상담 항목을 적는다 — 체크리스트는 배정을 막지 않는다
+    const half = await check(USERS.ecoelec, id, { key: 'encumbrance', answer: '있음' });
+    expect([half.status, String(half.json?.error)]).toEqual([422, expect.stringContaining('무엇이 있는지')]);
+    expect((await check(USERS.ecoelec, id, { key: 'encumbrance', answer: '있음', note: '근저당 1건' })).status).toBe(200);
+    expect((await solarSiteStore.get(id, viewerOf(USERS.ecoelec)))?.checklist.encumbrance).toMatchObject({ answer: '있음', note: '근저당 1건', by: 'ecoelec' });
+    expect((await check(USERS.ecoelec, id, { key: 'encumbrance', answer: null })).status).toBe(200);
+    expect((await solarSiteStore.get(id, viewerOf(USERS.ecoelec)))?.checklist.encumbrance).toBeUndefined();
+
+    expect((await check(USERS.viewer, id, { key: 'roof', answer: '양호' })).status).toBe(403);
+    expect((await check(USERS.admin, id, { key: 'nope', answer: '양호' })).status).toBe(400);
+    // 배정 전의 네이비인프라는 이 현장을 모른다
+    expect((await check(USERS.navy, id, { key: 'roof', answer: '양호' })).json?.error).toBe(SITE_NOT_FOUND);
+
+    // 실사 완료 → 다 채우고 제안 → 지우기는 막히고 다른 답으로는 고친다
+    expect((await step(USERS.admin, id, { action: 'assign', org: '네이비인프라' })).status).toBe(200);
+    expect((await step(USERS.navy, id, { action: 'schedule', date: addDays(today(), 1) })).status).toBe(200);
+    expect((await step(USERS.navy, id, { action: 'result', result: '설치 가능', kw: 50 })).status).toBe(200);
+    await fillChecklist(id);
+    const [P] = PROPOSAL_PRODUCTS;
+    expect((await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label })).status).toBe(200);
+    const clear = await check(USERS.navy, id, { key: 'decision', answer: null });
+    expect([clear.status, String(clear.json?.error)]).toEqual([422, expect.stringContaining('제안 뒤에는 답을 지울 수 없습니다')]);
+    expect((await check(USERS.navy, id, { key: 'decision', answer: '진행 중', note: '관리단 집회 예정' })).status).toBe(200);
+
+    const logs = await getDb().select().from(auditLog).where(and(eq(auditLog.action, `태양광 ${id}`), eq(auditLog.field, '체크리스트 · 의사결정 (이사회 · 관리단 · 주무관청)')));
+    expect(logs.map((l) => [l.oldValue, l.newValue])).toEqual([['필요 없음', '진행 중 · 관리단 집회 예정']]);
   });
 });

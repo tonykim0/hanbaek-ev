@@ -9,12 +9,13 @@ import { BOARD_HREF, BOARD_LABEL, boardOf, platformLock, stageOf, turnOf } from 
 import { draftOf, SITE_KIND_LABEL, type SiteNote, type SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
 import { kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
+import SiteChecklist from './SiteChecklist';
 import SiteFiles from './SiteFiles';
 import SiteForm from './SiteForm';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
 
 /**
- * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
+ * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모 · 상담 체크리스트) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
  * 실사관리 · 계약관리 · 시공관리). 머리말의 단계 · 차례가 보드 카드와 같은 말이다(내 차례면 사업 색). 되돌아가는 길은 지금 칸의 보드다.
  * ①은 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4). 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
  * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다
@@ -188,6 +189,9 @@ export default function SiteDetail({
                 <div className="mt-4 border-t border-slate-100 pt-4">
                   <p className={TEXT.label}>상담 메모</p>
                   <p className={`mt-1.5 whitespace-pre-line ${TEXT.body}`}>{site.memo ?? <Empty kind="wait" />}</p>
+                </div>
+                <div className="mt-4 border-t border-slate-100 pt-4">
+                  <SiteChecklist site={site} group="consult" canEdit={can.check.consult} />
                 </div>
                 <div className="mt-5 flex flex-wrap items-center gap-2">
                   <BtnLink kind="side" size="md" href={review}>
