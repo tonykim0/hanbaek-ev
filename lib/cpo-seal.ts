@@ -20,7 +20,8 @@ export const needsCpoSeal = (cpo: string | null | undefined): cpo is SealCpo =>
 
 /** 운영사가 서명 칸에 적히는 모양 — 판독에 찾을 이름을 일러 준다 */
 const PARTY: Record<SealCpo, { names: string; role: string }> = {
-  현대엔지니어링: { names: '현대엔지니어링(주) · 현대엔지니어링 주식회사 (대표이사 주우정)', role: '충전사업자' },
+  // 대표이사는 2026-12 계약서 양식부터 박희동(한백 「대표이사 : 주우정 → 박희동」) — 그전에 낸 계약서는 주우정이라 둘 다 적는다
+  현대엔지니어링: { names: '현대엔지니어링(주) · 현대엔지니어링 주식회사 (대표이사 박희동 · 옛 계약서는 주우정)', role: '충전사업자' },
   SK일렉링크: { names: 'SK일렉링크 주식회사 · 에스케이일렉링크 주식회사', role: '서비스제공자' },
 };
 
