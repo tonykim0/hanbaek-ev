@@ -12,6 +12,8 @@ import { POST as CREATE } from '@/app/api/solar/sites/route';
 import { DELETE as DROP } from '@/app/api/solar/sites/[id]/route';
 import { PATCH as PROGRESS } from '@/app/api/solar/sites/[id]/progress/route';
 import { DELETE, PATCH, POST } from '@/app/api/solar/sites/[id]/notes/route';
+import { PUT as PUT_NOW } from '@/app/api/solar/sites/[id]/now/route';
+import { today } from '@/lib/date';
 import { POST as READ } from '@/app/api/notifications/read/route';
 import { getRepository } from '@/lib/data';
 import { solarNoteStore } from '@/lib/data/solar-site-notes';
@@ -19,7 +21,7 @@ import { SITE_NOT_FOUND } from '@/lib/data/solar-sites';
 import { getDb } from '@/lib/db/client';
 import { auditLog, notifications, solarSiteNotes, solarSites, users } from '@/lib/db/schema';
 import { NOTE_MAX } from '@/types/project';
-import { call, RUN, signIn, signInAs, USERS } from './kit';
+import { actorOf, call, RUN, signIn, signInAs, USERS } from './kit';
 
 const made: string[] = [];
 let seq = 0;
@@ -204,5 +206,111 @@ describe('알림 — 협력사의 목록 · 읽음', () => {
     expect(await getDb().select().from(solarSiteNotes).where(eq(solarSiteNotes.siteId, id))).toEqual([]);
     expect(await getDb().select().from(notifications).where(eq(notifications.solarSiteId, id))).toEqual([]);
     expect(await receivers(note.id)).toEqual([]);
+  });
+});
+
+describe('지금 상황 — 현장마다 하나 (2026-12-10 · migrations/0152)', () => {
+  const putNow = async (user: (typeof USERS)[keyof typeof USERS], id: string, body: unknown) => {
+    await signIn(user);
+    return call(PUT_NOW, { method: 'PUT', body, params: { id } });
+  };
+  const pinned = async (id: string) => (await solarNoteStore.list(id)).filter((n) => n.pinned);
+  const later = (days: number) => {
+    const d = new Date(`${today()}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it('「지금 상황으로」 남기면 그 글이 서고, 새로 올리면 앞의 것은 목록으로 돌아간다(확인할 날도 걷힌다)', async () => {
+    const id = await site('네이비인프라');
+    await signIn(USERS.ecoelec);
+    expect((await call(POST, { body: { body: `관리단 결의 대기 ${RUN}`, now: true, due: later(3) }, params: { id } })).status).toBe(200);
+    const first = await newest(id);
+    expect(first).toMatchObject({ pinned: true, due: later(3) });
+    expect(await solarNoteStore.nows([id])).toEqual({
+      [id]: expect.objectContaining({ siteId: id, author: '에코일렉', body: `관리단 결의 대기 ${RUN}`, due: later(3) }),
+    });
+
+    await signIn(USERS.navy);
+    expect((await call(POST, { body: { body: `실사일 확정 ${RUN}`, now: true }, params: { id } })).status).toBe(200);
+    const second = await newest(id);
+    expect(await pinned(id)).toEqual([expect.objectContaining({ id: second.id, due: null })]);
+    expect((await solarNoteStore.list(id)).find((n) => n.id === first.id)).toMatchObject({ pinned: false, due: null });
+
+    // 그냥 남긴 글은 지금 상황을 안 건드린다
+    expect((await post(USERS.admin, id, `그냥 글 ${RUN}`)).status).toBe(200);
+    expect((await pinned(id)).map((n) => n.id)).toEqual([second.id]);
+  });
+
+  it('목록의 글(남의 글도)을 올리고 · 확인할 날을 바꾸고 · 내린다 — 감사기록 「지금 상황」', async () => {
+    const id = await site('네이비인프라');
+    await post(USERS.navy, id, `지붕 누수 — 보수 뒤 재실사 ${RUN}`);
+    const note = await newest(id);
+
+    expect((await putNow(USERS.ecoelec, id, { noteId: note.id, due: null })).status).toBe(200);
+    expect(await pinned(id)).toEqual([expect.objectContaining({ id: note.id, due: null })]);
+    expect((await putNow(USERS.ecoelec, id, { noteId: note.id, due: later(7) })).status).toBe(200);
+    expect((await pinned(id))[0]?.due).toBe(later(7));
+    // 같은 값이면 기록을 안 남긴다
+    expect((await putNow(USERS.admin, id, { noteId: note.id, due: later(7) })).status).toBe(200);
+
+    expect((await putNow(USERS.admin, id, { noteId: null })).status).toBe(200);
+    expect(await pinned(id)).toEqual([]);
+    expect(await solarNoteStore.nows([id])).toEqual({});
+    expect((await solarNoteStore.list(id)).map((n) => n.id)).toEqual([note.id]); // 내린 글은 그대로 있다
+    // 없는 것을 내리면 아무 일도 없다
+    expect((await putNow(USERS.admin, id, { noteId: null })).status).toBe(200);
+
+    const logs = await getDb()
+      .select({ oldValue: auditLog.oldValue, newValue: auditLog.newValue })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, `태양광 ${id}`), eq(auditLog.field, '지금 상황')))
+      .orderBy(auditLog.at);
+    const text = `지붕 누수 — 보수 뒤 재실사 ${RUN}`;
+    expect(logs).toEqual([
+      { oldValue: null, newValue: text },
+      { oldValue: text, newValue: `${text} · 확인할 날 ${later(7)}` },
+      { oldValue: `${text} · 확인할 날 ${later(7)}`, newValue: null },
+    ]);
+  });
+
+  it('지난 날 · 없는 날 422(글도 안 남는다) · 열람 전용 403 · 못 보는 협력사 · 다른 현장의 글 · 잘못된 몸 400', async () => {
+    const id = await site();
+    await signIn(USERS.ecoelec);
+    const past = await call(POST, { body: { body: `지난 날 ${RUN}`, now: true, due: '2020-01-01' }, params: { id } });
+    expect([past.status, past.json?.error]).toEqual([422, `확인할 날은 오늘(${today()})부터 고릅니다.`]);
+    expect((await call(POST, { body: { body: `없는 날 ${RUN}`, now: true, due: '2026-02-30' }, params: { id } })).status).toBe(422);
+    expect(await solarNoteStore.list(id)).toEqual([]);
+
+    await post(USERS.ecoelec, id, `올릴 글 ${RUN}`);
+    const note = await newest(id);
+    expect((await putNow(USERS.viewer, id, { noteId: note.id })).status).toBe(403);
+    expect((await putNow(USERS.navy, id, { noteId: note.id })).json?.error).toBe(SITE_NOT_FOUND); // 배정 전 — 못 보는 현장
+    expect((await putNow(USERS.ecoelec, id, { noteId: 3 })).status).toBe(400);
+    expect((await putNow(USERS.ecoelec, id, { noteId: note.id, due: '어제' })).status).toBe(422);
+    const other = await site();
+    expect((await putNow(USERS.ecoelec, other, { noteId: note.id })).json?.error).toBe('없는 기록입니다.');
+    expect(await pinned(id)).toEqual([]);
+  });
+
+  it('지금 상황인 글을 고쳐도 그대로 · 지우면 지금 상황도 같이 없어진다', async () => {
+    const id = await site();
+    await signIn(USERS.ecoelec);
+    await call(POST, { body: { body: `고칠 글 ${RUN}`, now: true, due: later(1) }, params: { id } });
+    const note = await newest(id);
+    expect((await call(PATCH, { method: 'PATCH', body: { noteId: note.id, body: `고친 글 ${RUN}` }, params: { id } })).status).toBe(200);
+    expect(await pinned(id)).toEqual([expect.objectContaining({ body: `고친 글 ${RUN}`, due: later(1) })]);
+    expect((await call(DELETE, { method: 'DELETE', body: { noteId: note.id }, params: { id } })).status).toBe(200);
+    expect(await solarNoteStore.nows([id])).toEqual({});
+  });
+
+  it('동시에 둘을 올려도 하나만 선다(현장 줄 잠금 · 부분 유일 색인)', async () => {
+    const id = await site('네이비인프라');
+    await post(USERS.ecoelec, id, `가 ${RUN}`);
+    await post(USERS.navy, id, `나 ${RUN}`);
+    const [b, a] = await solarNoteStore.list(id);
+    const actor = actorOf(USERS.admin);
+    await Promise.all([solarNoteStore.setNow(id, a!.id, null, actor), solarNoteStore.setNow(id, b!.id, null, actor)]);
+    expect(await pinned(id)).toHaveLength(1);
   });
 });

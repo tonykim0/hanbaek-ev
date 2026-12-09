@@ -10,22 +10,34 @@
  * 주소 → 칸(진행 플랫폼 / 용량 / 협력사) → 꼬리표 → 차례. 차례는 내 차례면 사업 색. 훅이 없어 서버 화면이 그대로 그린다.
  * 진행 플랫폼(사업자 · 상품)은 상담 때부터 적힌다 — 비면 노란 「플랫폼 미정」(끝 칸 카드는 안 적는다 · 2026-12-07 「실사관리에서 용량이랑
  * 어디 플랫폼으로 진행하는지 적어줘야 할거같은데」). 용량은 계약 → 실사 → 예상 중 가장 뒤에 정해진 것이다(capacityOf).
+ * ★「지금 상황」이 차례 위에 선다★(2026-12-10 · lib/solar/site-now) — 진행현황에서 올린 글 하나(두 줄까지) · 쓴 쪽 · 며칠 전 · 확인할 날.
+ * 확인할 날이 지났으면 빨강, 오늘이면 노랑 — 현장을 열지 않고 기다리는 일을 훑는 자리다. 「N일 전」은 글을 쓴 날부터다(머리의 「N일 경과」는
+ * 그 칸에 머문 날이라 말을 가른다).
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { IcBuilding, IcClock, IcHourglass, IcListChecks, IcSun, IcUsers } from '@/components/icons';
+import { IcBuilding, IcClock, IcHourglass, IcListChecks, IcMessage, IcSun, IcUsers } from '@/components/icons';
 import { Tag, TEXT } from '@/components/ui';
-import { elapsedLabel } from '@/lib/date';
+import { elapsedLabel, today } from '@/lib/date';
 import {
   BOARD_STAGES, END_STAGES, isMyTurn, stageOf, stageSince, turnOf, type Board, type ProgressViewer, type Stage,
 } from '@/lib/solar/progress';
 import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
+import { agoLabel, dueStateOf, type SiteNow } from '@/lib/solar/site-now';
 import { capacityOf, dayLabel, ResultTag, reviewTone, whoOf } from './progress-bits';
 
 /** 끝 칸에 세우는 카드 수 — 넘는 것은 머리의 건수와 칸 밑 한 줄로 */
 const END_CAP = 30;
 
-export default function SiteBoard({ board, sites, viewer }: { board: Board; sites: SolarSite[]; viewer: ProgressViewer }) {
+export default function SiteBoard({
+  board, sites, nows = {}, viewer,
+}: {
+  board: Board;
+  sites: SolarSite[];
+  /** 현장 번호 → 지금 상황(lib/data/solar-site-notes nows) */
+  nows?: Readonly<Record<string, SiteNow>>;
+  viewer: ProgressViewer;
+}) {
   const stages = BOARD_STAGES[board];
   const byStage = new Map<Stage, SolarSite[]>(stages.map((s) => [s, []]));
   for (const s of sites) byStage.get(stageOf(s))?.push(s);
@@ -53,7 +65,7 @@ export default function SiteBoard({ board, sites, viewer }: { board: Board; site
                 <ul className="flex flex-col gap-2.5">
                   {shown.map((s) => (
                     <li key={s.id}>
-                      <Card s={s} board={board} viewer={viewer} />
+                      <Card s={s} board={board} viewer={viewer} now={nows[s.id] ?? null} />
                     </li>
                   ))}
                   {here.length > shown.length && <li className={`px-1.5 ${TEXT.meta}`}>최근 {shown.length}건 · 모두 {here.length}건</li>}
@@ -83,7 +95,7 @@ function Unset({ children }: { children: ReactNode }) {
   return <span className="font-bold text-amber-700">{children}</span>;
 }
 
-function Card({ s, board, viewer }: { s: SolarSite; board: Board; viewer: ProgressViewer }) {
+function Card({ s, board, viewer, now }: { s: SolarSite; board: Board; viewer: ProgressViewer; now: SiteNow | null }) {
   const stage = stageOf(s);
   const turn = turnOf(s);
   const mine = isMyTurn(viewer, s);
@@ -149,18 +161,46 @@ function Card({ s, board, viewer }: { s: SolarSite; board: Board; viewer: Progre
         {stage === '실사 예정' && s.surveyDate && <Tag tone="stage">실사 {dayLabel(s.surveyDate)}</Tag>}
         {(board === 'survey' || s.surveyResult === '조건부 가능') && <ResultTag result={s.surveyResult} />}
       </div>
-      {turn && (
-        <p
-          className={`mt-2.5 flex items-start gap-1 border-t border-slate-100 pt-2.5 text-tiny leading-snug ${
-            mine ? 'font-black text-brand-700' : 'font-semibold text-slate-600'
-          }`}
-        >
-          {mine ? <IcListChecks className="mt-px h-3 w-3 shrink-0" /> : <IcHourglass className="mt-px h-3 w-3 shrink-0" />}
-          <span className="min-w-0">
-            {whoOf(turn.who, s)} · {turn.what}
-          </span>
-        </p>
+      {(now || turn) && (
+        <div className="mt-2.5 flex flex-col gap-2 border-t border-slate-100 pt-2.5">
+          {now && <NowLine now={now} />}
+          {turn && (
+            <p className={`flex items-start gap-1 text-tiny leading-snug ${mine ? 'font-black text-brand-700' : 'font-semibold text-slate-600'}`}>
+              {mine ? <IcListChecks className="mt-px h-3 w-3 shrink-0" /> : <IcHourglass className="mt-px h-3 w-3 shrink-0" />}
+              <span className="min-w-0">
+                {whoOf(turn.who, s)} · {turn.what}
+              </span>
+            </p>
+          )}
+        </div>
       )}
     </Link>
+  );
+}
+
+/** 지금 상황 한 줄 — 글(두 줄까지) · 쓴 쪽 · 며칠 전 · 확인할 날(지남 빨강 · 오늘 노랑) */
+function NowLine({ now }: { now: SiteNow }) {
+  const state = dueStateOf(now.due, today());
+  return (
+    <div className="flex items-start gap-1 text-tiny leading-snug">
+      <IcMessage className="mt-px h-3 w-3 shrink-0 text-slate-500" />
+      <span className="min-w-0">
+        <span className="sr-only">지금 상황 </span>
+        <span className="line-clamp-2 break-keep font-semibold text-slate-800">{now.body}</span>
+        <span className="mt-0.5 block text-slate-500">
+          {now.author} · {agoLabel(now.at)}
+          {now.due && (
+            <>
+              {' · '}
+              <span
+                className={`whitespace-nowrap ${state === 'late' ? 'font-bold text-red-700' : state === 'today' ? 'font-bold text-amber-700' : ''}`}
+              >
+                {dayLabel(now.due)} 확인{state === 'late' ? ' · 지남' : state === 'today' ? ' · 오늘' : ''}
+              </span>
+            </>
+          )}
+        </span>
+      </span>
+    </div>
   );
 }

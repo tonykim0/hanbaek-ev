@@ -139,6 +139,20 @@ export const IcPencil = ({ className = INLINE }: IconProps) => (
   </Svg>
 );
 
+/** 지금 상황 — 태양광 보드 카드 · 진행현황의 맨 위 글(2026-12-10) */
+export const IcMessage = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  </Svg>
+);
+
+/** 펼치기 · 접기 — 접는 구역 머리의 제목 뒤(ui.tsx SectionHead fold). 펼쳐 있으면 위로 돈다 */
+export const IcChevronDown = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="m6 9 6 6 6-6" />
+  </Svg>
+);
+
 /** 태양광 설치 용량(kW) — 태양광 보드 카드(2026-12-07). 전기차의 전력인입(번개)과 뜻이 달라 그림도 다르다 */
 export const IcSun = ({ className = INLINE }: IconProps) => (
   <Svg className={className}>
@@ -163,4 +177,6 @@ export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['되돌리기', IcArrowLeft],
   ['고치기(값 뒤)', IcPencil],
   ['태양광 용량', IcSun],
+  ['지금 상황', IcMessage],
+  ['펼치기 · 접기', IcChevronDown],
 ];

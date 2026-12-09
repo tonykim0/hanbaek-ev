@@ -115,8 +115,13 @@ export const solarSiteNotes = pgTable('solar_site_notes', {
   body: text('body').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   editedAt: timestamp('edited_at', { withTimezone: true }),
+  /** 「지금 상황」으로 올린 때 — 현장마다 하나뿐이다(부분 유일 색인 · migrations/0152). null 이면 시간 순 기록의 한 줄 */
+  pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+  /** 지금 상황의 확인할 날(YYYY-MM-DD) — 비워도 된다. 내리면 같이 지운다 */
+  due: text('due'),
 }, (t) => ({
   bySite: index('solar_site_notes_site_idx').on(t.siteId, t.at),
+  // 현장마다 지금 상황 하나 — 부분 유일 색인 solar_site_notes_now_idx 는 migrations/0152 에만 있다(드리즐은 이 표를 만들지 않는다)
 }));
 
 /**

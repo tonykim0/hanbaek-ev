@@ -122,6 +122,24 @@ export function sectionsOf(p: SiteProgress): { contract: boolean; build: boolean
   };
 }
 
+/**
+ * 끝난 구간 — 현장 상세가 한 줄로 접는다(2026-12-10 사용자 「응 그렇게 해줘」 — 끝난 ① 상담 · ② 실사가 펼쳐진 채 위를 차지해 지금 할 일이
+ * 맨 아래에 있었다). 그 구간에서 할 일이 다 끝났고 현장이 그 뒤로 갔을 때다 — 남은 체크리스트가 있으면 펼친 채 둔다(그 구간에 할 일이 있다):
+ *   ① 상담  실사 협력사가 배정됐고 상담 체크리스트를 다 채웠다
+ *   ② 실사  결과가 섰고 실사 체크리스트를 다 채웠다
+ *   ③ 계약  사업자 접수가 끝났다
+ *   ④ 시공  상업운전이 섰다
+ * 접은 구간은 눌러 펼친다 — 접는 것은 보이는 모양일 뿐이고 고치는 길은 그대로다.
+ */
+export function doneOf(p: SiteProgress): { consult: boolean; survey: boolean; contract: boolean; build: boolean } {
+  return {
+    consult: !!p.surveyOrg && missingOf(p.checklist, 'consult').length === 0,
+    survey: !!p.surveyResult && missingOf(p.checklist, 'survey').length === 0,
+    contract: !!p.handedAt,
+    build: !!p.operatingAt,
+  };
+}
+
 /** 그 칸에 들어온 날 — 칸 안의 차례 · 머문 날 수. 실사 예정은 잡은 날을 안 남겨 실사일로 센다 */
 export function stageSince(p: SiteProgress & { createdAt: string }): string {
   const stage = stageOf(p);

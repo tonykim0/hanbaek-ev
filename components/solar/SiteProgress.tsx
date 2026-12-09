@@ -2,17 +2,18 @@
 
 import { useState, type ReactNode } from 'react';
 import { DatePicker } from '@/components/DatePicker';
-import { Btn, Choice, EditValue, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, PANEL, SectionHead, TEXT } from '@/components/ui';
+import { Btn, Choice, EditValue, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, TEXT } from '@/components/ui';
 import { today } from '@/lib/date';
 import {
-  BUILD_STEPS, NOTE_MAX, sectionsOf, stageOf, SURVEY_RESULTS,
+  BUILD_STEPS, doneOf, NOTE_MAX, sectionsOf, stageOf, SURVEY_RESULTS,
   type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
 } from '@/lib/solar/progress';
-import { checkGate, type CheckGroup } from '@/lib/solar/checklist';
+import { checkGate, flagsOf, type CheckGroup } from '@/lib/solar/checklist';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
 import PlatformPick, { type PlatformValue } from './PlatformPick';
-import { dayLabel, kwLabel, ResultTag } from './progress-bits';
+import Fold from './Fold';
+import { clip, dayLabel, FoldSummary, kwLabel, ResultTag } from './progress-bits';
 import SiteChecklist from './SiteChecklist';
 import SiteFiles from './SiteFiles';
 
@@ -35,11 +36,12 @@ export type ProgressCan = Record<ActionName, boolean> & {
 export default function SiteProgress({ site, can, orgs }: { site: SolarSite; can: ProgressCan; orgs?: readonly string[] }) {
   const stage = stageOf(site);
   const show = sectionsOf(site);
+  const done = doneOf(site);
   return (
     <>
-      <SurveySection s={site} can={can} orgs={orgs} />
-      {show.contract && <ContractSection s={site} can={can} stage={stage} />}
-      {show.build && <BuildSection s={site} can={can} />}
+      <SurveySection s={site} can={can} orgs={orgs} done={done.survey} />
+      {show.contract && <ContractSection s={site} can={can} stage={stage} done={done.contract} />}
+      {show.build && <BuildSection s={site} can={can} done={done.build} />}
     </>
   );
 }
@@ -122,7 +124,7 @@ function DateValue({
 
 // ── ② 실사 ─────────────────────────────────────────────────────────────
 
-function SurveySection({ s, can, orgs }: { s: SolarSite; can: ProgressCan; orgs?: readonly string[] }) {
+function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan; orgs?: readonly string[]; done: boolean }) {
   const step = useStep(s.id);
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -135,8 +137,18 @@ function SurveySection({ s, can, orgs }: { s: SolarSite; can: ProgressCan; orgs?
   const formOpen = recordable && (!surveyed || editing);
 
   return (
-    <section className={`${PANEL} p-5`}>
-      <SectionHead step={2} title="실사" />
+    <Fold
+      step={2}
+      title="실사"
+      done={done}
+      summary={
+        <FoldSummary
+          lead={<ResultTag result={s.surveyResult} />}
+          parts={[s.surveyOrg, s.surveyedAt && dayLabel(s.surveyedAt), s.surveyKw !== null && kwLabel(s.surveyKw), s.surveyNote && clip(s.surveyNote)]}
+          flags={flagsOf(s.checklist, 'survey')}
+        />
+      }
+    >
       <div className="mt-3 grid gap-4">
         <Facts>
           <Row label="실사 협력사">
@@ -239,7 +251,7 @@ function SurveySection({ s, can, orgs }: { s: SolarSite; can: ProgressCan; orgs?
         <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.survey} slot="survey" />
       </div>
       <Err className="mt-2 block">{step.error}</Err>
-    </section>
+    </Fold>
   );
 }
 
@@ -356,7 +368,7 @@ function ResultForm({
 /** 실패로 닫을 수 있는 칸 — 실사 완료부터 사업자 접수 전까지(progressPatch 와 같다) */
 const FAILABLE: readonly Stage[] = ['실사 완료', '제안', '계약 체결'];
 
-function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; stage: Stage }) {
+function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressCan; stage: Stage; done: boolean }) {
   const step = useStep(s.id);
   const [proposing, setProposing] = useState(false);
   const [contracting, setContracting] = useState(false);
@@ -370,8 +382,20 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
   const contractOpen = contractable && (!s.contractedAt || contracting);
 
   return (
-    <section className={`${PANEL} p-5`}>
-      <SectionHead step={3} title="계약" />
+    <Fold
+      step={3}
+      title="계약"
+      done={done}
+      summary={
+        <FoldSummary
+          parts={[
+            s.contractedAt && `계약 ${dayLabel(s.contractedAt)}`,
+            s.contractKw !== null && kwLabel(s.contractKw),
+            s.handedAt && `사업자 접수 ${dayLabel(s.handedAt)}`,
+          ]}
+        />
+      }
+    >
       <div className="mt-3 grid gap-4">
         <Facts>
           {/*
@@ -497,7 +521,7 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
         <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.contract} slot="contract" />
       </div>
       <Err className="mt-2 block">{step.error}</Err>
-    </section>
+    </Fold>
   );
 }
 
@@ -612,11 +636,10 @@ function ContractForm({
 // ── ④ 시공 ─────────────────────────────────────────────────────────────
 
 /** 사업자 접수부터 선다(sectionsOf) — 계약 실패는 그 전에만 닫혀 여기 오지 않는다 */
-function BuildSection({ s, can }: { s: SolarSite; can: ProgressCan }) {
+function BuildSection({ s, can, done }: { s: SolarSite; can: ProgressCan; done: boolean }) {
   const step = useStep(s.id);
   return (
-    <section className={`${PANEL} p-5`}>
-      <SectionHead step={4} title="시공" />
+    <Fold step={4} title="시공" done={done} summary={<FoldSummary parts={[s.operatingAt && `상업운전 ${dayLabel(s.operatingAt)}`]} />}>
       <div className="mt-3 grid gap-4">
         {/* 칸마다 날짜 하나 — 앞 칸이 적혀야 열리고, 뒤 칸이 적힌 칸은 굳는다(그것을 먼저 지운다) */}
         <Facts>
@@ -641,6 +664,6 @@ function BuildSection({ s, can }: { s: SolarSite; can: ProgressCan }) {
         <SiteFiles siteId={s.id} files={s.files} canEdit={can.files.build} slot="build" />
       </div>
       <Err className="mt-2 block">{step.error}</Err>
-    </section>
+    </Fold>
   );
 }

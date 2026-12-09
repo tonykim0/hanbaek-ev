@@ -10,14 +10,22 @@
  *
  * 감사로그와 다르다. 감사로그는 「무슨 값이 무엇으로 바뀌었나」를 기계가 남기고, 여기는 「무슨 일이 있었나」를 사람이 남긴다.
  *
+ * ★「지금 상황」(now — 태양광 현장만, 2026-12-10)★ — 글 하나를 맨 위에 세운다. 남길 때 「지금 상황으로」를 고르거나 목록의 글을 올린다.
+ * 현장마다 하나라 새로 올리면 앞의 것은 목록으로 돌아간다(고정 목록처럼 쌓여 낡지 않게). 확인할 날은 골라도 되고 비워도 된다 — 지나면
+ * 빨간 「지남」. 올리고 내리는 것은 남길 수 있는 사람 모두다(남의 글도). 판정 · 저장은 lib/solar/site-now · lib/data/solar-site-notes.
+ *
  * 자기가 쓴 것은 고치고(고친 흔적이 남는다) 지운다(한백 지시 2026-08-30) — 남의 글은 둘 다 못 한다. 잘못 눌러 남긴 줄과 딴 현장에 적은
  * 글은 고치기로는 지울 수 없었다(빈 내용은 저장이 막힌다). 지운 글은 감사기록에 통째로 남는다 — 화면에서 사라지는 것과 없던 일이 되는
  * 것은 다르다. 사람 이름은 안 적는다 — 회사마다 계정이 하나라 이름이 늘 같다. 대신 어느 쪽이 썼는지 남긴다.
  */
 import { useEffect, useState } from 'react';
 import { useAction } from '@/lib/use-action';
-import { Btn, Err, FIELD, TEXT } from '@/components/ui';
+import { Btn, Choice, EditValue, Empty, Err, FIELD, GroupHead, Tag, TEXT } from '@/components/ui';
+import { DatePicker } from '@/components/DatePicker';
+import { dayLabel } from '@/components/site-survey/bits';
 import { NOTIFICATIONS_CHANGED } from '@/lib/notify-events';
+import { today } from '@/lib/date';
+import { dueStateOf } from '@/lib/solar/site-now';
 
 /** 글 한 줄 — 전기차 ProjectNote · 태양광 SiteNote 가 다 이 모양이다 */
 export interface ThreadNote {
@@ -31,8 +39,16 @@ export interface ThreadNote {
   editedAt: string | null;
 }
 
+/** 지금 상황 — 맨 위의 글 하나와 그것을 바꾸는 주소 */
+export interface ThreadNow {
+  /** 지금 상황인 글 — 목록(notes)에서는 부르는 쪽이 빼고 넘긴다 */
+  note: (ThreadNote & { due: string | null }) | null;
+  /** PUT { noteId, due } — 올리기 · 확인할 날 바꾸기 · 내리기(noteId null) */
+  endpoint: string;
+}
+
 export function NoteThread({
-  endpoint, extra, readScope, notes, author, canPost, fresh = [], unread = false, placeholder,
+  endpoint, extra, readScope, notes, author, canPost, fresh = [], unread = false, placeholder, now,
 }: {
   /** 글 주소 — POST { body, ...extra } 남기기 · PATCH { noteId, body } 고치기 · DELETE { noteId } 지우기 */
   endpoint: string;
@@ -58,12 +74,19 @@ export function NoteThread({
   unread?: boolean;
   /** 입력칸의 예 — 그 자리에서 흔한 사정 하나 */
   placeholder: string;
+  /** 지금 상황 — 주면 맨 위에 선다(태양광 현장). 전기차는 안 준다 */
+  now?: ThreadNow;
 }) {
   const { busy, error, run } = useAction();
   const [body, setBody] = useState('');
+  /** 이 글을 지금 상황으로 남기나 · 그 확인할 날 */
+  const [asNow, setAsNow] = useState(false);
+  const [due, setDue] = useState<string | null>(null);
   const isHanbaek = author === '한백';
-  /* 처음 연 때의 새 글 — 읽음을 찍은 뒤에도 이 화면에서는 표시를 지킨다 */
-  const [freshHere] = useState(() => new Set(fresh.filter((id) => notes.some((n) => n.id === id))));
+  /* 처음 연 때의 새 글 — 읽음을 찍은 뒤에도 이 화면에서는 표시를 지킨다(지금 상황인 글도) */
+  const [freshHere] = useState(
+    () => new Set(fresh.filter((id) => notes.some((n) => n.id === id) || now?.note?.id === id)),
+  );
   // 범위는 값으로 견준다 — 부르는 쪽이 그릴 때마다 새 객체를 넘겨도 한 번만 찍게
   const readKey = JSON.stringify(readScope);
   useEffect(() => {
@@ -81,10 +104,14 @@ export function NoteThread({
     if (!body.trim()) return;
     const ok = await run({
       url: endpoint,
-      body: { ...extra, body },
+      body: { ...extra, body, ...(asNow ? { now: true, due } : {}) },
       fail: '남기지 못했습니다.',
     });
-    if (ok) setBody('');
+    if (ok) {
+      setBody('');
+      setAsNow(false);
+      setDue(null);
+    }
   }
 
   /*
@@ -97,13 +124,33 @@ export function NoteThread({
    */
   return (
     <>
+      {now && (
+        <div>
+          <GroupHead title="지금 상황" />
+          {now.note ? (
+            <div className="mt-1.5">
+              <NoteItem
+                endpoint={endpoint}
+                note={now.note}
+                author={author}
+                fresh={freshHere.has(now.note.id)}
+                pinned={{ endpoint: now.endpoint, due: now.note.due, canSet: canPost }}
+              />
+            </div>
+          ) : (
+            <p className={`mt-1 ${TEXT.body}`}>
+              <Empty kind="wait" />
+            </p>
+          )}
+        </div>
+      )}
       {/*
         * 입력칸을 늘 펴 둔다. 「특이사항 남기기」 버튼을 한 번 눌러야 칸이 나오게 했더니,
         * 적을 자리가 있다는 것 자체가 안 보였다 — 적게 만들려면 칸이 먼저 있어야 한다.
         * 쓸 수 없는 사람(열람 전용)에게는 아예 안 그린다 — 눌리는 단추는 되는 일이어야 한다.
         */}
       {canPost && (
-        <>
+        <div className={now ? 'mt-4 border-t border-slate-100 pt-4' : ''}>
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -112,6 +159,13 @@ export function NoteThread({
             className={`${FIELD} resize-y leading-relaxed`}
           />
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            {/* 지금 상황으로 남길지 — 고르면 확인할 날을 고를 칸이 선다(비워도 된다) */}
+            {now && (
+              <Choice on={asNow} onClick={() => setAsNow(!asNow)}>
+                지금 상황으로
+              </Choice>
+            )}
+            {now && asNow && <DatePicker ariaLabel="확인할 날" value={due} onChange={setDue} empty="확인할 날" size="sm" />}
             <Btn size="sm" disabled={!body.trim()} busy={busy} busyLabel="남기는 중…" onClick={save}>
               남기기
             </Btn>
@@ -132,7 +186,7 @@ export function NoteThread({
             )}
             <Err>{error}</Err>
           </div>
-        </>
+        </div>
       )}
 
       {/* 「아직 없습니다」를 적지 않는다 — 머리의 0건이 이미 그 말이다 */}
@@ -140,7 +194,14 @@ export function NoteThread({
       {notes.length > 0 && (
         <ol className="mt-3 max-h-[340px] divide-y divide-slate-100 overflow-y-auto">
           {notes.map((n) => (
-            <NoteItem key={n.id} endpoint={endpoint} note={n} author={author} fresh={freshHere.has(n.id)} />
+            <NoteItem
+              key={n.id}
+              endpoint={endpoint}
+              note={n}
+              author={author}
+              fresh={freshHere.has(n.id)}
+              pin={now && canPost ? now.endpoint : undefined}
+            />
           ))}
         </ol>
       )}
@@ -158,7 +219,7 @@ export function NoteThread({
  * 사람이 무엇이 맞는지 알 수 없다.
  */
 function NoteItem({
-  endpoint, note, author, fresh,
+  endpoint, note, author, fresh, pinned, pin,
 }: {
   endpoint: string;
   note: ThreadNote;
@@ -166,6 +227,10 @@ function NoteItem({
   author: string;
   /** 알림으로 온, 아직 안 읽었던 글 */
   fresh: boolean;
+  /** 지금 상황인 글 — 목록의 한 줄이 아니라 맨 위에 서고, 밑에 확인할 날과 「내리기」가 붙는다 */
+  pinned?: { endpoint: string; due: string | null; canSet: boolean };
+  /** 목록의 글을 지금 상황으로 올리는 주소 — 올릴 수 있는 사람에게만 */
+  pin?: string;
 }) {
   const { busy, busyKey, error, setError, run } = useAction();
   const [editing, setEditing] = useState(false);
@@ -187,6 +252,10 @@ function NoteItem({
     if (ok) setEditing(false);
   }
 
+  /** 지금 상황 — 올리기(noteId) · 확인할 날 바꾸기 · 내리기(null) */
+  const setNow = (url: string, noteId: string | null, due: string | null, key: string, fail: string) =>
+    run({ key, url, method: 'PUT', body: { noteId, due }, fail });
+
   async function remove() {
     const ok = await run({
       key: 'del',
@@ -198,9 +267,11 @@ function NoteItem({
     if (ok) setAsking(false);
   }
 
+  // 지금 상황인 글은 목록 밖(맨 위)에 서서 li 가 아니다
+  const Row = pinned ? 'div' : 'li';
   return (
-    <li
-      className={`border-l-[3px] py-2 pl-3 ${
+    <Row
+      className={`group/note border-l-[3px] py-2 pl-3 ${
         byHanbaek ? 'border-l-slate-800' : 'border-l-brand-500'
       } ${fresh ? 'bg-amber-50' : ''}`}
     >
@@ -229,6 +300,22 @@ function NoteItem({
           )}
         </span>
         <span className="flex shrink-0 items-center gap-1">
+        {/*
+          * 목록의 글을 지금 상황으로 — 줄마다 서면 목록이 단추로 덮여, 손을 얹거나 초점이 올 때만 보인다(손이 없는 화면은 늘 · EditValue 의
+          * 연필과 같은 꼴). 남의 글도 올린다(현장의 사정은 같이 쓰는 것이다)
+          */}
+        {pin && !editing && !asking && (
+          <Btn
+            size="sm"
+            kind="quiet"
+            busy={busyKey === 'pin'}
+            busyLabel="올리는 중…"
+            className="opacity-0 focus-visible:opacity-100 group-hover/note:opacity-100 [@media(hover:none)]:opacity-100"
+            onClick={() => void setNow(pin, note.id, null, 'pin', '지금 상황으로 올리지 못했습니다.')}
+          >
+            지금 상황으로
+          </Btn>
+        )}
         {mine && !editing && !asking && (
           <>
             <Btn size="sm" kind="quiet" onClick={() => { setBody(note.body); setEditing(true); }}>
@@ -252,7 +339,8 @@ function NoteItem({
         )}
         </span>
       </div>
-      {asking && <Err className="mt-1 block">{error}</Err>}
+      {/* 지우기 · 올리기 · 내리기 · 확인할 날의 실패는 머리 밑에(고치기의 실패는 저장 단추 옆) */}
+      {!editing && <Err className="mt-1 block">{error}</Err>}
 
       {editing ? (
         <div className="mt-1.5 flex flex-col gap-1.5">
@@ -283,6 +371,80 @@ function NoteItem({
           {note.body}
         </p>
       )}
-    </li>
+      {pinned && !editing && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={TEXT.label}>확인할 날</span>
+          <DueValue
+            due={pinned.due}
+            editable={pinned.canSet}
+            busy={busyKey === 'due'}
+            onSave={(due) => setNow(pinned.endpoint, note.id, due, 'due', '확인할 날을 바꾸지 못했습니다.')}
+          />
+          {pinned.canSet && (
+            <span className="ml-auto">
+              {/* 내린 글은 목록의 제자리로 돌아간다 — 지우는 것이 아니다 */}
+              <Btn
+                size="sm"
+                kind="quiet"
+                busy={busyKey === 'unpin'}
+                busyLabel="내리는 중…"
+                onClick={() => void setNow(pinned.endpoint, null, null, 'unpin', '내리지 못했습니다.')}
+              >
+                내리기
+              </Btn>
+            </span>
+          )}
+        </div>
+      )}
+    </Row>
+  );
+}
+
+/**
+ * 지금 상황의 확인할 날 — 평소엔 글자(지났으면 빨간 「지남」 · 오늘이면 노란 「오늘」), 눌러야 달력이 열린다(화면 규칙 4). 달력의
+ * 「지우기」가 비우기다. 못 바꾸는 사람에게는 글자다.
+ */
+function DueValue({ due, editable, busy, onSave }: {
+  due: string | null;
+  editable: boolean;
+  busy: boolean;
+  onSave: (due: string | null) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const state = dueStateOf(due, today());
+  const text = due ? (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className={`${TEXT.body} tabular-nums`}>{dayLabel(due)}</span>
+      {state === 'late' && <Tag tone="stop">지남</Tag>}
+      {state === 'today' && <Tag tone="warn">오늘</Tag>}
+    </span>
+  ) : (
+    <Empty kind="wait" />
+  );
+  if (!editable) return text;
+  if (!open) {
+    return (
+      <EditValue label="확인할 날" empty={!due} onClick={() => setOpen(true)}>
+        {text}
+      </EditValue>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <DatePicker
+        ariaLabel="확인할 날"
+        value={due}
+        disabled={busy}
+        autoOpen
+        size="sm"
+        onChange={async (v) => {
+          if (v === due) return setOpen(false);
+          if (await onSave(v)) setOpen(false);
+        }}
+      />
+      <Btn kind="quiet" size="sm" disabled={busy} onClick={() => setOpen(false)}>
+        닫기
+      </Btn>
+    </span>
   );
 }

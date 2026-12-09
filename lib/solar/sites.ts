@@ -100,6 +100,10 @@ export type SiteNote = {
   at: string;
   /** 고친 시각 — null 이면 처음 쓴 그대로 */
   editedAt: string | null;
+  /** 「지금 상황」인가 — 현장마다 하나(lib/solar/site-now · migrations/0152) */
+  pinned: boolean;
+  /** 지금 상황의 확인할 날 (YYYY-MM-DD) */
+  due: string | null;
 };
 
 export type SolarSite = SiteProgress & {

@@ -8,6 +8,7 @@ import { redirect } from 'next/navigation';
 import { BtnLink } from '@/components/ui';
 import { getSessionUser, viewerOf } from '@/lib/auth/session';
 import { solarSiteStore } from '@/lib/data/solar-sites';
+import { solarNoteStore } from '@/lib/data/solar-site-notes';
 import { BOARD_HREF, BOARD_LABEL, type Board } from '@/lib/solar/progress';
 import { canRegisterSite } from '@/lib/solar/sites';
 import SiteBoard from './SiteBoard';
@@ -16,6 +17,8 @@ export default async function BoardPage({ board }: { board: Board }) {
   const session = await getSessionUser();
   if (!session) redirect(`/login?next=${BOARD_HREF[board]}`);
   const sites = await solarSiteStore.list(viewerOf(session));
+  // 카드마다의 「지금 상황」 — 이 사람이 보는 현장의 것만(목록이 이미 걸렀다)
+  const nows = await solarNoteStore.nows(sites.map((s) => s.id));
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center gap-3">
@@ -26,7 +29,7 @@ export default async function BoardPage({ board }: { board: Board }) {
           </BtnLink>
         )}
       </div>
-      <SiteBoard board={board} sites={sites} viewer={{ role: session.role, org: session.org }} />
+      <SiteBoard board={board} sites={sites} nows={nows} viewer={{ role: session.role, org: session.org }} />
     </div>
   );
 }

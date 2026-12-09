@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, EMPTY_PROGRESS, FILE_SLOT_LABEL, fileSlotOf,
+  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, doneOf, EMPTY_PROGRESS, FILE_SLOT_LABEL, fileSlotOf,
   isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
 } from '@/lib/solar/progress';
 import { CHECK_ITEMS, type Checklist } from '@/lib/solar/checklist';
@@ -358,5 +358,26 @@ describe('값 다듬기', () => {
     expect(() => cleanKw(0, '계약 용량')).toThrow('0 보다 큰');
     expect(() => cleanKw('abc', '계약 용량')).toThrow('0 보다 큰');
     expect(() => cleanKw(2_000_000, '계약 용량')).toThrow('너무 큽니다');
+  });
+});
+
+describe('끝난 구간 — 현장 상세가 한 줄로 접는다 (doneOf · 2026-12-10)', () => {
+  const consultOnly: Checklist = Object.fromEntries(Object.entries(FULL).filter(([k]) => CHECK_ITEMS.find((i) => i.key === k)?.group === 'consult'));
+  it('① 상담 — 실사 협력사가 배정되고 상담 체크리스트가 다 찼을 때', () => {
+    expect(doneOf(site()).consult).toBe(false);
+    expect(doneOf(site({ checklist: consultOnly })).consult).toBe(false); // 아직 상담 칸(배정 전)
+    expect(doneOf(assigned).consult).toBe(false); // 체크리스트가 남았다 — 그 구간에 할 일이 있다
+    expect(doneOf(apply(assigned, { checklist: consultOnly })).consult).toBe(true);
+  });
+  it('② 실사 — 결과가 서고 실사 체크리스트가 다 찼을 때(설치 불가도 같다)', () => {
+    expect(doneOf(scheduled).survey).toBe(false);
+    expect(doneOf(apply(surveyed, { checklist: consultOnly })).survey).toBe(false);
+    expect(doneOf(surveyed).survey).toBe(true);
+    expect(doneOf(apply(surveyed, { surveyResult: '설치 불가' })).survey).toBe(true);
+  });
+  it('③ 계약은 사업자 접수, ④ 시공은 상업운전', () => {
+    expect(doneOf(contracted)).toMatchObject({ consult: true, survey: true, contract: false, build: false });
+    expect(doneOf(handed)).toMatchObject({ contract: true, build: false });
+    expect(doneOf(apply(handed, { permitAt: '2026-12-07', operatingAt: '2026-12-07' })).build).toBe(true);
   });
 });

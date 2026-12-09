@@ -5,7 +5,8 @@
  * 실사 결과는 설치 가능 ok · 조건부 가능 노랑(조건이 붙는다) · 설치 불가 빨강, 부지 검토 판정도 같은 말투다(적합 · 조건부 적합 · 부적합 · 설치 불가).
  * 훅이 없는 부품이라 서버 화면(보드)과 화면 쪽(상세)이 같이 부른다.
  */
-import { Badge, Tag, type Tone } from '@/components/ui';
+import { Fragment, type ReactNode } from 'react';
+import { Badge, Tag, TEXT, type Tone } from '@/components/ui';
 import type { SolarSite } from '@/lib/solar/sites';
 import type { Stage, SurveyResult, TurnWho } from '@/lib/solar/progress';
 
@@ -50,6 +51,46 @@ export function capacityOf(s: Pick<SolarSite, 'contractKw' | 'surveyKw' | 'expec
   if (s.expectedKw !== null) return `예상 ${kwLabel(s.expectedKw)}`;
   return null;
 }
+
+/**
+ * 접힌 구간의 요약 — 값 몇 개를 「 · 」로 잇고, 걸리는 체크리스트 답을 꼬리표로 단다(Fold summary · 2026-12-10). 빈 값은 건너뛴다.
+ * 접힌 동안에는 이 줄이 그 값들의 하나뿐인 자리다(펼치면 구역의 몸이 대신 선다).
+ */
+export function FoldSummary({ lead, parts, flags = [] }: {
+  /** 맨 앞 꼬리표 — 실사 결과 */
+  lead?: ReactNode;
+  parts: (ReactNode | null | false | undefined)[];
+  flags?: readonly { key: string; text: string; tone: 'warn' | 'stop' }[];
+}) {
+  const shown = parts.filter((p) => p !== null && p !== false && p !== undefined && p !== '');
+  return (
+    <>
+      {lead}
+      {shown.length > 0 && (
+        <span className={TEXT.body}>
+          {shown.map((p, i) => (
+            <Fragment key={i}>
+              {i > 0 && (
+                <span aria-hidden className="text-slate-500">
+                  {' · '}
+                </span>
+              )}
+              {p}
+            </Fragment>
+          ))}
+        </span>
+      )}
+      {flags.map((f) => (
+        <Tag key={f.key} tone={f.tone}>
+          {f.text}
+        </Tag>
+      ))}
+    </>
+  );
+}
+
+/** 긴 글의 앞부분 — 접힌 줄에 한 줄로 */
+export const clip = (text: string, max = 40): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 /** 차례의 임자를 이름으로 — 한백 · 실사 협력사의 소속 · 담당 협력사의 소속 */
 export function whoOf(who: TurnWho, s: Pick<SolarSite, 'org' | 'surveyOrg'>): string {

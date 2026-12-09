@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  answered, answerText, CHECK_ITEMS, CHECK_SIDE, checkGate, checkInputOf, checkLock, checkPatch, itemNo, itemsOf, missingOf,
+  answered, answerText, CHECK_ITEMS, CHECK_SIDE, checkGate, checkInputOf, checkLock, checkPatch, flagsOf, itemNo, itemsOf, missingOf,
   type Checklist,
 } from '@/lib/solar/checklist';
 
@@ -84,5 +84,35 @@ describe('답 하나 고치기', () => {
     expect(() => checkInputOf({ key: 'x', answer: '양호' })).toThrow('항목');
     expect(() => checkInputOf({ key: 'roof', answer: 3 })).toThrow('글자');
     expect(() => checkInputOf(null)).toThrow('항목');
+  });
+});
+
+describe('flagsOf — 접힌 구간의 꼬리표 (2026-12-10)', () => {
+  const ans = (answer: string, note: string | null = null) => ({ answer, note, by: 'x', at: '2026-12-10' });
+  it('걸리는 답(노랑 · 빨강)만 「짧은 이름 + 답」으로, 답이 곧 이름이면 답만', () => {
+    const list: Checklist = {
+      lessorType: ans('법인'),
+      collective: ans('집합건물'),
+      encumbrance: ans('있음', '근저당 1건'),
+      guarantee: ans('불가'),
+      plan20: ans('없음'),
+    };
+    expect(flagsOf(list, 'consult')).toEqual([
+      { key: 'collective', text: '집합건물', tone: 'warn' },
+      { key: 'encumbrance', text: '근저당 등 있음', tone: 'warn' },
+      { key: 'guarantee', text: '보증 불가', tone: 'stop' },
+    ]);
+  });
+  it('묶음마다 — 실사 답은 실사 묶음에만', () => {
+    const list: Checklist = { roof: ans('보수 필요', '동측 누수'), encumbrance: ans('있음', 'x') };
+    expect(flagsOf(list, 'survey')).toEqual([{ key: 'roof', text: '지붕 보수 필요', tone: 'warn' }]);
+  });
+  it('통과하는 답 · 빈 답 · 지금 선택지에 없는 답은 안 선다', () => {
+    expect(flagsOf(full, 'consult')).toEqual([]);
+    expect(flagsOf({ roof: ans('옛 선택지') }, 'survey')).toEqual([]);
+    expect(flagsOf(null, 'survey')).toEqual([]);
+  });
+  it('항목마다 짧은 이름이 있다', () => {
+    for (const i of CHECK_ITEMS) expect(i.short.trim()).not.toBe('');
   });
 });

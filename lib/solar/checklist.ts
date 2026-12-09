@@ -41,7 +41,14 @@ export type CheckOption = {
   /** 메모 칸 이름 — 있으면 이 답을 고를 때 메모가 필수다(「있음」이면 무엇이 있는지) */
   note?: string;
 };
-export type CheckItem = { key: string; group: CheckGroup; label: string; options: readonly CheckOption[] };
+export type CheckItem = {
+  key: string;
+  group: CheckGroup;
+  label: string;
+  /** 접힌 구간의 꼬리표에 서는 짧은 이름 — 「근저당 등 있음」 · 「지붕 보수 필요」(flagsOf) */
+  short: string;
+  options: readonly CheckOption[];
+};
 
 const ok = (label: string, note?: string): CheckOption => ({ label, tone: 'ok', ...(note ? { note } : {}) });
 const warn = (label: string, note?: string): CheckOption => ({ label, tone: 'warn', ...(note ? { note } : {}) });
@@ -54,28 +61,29 @@ const plain = (label: string): CheckOption => ({ label, tone: null });
  */
 export const CHECK_ITEMS: readonly CheckItem[] = [
   // 상담 — 담당 협력사가 고객에게 묻는다
-  { key: 'lessorType', group: 'consult', label: '임대인 구분', options: [plain('개인'), plain('개인사업자'), plain('법인'), warn('비영리법인')] },
+  { key: 'lessorType', group: 'consult', label: '임대인 구분', short: '임대인', options: [plain('개인'), plain('개인사업자'), plain('법인'), warn('비영리법인')] },
   // 지붕 임대료는 세금계산서로 오가는 일이 많다 — 개인이면 임대업 사업자등록을 할지 묻는다
-  { key: 'bizReg', group: 'consult', label: '사업자등록 (임대업)', options: [ok('있음'), warn('등록 예정'), warn('안 함')] },
-  { key: 'sameOwner', group: 'consult', label: '토지 · 건물 소유자', options: [ok('같음'), warn('다름'), warn('공동소유')] },
+  { key: 'bizReg', group: 'consult', label: '사업자등록 (임대업)', short: '사업자등록', options: [ok('있음'), warn('등록 예정'), warn('안 함')] },
+  { key: 'sameOwner', group: 'consult', label: '토지 · 건물 소유자', short: '소유자', options: [ok('같음'), warn('다름'), warn('공동소유')] },
   // 집합건물의 옥상은 공용부분 — 빌려주려면 관리단 결의가 필요하다(9번에서 확보했는지 본다)
-  { key: 'collective', group: 'consult', label: '집합건물', options: [ok('아님'), warn('집합건물')] },
-  { key: 'encumbrance', group: 'consult', label: '신탁 · 근저당 · 가압류 · 통임차인', options: [ok('없음'), warn('있음', '무엇이 있는지')] },
-  { key: 'plan20', group: 'consult', label: '20년 안 매각 · 증축 · 재건축 계획', options: [ok('없음'), warn('있음', '어떤 계획인지')] },
+  { key: 'collective', group: 'consult', label: '집합건물', short: '집합건물', options: [ok('아님'), warn('집합건물')] },
+  { key: 'encumbrance', group: 'consult', label: '신탁 · 근저당 · 가압류 · 통임차인', short: '근저당 등', options: [ok('없음'), warn('있음', '무엇이 있는지')] },
+  { key: 'plan20', group: 'consult', label: '20년 안 매각 · 증축 · 재건축 계획', short: '매각 · 증축 계획', options: [ok('없음'), warn('있음', '어떤 계획인지')] },
   // 보증은 사업자가 조회해야 아는 일이 많다 — 상담 때 모르면 비워 두고 제안 전까지 채운다
-  { key: 'guarantee', group: 'consult', label: '보증 가입', options: [ok('가능'), stop('불가'), plain('해당없음')] },
+  { key: 'guarantee', group: 'consult', label: '보증 가입', short: '보증', options: [ok('가능'), stop('불가'), plain('해당없음')] },
   // 실사 — 실사 협력사가 서류 · 현장을 본다
-  { key: 'registry', group: 'survey', label: '등기부 확인 (토지 · 건물)', options: [ok('상담 답과 같음'), warn('다름', '무엇이 다른지')] },
+  { key: 'registry', group: 'survey', label: '등기부 확인 (토지 · 건물)', short: '등기부', options: [ok('상담 답과 같음'), warn('다름', '무엇이 다른지')] },
   {
     key: 'decision',
     group: 'survey',
     label: '의사결정 (이사회 · 관리단 · 주무관청)',
+    short: '의사결정',
     options: [ok('필요 없음'), ok('확보함', '무슨 결의 · 허가인지'), warn('진행 중', '무엇을 진행 중인지'), stop('어려움', '까닭')],
   },
-  { key: 'illegal', group: 'survey', label: '위반건축물', options: [ok('없음'), stop('있음', '무엇이 위반인지')] },
-  { key: 'roof', group: 'survey', label: '지붕 상태', options: [ok('양호'), warn('보수 필요', '무엇을 보수할지'), warn('슬레이트')] },
-  { key: 'drawing', group: 'survey', label: '도면', options: [ok('있음'), warn('없음')] },
-  { key: 'insurance', group: 'survey', label: '건물 화재보험', options: [ok('있음'), warn('없음')] },
+  { key: 'illegal', group: 'survey', label: '위반건축물', short: '위반건축물', options: [ok('없음'), stop('있음', '무엇이 위반인지')] },
+  { key: 'roof', group: 'survey', label: '지붕 상태', short: '지붕', options: [ok('양호'), warn('보수 필요', '무엇을 보수할지'), warn('슬레이트')] },
+  { key: 'drawing', group: 'survey', label: '도면', short: '도면', options: [ok('있음'), warn('없음')] },
+  { key: 'insurance', group: 'survey', label: '건물 화재보험', short: '화재보험', options: [ok('있음'), warn('없음')] },
 ];
 
 /** 답 하나 — 고른 선택지 · 메모 · 적은 계정(로그인 ID) · 날(YYYY-MM-DD) */
@@ -106,6 +114,19 @@ export function checkGate(list: Checklist | null | undefined): string | null {
 
 /** 잠긴 까닭 — 사업자 접수 뒤에는 그때의 기록이다. null 이면 고친다 */
 export const checkLock = (p: { handedAt: string | null }): string | null => (p.handedAt ? '사업자 접수 뒤 잠김' : null);
+
+/**
+ * 걸리는 답(노랑 · 빨강) — 접힌 구간의 한 줄에 꼬리표로 선다(2026-12-10 「끝난 구간은 한 줄로 접기」). 접힌 동안에는 이 꼬리표가 그 답의
+ * 하나뿐인 자리다 — 펼치면 줄마다의 답이 대신 선다(같은 값을 한 화면에 두 번 두지 않는다). 글은 「짧은 이름 + 답」, 답이 곧 이름이면 답만
+ * (「집합건물」).
+ */
+export function flagsOf(list: Checklist | null | undefined, group: CheckGroup): { key: string; text: string; tone: 'warn' | 'stop' }[] {
+  return itemsOf(group).flatMap((item) => {
+    const o = optionOf(item, list?.[item.key]?.answer);
+    if (o?.tone !== 'warn' && o?.tone !== 'stop') return [];
+    return [{ key: item.key, text: o.label === item.short ? o.label : `${item.short} ${o.label}`, tone: o.tone }];
+  });
+}
 
 /** 감사 기록 · 화면의 한 줄 — 「있음 · 근저당(○○은행)」 */
 export const answerText = (a: CheckAnswer | null | undefined): string | null => (a ? (a.note ? `${a.answer} · ${a.note}` : a.answer) : null);

@@ -13,15 +13,20 @@
  *
  * 남기면 같은 트랜잭션에서 그 현장을 같이 쓰는 사람 모두에게 태양광 알림이 간다(store/notifications fanOutSiteNote · lib/notify
  * siteNoteAudience) — 글만 남거나 알림만 남지 않는다. 글은 단계를 옮기지 않는다(칸은 적힌 날짜 · 결과에서 셈한다 — lib/solar/progress).
+ *
+ * ★「지금 상황」은 글 하나다★(2026-12-10 · migrations/0152 · lib/solar/site-now) — 남길 때 고르거나(add 의 now) 이미 있는 글을 올린다
+ * (setNow). 현장마다 하나라 올리면 앞의 것이 내려간다 — 현장 줄을 잠그고 내린 뒤 올린다(부분 유일 색인이 한 번 더 지킨다). 올리고
+ * 내리는 것은 남길 수 있는 사람 모두다(남의 글도 — 현장의 사정은 같이 쓰는 것이다). 지우면 같이 사라진다. 바뀔 때마다 감사 기록.
  */
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
 import { notifications, solarSiteNotes, solarSites } from '@/lib/db/schema';
-import { stampOf } from '@/lib/date';
+import { stampOf, today } from '@/lib/date';
 import { NOTE_MAX } from '@/types/project';
 import type { Actor } from '@/lib/auth/types';
 import type { SiteNote } from '@/lib/solar/sites';
+import { cleanDue, type SiteNow } from '@/lib/solar/site-now';
 import { participates, sees, SITE_NOT_FOUND } from './solar-sites';
 import { fanOutSiteNote } from './store/notifications';
 
@@ -50,6 +55,46 @@ async function writableSite(siteId: string, actor: Actor) {
   return site;
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+/** 감사 기록의 한 줄 — 글 앞부분과 확인할 날 */
+const nowText = (n: { body: string; due: string | null } | null): string | null =>
+  n ? `${n.body.length > 60 ? `${n.body.slice(0, 60)}…` : n.body}${n.due ? ` · 확인할 날 ${n.due}` : ''}` : null;
+
+/**
+ * 지금 상황을 이 글로(noteId null 이면 내린다) — ★트랜잭션 안에서 현장 줄을 잠그고★ 앞의 것을 내린 뒤 올린다. 같은 글이면 확인할 날만
+ * 바꾼다. 바뀐 것이 없으면 아무것도 안 적는다.
+ */
+async function pinIn(tx: Tx, siteId: string, noteId: string | null, due: string | null, actor: Actor): Promise<void> {
+  await tx.select({ id: solarSites.id }).from(solarSites).where(eq(solarSites.id, siteId)).for('update');
+  const [was] = await tx
+    .select({ id: solarSiteNotes.id, body: solarSiteNotes.body, due: solarSiteNotes.due })
+    .from(solarSiteNotes)
+    .where(and(eq(solarSiteNotes.siteId, siteId), isNotNull(solarSiteNotes.pinnedAt)))
+    .limit(1);
+  let now: { body: string; due: string | null } | null = null;
+  if (noteId && was?.id === noteId) {
+    if (was.due === due) return;
+    await tx.update(solarSiteNotes).set({ due }).where(eq(solarSiteNotes.id, noteId));
+    now = { body: was.body, due };
+  } else {
+    if (!noteId && !was) return;
+    if (was) await tx.update(solarSiteNotes).set({ pinnedAt: null, due: null }).where(eq(solarSiteNotes.id, was.id));
+    if (noteId) {
+      const [row] = await tx
+        .update(solarSiteNotes)
+        .set({ pinnedAt: new Date(), due })
+        .where(and(eq(solarSiteNotes.id, noteId), eq(solarSiteNotes.siteId, siteId)))
+        .returning({ body: solarSiteNotes.body });
+      if (!row) throw new Error('없는 기록입니다.');
+      now = { body: row.body, due };
+    }
+  }
+  await writeAudit(tx, {
+    projectId: null, actor, action: `태양광 ${siteId}`, field: '지금 상황', oldValue: nowText(was ?? null), newValue: nowText(now),
+  });
+}
+
 /** 내 글인가 — 고치기 · 지우기의 문. 없는 글 · 다른 현장의 글은 같은 말로 */
 async function ownNote(siteId: string, noteId: string, actor: Actor, what: keyof typeof NOT_MINE) {
   await writableSite(siteId, actor);
@@ -68,7 +113,23 @@ export const solarNoteStore = {
   async list(siteId: string): Promise<SiteNote[]> {
     if (!hasDatabase()) return [];
     const rows = await getDb().select().from(solarSiteNotes).where(eq(solarSiteNotes.siteId, siteId)).orderBy(desc(solarSiteNotes.at));
-    return rows.map((r) => ({ id: r.id, author: r.author, body: r.body, at: stampOf(r.at), editedAt: r.editedAt ? stampOf(r.editedAt) : null }));
+    return rows.map((r) => ({
+      id: r.id, author: r.author, body: r.body, at: stampOf(r.at), editedAt: r.editedAt ? stampOf(r.editedAt) : null,
+      pinned: r.pinnedAt !== null, due: r.pinnedAt !== null ? r.due : null,
+    }));
+  },
+
+  /**
+   * 현장마다의 지금 상황 — 보드 카드의 한 줄(현장 번호 → 글). ★부르는 쪽이 볼 수 있는 현장만 넘긴다★(보드는 solarSiteStore.list 가
+   * 거른 현장의 번호를 넘긴다).
+   */
+  async nows(siteIds: readonly string[]): Promise<Record<string, SiteNow>> {
+    if (!hasDatabase() || siteIds.length === 0) return {};
+    const rows = await getDb()
+      .select({ siteId: solarSiteNotes.siteId, author: solarSiteNotes.author, body: solarSiteNotes.body, at: solarSiteNotes.at, due: solarSiteNotes.due })
+      .from(solarSiteNotes)
+      .where(and(isNotNull(solarSiteNotes.pinnedAt), inArray(solarSiteNotes.siteId, [...siteIds])));
+    return Object.fromEntries(rows.map((r) => [r.siteId, { ...r, at: stampOf(r.at) }]));
   },
 
   /** 이 현장에서 내가 안 읽은 글 — 현장 상세의 「새 글」. 상세를 열면 읽힌다(NoteThread → /api/notifications/read { solarSiteId }) */
@@ -81,17 +142,32 @@ export const solarNoteStore = {
     return [...new Set(rows.flatMap((r) => (r.noteId ? [r.noteId] : [])))];
   },
 
-  /** 남기기 — 글과 알림을 한 트랜잭션에. 새 글의 id 를 돌려준다 */
-  async add(siteId: string, raw: unknown, actor: Actor): Promise<string> {
+  /**
+   * 남기기 — 글과 알림을 한 트랜잭션에. 새 글의 id 를 돌려준다. now 면 그 글이 지금 상황이 된다(앞의 것은 내려간다 · 확인할 날은 골라도
+   * 되고 비워도 된다)
+   */
+  async add(siteId: string, raw: unknown, actor: Actor, opts: { now?: boolean; due?: unknown } = {}): Promise<string> {
     const body = cleanBody(raw);
+    const due = opts.now ? cleanDue(opts.due, today()) : null;
     const site = await writableSite(siteId, actor);
     const id = crypto.randomUUID();
     await getDb().transaction(async (tx) => {
       await tx.insert(solarSiteNotes).values({ id, siteId, author: siteNoteAuthorOf(actor), body });
+      if (opts.now) await pinIn(tx, siteId, id, due, actor);
       // ★그 현장을 같이 쓰는 사람 모두에게★ — 한백 관리자 · 담당 · 실사 협력사, 쓴 사람만 빼고(lib/notify siteNoteAudience)
       await fanOutSiteNote(tx, { noteId: id, siteId, actorId: actor.id, org: site.org, surveyOrg: site.surveyOrg });
     });
     return id;
+  },
+
+  /**
+   * 지금 상황 — 그 글을 올리거나(앞의 것은 내려간다) 확인할 날을 바꾼다. noteId 가 null 이면 내린다. 남길 수 있는 사람 모두가 한다 —
+   * 남의 글도 올리고 내린다(현장의 사정은 같이 쓰는 것이다 · 내린 글은 시간 순 자리에 그대로 있다)
+   */
+  async setNow(siteId: string, noteId: string | null, rawDue: unknown, actor: Actor): Promise<void> {
+    const due = noteId ? cleanDue(rawDue, today()) : null;
+    await writableSite(siteId, actor);
+    await getDb().transaction((tx) => pinIn(tx, siteId, noteId, due, actor));
   },
 
   /** 고치기 — 자기 쪽 글만. 같은 내용이면 고친 흔적을 남기지 않는다 */

@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Btn, BtnLink, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
-import { BOARD_HREF, BOARD_LABEL, boardOf, platformLock, stageOf, turnOf } from '@/lib/solar/progress';
+import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, platformLock, stageOf, turnOf } from '@/lib/solar/progress';
+import { flagsOf } from '@/lib/solar/checklist';
 import { draftOf, SITE_KIND_LABEL, type SiteNote, type SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
-import { kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
+import Fold from './Fold';
+import { FoldSummary, kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteChecklist from './SiteChecklist';
 import SiteFiles from './SiteFiles';
 import SiteForm from './SiteForm';
@@ -71,6 +73,7 @@ export default function SiteDetail({
   const stage = stageOf(site);
   const board = boardOf(stage);
   const turn = turnOf(site);
+  const done = doneOf(site);
 
   async function remove() {
     setBusy(true);
@@ -140,7 +143,8 @@ export default function SiteDetail({
             <NoteThread
               endpoint={`/api/solar/sites/${encodeURIComponent(site.id)}/notes`}
               readScope={{ solarSiteId: site.id }}
-              notes={notes}
+              notes={notes.filter((n) => !n.pinned)}
+              now={{ note: notes.find((n) => n.pinned) ?? null, endpoint: `/api/solar/sites/${encodeURIComponent(site.id)}/now` }}
               author={noteAuthor}
               canPost={canPost}
               fresh={fresh}
@@ -150,19 +154,25 @@ export default function SiteDetail({
           </div>
         </section>
 
-        {/* ① 상담 */}
-        <section className={`${PANEL} p-5`}>
-          <SectionHead
-            step={1}
-            title="상담"
-            action={
-              canEdit && !editing ? (
-                <Btn kind="quiet" size="sm" onClick={() => setEditing(true)}>
-                  수정
-                </Btn>
-              ) : undefined
-            }
-          />
+        {/* ① 상담 — 실사 협력사가 배정되고 상담 체크리스트가 다 차면 한 줄로 접힌다(lib/solar/progress doneOf) */}
+        <Fold
+          step={1}
+          title="상담"
+          done={done.consult}
+          summary={
+            <FoldSummary
+              parts={[platformLabel(site) ?? <Empty kind="miss" label="플랫폼 미정" />, site.expectedKw !== null && `예상 ${kwLabel(site.expectedKw)}`]}
+              flags={flagsOf(site.checklist, 'consult')}
+            />
+          }
+          action={
+            canEdit && !editing ? (
+              <Btn kind="quiet" size="sm" onClick={() => setEditing(true)}>
+                수정
+              </Btn>
+            ) : undefined
+          }
+        >
           <div className="mt-3">
             {editing ? (
               <SiteForm
@@ -208,7 +218,7 @@ export default function SiteDetail({
               </>
             )}
           </div>
-        </section>
+        </Fold>
 
         <SiteProgress site={site} can={can} orgs={orgs} />
       </div>

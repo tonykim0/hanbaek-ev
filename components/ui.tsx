@@ -15,7 +15,7 @@
  * 값을 바꿀 때 한 곳만 고친다.
  */
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
-import { IcPencil } from '@/components/icons';
+import { IcChevronDown, IcPencil } from '@/components/icons';
 
 /* ── 말투(tone) ────────────────────────────────────────────────────────────
  * 색은 뜻이다. 빨강은 막는 것·틀린 것, 노랑은 사람이 봐야 하는 것, 초록은 진행·확인,
@@ -120,23 +120,53 @@ export function GroupHead({ step, title, action, meta, children }: {
  * (2026-11-05 한백 「AI 에이전트 페이지 UI도 기존 디자인시스템에 맞춰서」 — 에이전트 화면이 제 「//」 머리를 따로 그리고
  * 있었다. 그것을 걷으며 여기로 모았다. 구역 제목을 손으로 적은 다른 화면은 고칠 때 이것으로 옮긴다.)
  */
-export function SectionHead({ step, title, action, meta, children }: {
+export function SectionHead({ step, title, action, meta, fold, children }: {
   /** 걸음 번호 — 위에서 아래로 차례가 있는 갈래 */
   step?: number;
   title: ReactNode;
   action?: ReactNode;
   meta?: ReactNode;
+  /**
+   * 접는 구역 — 제목이 펼치고 접는 단추가 되고 뒤에 꺾쇠가 선다(펼쳐 있으면 위로). 끝난 구간을 한 줄로 접는 자리다(태양광 현장 상세 ① ~ ④ ·
+   * 2026-12-10). 화면 읽기는 제목 + 펼침 상태(aria-expanded)를 읽는다
+   */
+  fold?: { open: boolean; /** /design 처럼 그리기만 하는 자리는 뺀다 */ onToggle?: () => void };
   children?: ReactNode;
 }) {
+  const badge = step !== undefined && (
+    <span className="mr-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-slate-800 px-1 align-[2px] text-tiny font-black tabular-nums text-white">
+      {step}
+    </span>
+  );
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
       <h2 className={TEXT.section}>
-        {step !== undefined && (
-          <span className="mr-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-slate-800 px-1 align-[2px] text-tiny font-black tabular-nums text-white">
-            {step}
-          </span>
+        {fold ? (
+          <button
+            type="button"
+            aria-expanded={fold.open}
+            // 그리기만 하는 서버 화면(/design)에는 함수를 넘기지 않는다
+            onClick={
+              fold.onToggle
+                ? (e) => {
+                    // 접힌 판 전체가 누르는 자리일 때 두 번 뒤집지 않게
+                    e.stopPropagation();
+                    fold.onToggle?.();
+                  }
+                : undefined
+            }
+            className="inline-flex items-baseline rounded-ctl text-left transition hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+          >
+            {badge}
+            {title}
+            <IcChevronDown className={`ml-1 inline-block h-4 w-4 shrink-0 self-center text-slate-500 transition ${fold.open ? 'rotate-180' : ''}`} />
+          </button>
+        ) : (
+          <>
+            {badge}
+            {title}
+          </>
         )}
-        {title}
       </h2>
       {action}
       {meta !== undefined && meta !== null && <span className={`${TEXT.meta} tabular-nums`}>{meta}</span>}
