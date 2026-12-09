@@ -99,6 +99,22 @@ export function boardOf(stage: Stage): Board {
   return 'build';
 }
 
+/**
+ * 현장 상세에 서는 구역 — ① 상담 ② 실사는 늘, ③ 계약 ④ 시공은 그 일이 올 때부터 (한백 2026-12-09 「실사관리에서 시공관련 내용은
+ * 필요없어 · 1. 상담과 2. 실사 · 3. 계약, 4. 시공은 없어도 돼」). 그전에는 네 구역이 늘 서서 실사 단계 현장에 「사업자 접수 전」 같은
+ * 빈 칸 · 「해당없음 — 설치 불가」가 줄줄이 섰다.
+ * ③ 은 실사 결과가 서면(실사 완료) 선다 — 다음 일 「제안」(과 「계약 실패」)이 ③ 에 있어서다. 실사 완료 카드는 아직 실사관리 보드에 있지만
+ * 그 칸을 빼면 현장이 계약관리로 넘어갈 길이 없다. 설치 불가는 계약으로 가지 않으니 ①② 뿐이다.
+ * ④ 는 사업자 접수부터(첫 시공 칸 「발전사업허가」가 다음 일) — 계약 실패는 사업자 접수 전에만 닫히므로 ④ 가 서지 않는다.
+ */
+export function sectionsOf(p: SiteProgress): { contract: boolean; build: boolean } {
+  const stage = stageOf(p);
+  return {
+    contract: !(['상담 접수', '실사 예정', '설치 불가'] as readonly Stage[]).includes(stage),
+    build: !!p.handedAt,
+  };
+}
+
 /** 그 칸에 들어온 날 — 칸 안의 차례 · 머문 날 수. 실사 예정은 잡은 날을 안 남겨 실사일로 센다 */
 export function stageSince(p: SiteProgress & { createdAt: string }): string {
   const stage = stageOf(p);

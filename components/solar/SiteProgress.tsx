@@ -5,7 +5,7 @@ import { DatePicker } from '@/components/DatePicker';
 import { Btn, Choice, EditValue, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { today } from '@/lib/date';
 import {
-  BUILD_STEPS, NOTE_MAX, stageOf, SURVEY_RESULTS,
+  BUILD_STEPS, NOTE_MAX, sectionsOf, stageOf, SURVEY_RESULTS,
   type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
 } from '@/lib/solar/progress';
 import type { SolarSite } from '@/lib/solar/sites';
@@ -19,6 +19,8 @@ export type ProgressCan = Record<ActionName, boolean> & { files: Record<FileSlot
 
 /**
  * 태양광 현장의 진행 — ② 실사 ③ 계약 ④ 시공 (2026-12-07 · 실사관리 · 계약관리 · 시공관리). 위에서 아래로 일의 차례다.
+ * ③ ④ 는 그 일이 올 때부터 선다(lib/solar/progress sectionsOf — 2026-12-09 한백 「실사관리에서 시공관련 내용은 필요없어」):
+ * 실사 단계 현장은 ② 까지, 실사 완료부터 ③(다음 일 「제안」), 사업자 접수부터 ④.
  *
  * 단추는 쪽마다다(can) — 그 쪽이 아니면 값이 글자로만 선다. 지금 할 차례인 일은 칸이 열려 있고(실사일 · 결과 · 제안 · 계약 · 사업자
  * 접수), 이미 적힌 값은 눌러야 열린다(화면 규칙 4 · EditValue). 못 하는 까닭은 단추 이름이다(규칙 3). 무르는 길은 그 칸 안의
@@ -26,11 +28,12 @@ export type ProgressCan = Record<ActionName, boolean> & { files: Record<FileSlot
  */
 export default function SiteProgress({ site, can, orgs }: { site: SolarSite; can: ProgressCan; orgs?: readonly string[] }) {
   const stage = stageOf(site);
+  const show = sectionsOf(site);
   return (
     <>
       <SurveySection s={site} can={can} orgs={orgs} />
-      <ContractSection s={site} can={can} stage={stage} />
-      <BuildSection s={site} can={can} stage={stage} />
+      {show.contract && <ContractSection s={site} can={can} stage={stage} />}
+      {show.build && <BuildSection s={site} can={can} />}
     </>
   );
 }
@@ -351,17 +354,6 @@ function ContractSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; st
   const [failing, setFailing] = useState(false);
   const [reason, setReason] = useState('');
 
-  if (stage === '설치 불가') {
-    return (
-      <section className={`${PANEL} p-5`}>
-        <SectionHead step={3} title="계약" />
-        <p className={`mt-3 ${TEXT.body}`}>
-          <Empty kind="na" label="해당없음 — 설치 불가" />
-        </p>
-      </section>
-    );
-  }
-
   const proposable = can.propose && !s.contractedAt && !s.failedAt && (stage === '실사 완료' || stage === '제안');
   const contractable = can.contract && !!s.proposedAt && !s.handedAt && !s.failedAt;
   const handable = can.handover && !!s.contractedAt && !s.failedAt && !s.permitAt;
@@ -608,18 +600,9 @@ function ContractForm({
 
 // ── ④ 시공 ─────────────────────────────────────────────────────────────
 
-function BuildSection({ s, can, stage }: { s: SolarSite; can: ProgressCan; stage: Stage }) {
+/** 사업자 접수부터 선다(sectionsOf) — 계약 실패는 그 전에만 닫혀 여기 오지 않는다 */
+function BuildSection({ s, can }: { s: SolarSite; can: ProgressCan }) {
   const step = useStep(s.id);
-  if (stage === '설치 불가' || stage === '계약 실패') {
-    return (
-      <section className={`${PANEL} p-5`}>
-        <SectionHead step={4} title="시공" />
-        <p className={`mt-3 ${TEXT.body}`}>
-          <Empty kind="na" label={`해당없음 — ${stage}`} />
-        </p>
-      </section>
-    );
-  }
   return (
     <section className={`${PANEL} p-5`}>
       <SectionHead step={4} title="시공" />

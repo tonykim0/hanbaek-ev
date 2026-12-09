@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, EMPTY_PROGRESS, fileSlotOf,
-  isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
+  isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
 } from '@/lib/solar/progress';
 
 const TODAY = '2026-12-07';
@@ -62,6 +62,22 @@ describe('칸은 적힌 일에서 셈한다', () => {
     expect(boardOf('사업자 접수')).toBe('contract');
     expect(boardOf('계약 실패')).toBe('contract');
     expect(boardOf('착공')).toBe('build');
+  });
+
+  it('상세의 구역 — 실사 단계는 ① 상담 ② 실사만, ③ 계약은 실사 완료부터, ④ 시공은 사업자 접수부터 (2026-12-09)', () => {
+    const none = { contract: false, build: false };
+    expect(sectionsOf(site())).toEqual(none);
+    expect(sectionsOf(assigned)).toEqual(none);
+    expect(sectionsOf(scheduled)).toEqual(none);
+    // 설치 불가는 계약으로 가지 않는다
+    expect(sectionsOf({ ...surveyed, surveyResult: '설치 불가', surveyKw: null })).toEqual(none);
+    // 실사 완료 — 다음 일 「제안」이 ③ 에 있다
+    expect(sectionsOf(surveyed)).toEqual({ contract: true, build: false });
+    expect(sectionsOf(proposed)).toEqual({ contract: true, build: false });
+    expect(sectionsOf(contracted)).toEqual({ contract: true, build: false });
+    expect(sectionsOf({ ...contracted, failedAt: TODAY, failReason: '고객 변심' })).toEqual({ contract: true, build: false });
+    expect(sectionsOf(handed)).toEqual({ contract: true, build: true });
+    expect(sectionsOf({ ...handed, permitAt: TODAY })).toEqual({ contract: true, build: true });
   });
 
   it('칸에 들어온 날 — 실사 예정은 실사일, 상담 접수는 접수한 날(한국 날짜가 아니라 저장된 날의 앞 열 자)', () => {
