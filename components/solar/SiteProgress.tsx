@@ -5,7 +5,7 @@ import { DatePicker } from '@/components/DatePicker';
 import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD, FIELD_BASE, HR, TEXT } from '@/components/ui';
 import { today } from '@/lib/date';
 import {
-  BUILD_STEPS, doneOf, NOTE_MAX, sectionsOf, stageOf, SURVEY_RESULTS,
+  BUILD_STEPS, buildRowId, doneOf, NOTE_MAX, ROW_ID, sectionsOf, stageOf, SURVEY_RESULTS,
   type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
 } from '@/lib/solar/progress';
 import { checkGate, flagsOf, type CheckGroup } from '@/lib/solar/checklist';
@@ -139,7 +139,7 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
     >
       <div className="mt-3 grid gap-4">
         <Facts>
-          <Row label="실사 협력사">
+          <Row id={ROW_ID.assign} label="실사 협력사">
             {assignable && picking ? (
               // 고르는 칩이 그 줄 안에서 열린다 — 끝에 테두리 없는 「취소 · 지정 취소」(체크리스트의 고치는 줄과 같은 꼴)
               <div className="flex flex-wrap items-center gap-1.5">
@@ -195,7 +195,7 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
               (s.surveyOrg ?? <Empty kind="miss" label={can.assign ? undefined : '한백 배정 전'} />)
             )}
           </Row>
-          <Row label="실사일">
+          <Row id={ROW_ID.schedule} label="실사일">
             <DateValue
               label="실사일"
               value={s.surveyDate}
@@ -206,7 +206,7 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
             />
           </Row>
           {/* 실사 결과도 같은 목록의 한 줄이다 — 따로 선 덩이(묶음 머리 + 값)로 두면 한 카드에 이름 · 값의 꼴이 둘이 된다 */}
-          <Row label="실사 결과">
+          <Row id={ROW_ID.result} label="실사 결과">
             {formOpen ? (
               <ResultForm
                 s={s}
@@ -391,7 +391,7 @@ function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressC
             지금 할 차례면 그 칸이 곧 입력 자리다 — 적힌 값은 눌러야 다시 열린다(화면 규칙 4). 제안한 사업자 · 상품은 진행 플랫폼이라
             ①에 적혀 있다 — 여기는 날짜만(같은 값을 두 번 적지 않는다 · 화면 규칙 5)
           */}
-          <Row label="제안">
+          <Row id={ROW_ID.propose} label="제안">
             {proposeOpen ? (
               <ProposeForm
                 s={s}
@@ -416,7 +416,7 @@ function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressC
               <Empty kind="wait" label={stage === '상담 접수' || stage === '실사 예정' ? '실사 완료 뒤' : undefined} />
             )}
           </Row>
-          <Row label="계약 체결">
+          <Row id={ROW_ID.contract} label="계약 체결">
             {contractOpen ? (
               <ContractForm
                 s={s}
@@ -441,7 +441,7 @@ function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressC
               <Empty kind="wait" label={!s.proposedAt ? '제안 뒤' : undefined} />
             )}
           </Row>
-          <Row label="사업자 접수">
+          <Row id={ROW_ID.handover} label="사업자 접수">
             <DateValue
               label="사업자 접수일"
               value={s.handedAt}
@@ -637,7 +637,7 @@ function BuildSection({ s, can, done }: { s: SolarSite; can: ProgressCan; done: 
             const prev = i === 0 ? s.handedAt : s[BUILD_STEPS[i - 1].key];
             const next = BUILD_STEPS[i + 1] ? s[BUILD_STEPS[i + 1].key] : null;
             return (
-              <Row key={b.key} label={b.label}>
+              <Row key={b.key} id={buildRowId(b.key)} label={b.label}>
                 <DateValue
                   label={b.label}
                   value={s[b.key]}

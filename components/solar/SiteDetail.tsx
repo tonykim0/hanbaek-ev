@@ -3,31 +3,36 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Btn, BtnLink, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
+import { Btn, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
-import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, platformLock, stageOf, turnOf } from '@/lib/solar/progress';
+import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
 import { flagsOf } from '@/lib/solar/checklist';
-import { draftOf, SITE_KIND_LABEL, type SiteNote, type SolarSite } from '@/lib/solar/sites';
+import type { SiteNote, SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
+import { ConsultFacts, SiteName } from './ConsultFacts';
 import { Facts, Row } from './facts';
 import Fold from './Fold';
-import { FoldSummary, kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
+import { jumpToRow } from './jump';
+import { FoldSummary, kwLabel, platformLabel, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteChecklist from './SiteChecklist';
 import SiteFiles from './SiteFiles';
-import SiteForm from './SiteForm';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
 
 /**
  * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모 · 상담 체크리스트) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
- * 실사관리 · 계약관리 · 시공관리). 머리말의 단계 · 차례가 보드 카드와 같은 말이다(내 차례면 사업 색). 되돌아가는 길은 지금 칸의 보드다.
- * ①은 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4).
- * ★값 줄은 페이지 전체가 한 틀이다★(./facts — 이름 칸 13rem · 줄 32px · 값 13px) — 상담 메모도 따로 선 덩이가 아니라 그 한 줄이다. 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
- * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다
- * (같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5).
- * 부지 검토로 가는 길은 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=) — 상담하며 그 부지를 바로 본다.
+ * 실사관리 · 계약관리 · 시공관리). 되돌아가는 길은 지금 칸의 보드다.
+ * ★머리말은 이름 · 단계 · 번호 · 차례뿐이다★(2026-12-10 사용자 「best practice 감안해서 다시 검토」 → 「yup」) — 담당 · 실사 협력사와 실사 결과는
+ * ① · ②의 줄과 접힌 한 줄에 있다(같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5). ★「차례」는 그 일이 서는 줄로 내려가는 고리다★ — 차례는
+ * 머리말에 적혀 있는데 그 일을 하는 줄은 두 화면 아래였다(상담 접수의 「실사 협력사 배정」 1,780px · 실사 완료의 「제안」 2,270px — 1280×900).
+ * 줄은 lib/solar/progress turnAnchorOf 가 정하고 jumpToRow 가 그 줄로 내려가 잠깐 비춘다. 현장명은 제목을 눌러 고친다(./ConsultFacts SiteName).
+ * 지우기는 머리말의 반대쪽 끝(규칙 8 · 전기차 현장 상세와 같은 자리)이고 되묻는다 — ①이 접혀도 보인다(그전에는 ① 맨 밑이라 접히면 사라졌다).
+ * ①의 값은 눌러 그 줄에서 고친다(./ConsultFacts — 그전의 「수정」 칩이 ①을 통째로 폼으로 바꾸던 것은 걷었다 · 화면 규칙 4).
+ * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다.
+ * 부지 검토로 가는 길은 부지 검토 묶음 머리의 「다시 검토 →」(없으면 그 줄의 「검토하기 →」)이고 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=).
  * ★맨 위는 「진행현황 및 메모」다★(2026-12-08 한백 「현장누르면 진행현황과 메모를 따로 적을 수 있는 곳을 만들어」) — 어느 칸에도 안 들어가는
  * 사정을 한백과 그 현장의 협력사가 한 줄기로 남긴다(전기차 현장 상세와 같은 NoteThread · 저장소 lib/data/solar-site-notes). ①의 「상담 메모」는
- * 접수 때의 한 칸이라 그대로 두고, 이것은 그 뒤로 이어지는 기록이다. 단계마다 가르지 않는다 — 현장 하나에 한 줄기.
+ * 접수 때의 한 칸이라 그대로 두고, 이것은 그 뒤로 이어지는 기록이다. 단계마다 가르지 않는다 — 현장 하나에 한 줄기. 입력칸은 한 줄로 접혀 있다가
+ * 누르면 펴진다(compact — 글이 없는 현장에서도 판이 190px 이라 할 일이 그만큼 밀렸다).
  */
 export default function SiteDetail({
   site,
@@ -44,7 +49,7 @@ export default function SiteDetail({
   fresh = [],
 }: {
   site: SolarSite;
-  /** 상담 값 고치기 · 상담 첨부 — 한백 관리자 · 그 현장의 담당 협력사 */
+  /** 상담 값 고치기 — 한백 관리자 · 그 현장의 담당 협력사 */
   canEdit: boolean;
   /** 지우기 — 한백 관리자, 담당 협력사는 실사 협력사 배정 전의 상담 접수만 */
   canRemove: boolean;
@@ -68,13 +73,13 @@ export default function SiteDetail({
   fresh?: string[];
 }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stage = stageOf(site);
   const board = boardOf(stage);
   const turn = turnOf(site);
+  const at = turnAnchorOf(site);
   const done = doneOf(site);
 
   async function remove() {
@@ -97,49 +102,44 @@ export default function SiteDetail({
   }
 
   const review = `/solar/check?${new URLSearchParams({ q: site.address, mode: site.kind })}`;
-  const facts: [string, React.ReactNode][] = [
-    ['주소', site.address],
-    ['설치 형태', SITE_KIND_LABEL[site.kind]],
-    // 넣어야 하는 값이라 비면 미지정(노랑) — 제안이 이 값을 이어받는다
-    ['진행 플랫폼', platformLabel(site) ?? <Empty kind="miss" />],
-    ['예상 용량', site.expectedKw !== null ? kwLabel(site.expectedKw) : <Empty kind="wait" />],
-    ['고객 담당자', site.customer ?? <Empty kind="wait" />],
-    ['연락처', site.phone ?? <Empty kind="wait" />],
-    // 담당이 빈 현장은 「한백 직접」 시절의 것뿐이다 — 넣어야 하는 값이라 미지정(노랑), 한백이 「수정」에서 고른다
-    ['담당 협력사', site.org ?? <Empty kind="miss" />],
-    ['접수', `${dayOf(new Date(site.createdAt))} · ${createdByName}`],
-  ];
-  // 상담 메모도 ①의 사실 한 줄이다 — 따로 선 덩이로 두면 같은 카드에 이름 · 값의 꼴이 둘이 된다(여러 줄이라 flow)
 
   return (
     <div className="max-w-4xl">
       <Link href={BOARD_HREF[board]} className={`${TEXT.meta} hover:text-brand-800`}>
         ← {BOARD_LABEL[board]}
       </Link>
-      <div className="mb-1.5 mt-1 flex flex-wrap items-center gap-2">
-        <h1 className="text-h1 font-black text-slate-900">{site.name}</h1>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <SiteName site={site} canEdit={canEdit} />
         <StageBadge stage={stage} size="lg" />
-        <ResultTag result={site.surveyResult} />
         <span className={`${TEXT.meta} tabular-nums`}>{site.id}</span>
-      </div>
-      <p className={`mb-5 flex flex-wrap items-center gap-x-2 gap-y-1 ${TEXT.body}`}>
-        <span>
-          담당 협력사 {site.org ? <b className="font-bold">{site.org}</b> : <Empty kind="miss" />}
-        </span>
-        <span aria-hidden className="text-slate-500">
-          →
-        </span>
-        <span>
-          실사 협력사 {site.surveyOrg ? <b className="font-bold">{site.surveyOrg}</b> : <Empty kind="miss" />}
-        </span>
-        {turn && (
-          <span className={`ml-2 ${mine ? 'font-black text-brand-700' : 'font-semibold text-slate-600'}`}>
-            차례 · {whoOf(turn.who, site)} — {turn.what}
+        {/* 지우기는 반대쪽 끝 — 자주 누르는 것과 붙여 두지 않는다(규칙 8). 여는 자리는 글자, 확정만 빨강(규칙 12) */}
+        {canRemove && (
+          <span className="ml-auto">
+            <Btn kind="undo" onClick={() => setAsking(true)}>
+              현장 지우기
+            </Btn>
           </span>
         )}
-      </p>
+      </div>
+      {/* 끝난 · 멈춘 현장은 차례가 없다 — 단계 배지가 그 말이다 */}
+      {turn && at && (
+        <p className={`mt-1.5 ${TEXT.body}`}>
+          {/* 고리다 — 그 줄로 내려가 비춘다(스크립트가 없어도 #id 로 내려간다). 내 차례면 사업 색 */}
+          <a
+            href={`#${at}`}
+            onClick={(e) => {
+              if (jumpToRow(at)) e.preventDefault();
+            }}
+            className={`underline underline-offset-[3px] transition ${
+              mine ? 'font-black text-brand-700 decoration-brand-300 hover:text-brand-900' : 'font-semibold text-slate-600 decoration-slate-300 hover:text-slate-900'
+            }`}
+          >
+            차례 · {whoOf(turn.who, site)} — {turn.what} <span aria-hidden>↓</span>
+          </a>
+        </p>
+      )}
 
-      <div className="grid gap-4">
+      <div className="mt-5 grid gap-4">
         <section className={`${PANEL} p-5`}>
           <SectionHead title="진행현황 및 메모" meta={`${notes.length}건`} />
           <div className="mt-3">
@@ -153,6 +153,7 @@ export default function SiteDetail({
               fresh={fresh}
               unread={fresh.length > 0}
               placeholder="예) 관리인 통화 — 지붕 방수 공사 끝난 뒤에 실사 원함"
+              compact
             />
           </div>
         </section>
@@ -164,60 +165,35 @@ export default function SiteDetail({
           done={done.consult}
           summary={
             <FoldSummary
-              parts={[platformLabel(site) ?? <Empty kind="miss" label="플랫폼 미정" />, site.expectedKw !== null && `예상 ${kwLabel(site.expectedKw)}`]}
+              parts={[
+                site.org ? `담당 ${site.org}` : <Empty kind="miss" label="담당 미지정" />,
+                platformLabel(site) ?? <Empty kind="miss" label="플랫폼 미정" />,
+                site.expectedKw !== null && `예상 ${kwLabel(site.expectedKw)}`,
+              ]}
               flags={flagsOf(site.checklist, 'consult')}
             />
           }
-          action={
-            canEdit && !editing ? (
-              <Btn kind="quiet" size="sm" onClick={() => setEditing(true)}>
-                수정
-              </Btn>
-            ) : undefined
-          }
         >
           <div className="mt-3">
-            {editing ? (
-              <SiteForm
-                siteId={site.id}
-                initial={draftOf(site)}
-                orgs={orgs}
-                platformLock={platformLock(site)}
-                onDone={() => setEditing(false)}
-              />
-            ) : (
-              <>
-                <Facts>
-                  {facts.map(([label, value]) => (
-                    <Row key={label} label={label}>
-                      {value}
-                    </Row>
-                  ))}
-                  <Row label="상담 메모" flow={!!site.memo}>
-                    {site.memo ?? <Empty kind="wait" />}
-                  </Row>
-                </Facts>
-                {site.review && <ReviewSnapshot site={site} />}
-                <div className="mt-4 border-t border-slate-100 pt-4">
-                  <SiteFiles siteId={site.id} files={site.files} canEdit={can.files.consult} unsent={unsent} />
-                </div>
-                <div className="mt-4 border-t border-slate-100 pt-4">
-                  <SiteChecklist site={site} group="consult" canEdit={can.check.consult} />
-                </div>
-                <div className="mt-5 flex flex-wrap items-center gap-2">
-                  <BtnLink kind="side" size="md" href={review}>
-                    부지 검토
-                  </BtnLink>
-                  {canRemove && (
-                    <span className="ml-auto">
-                      <Btn kind="undo" onClick={() => setAsking(true)}>
-                        현장 지우기
-                      </Btn>
-                    </span>
-                  )}
-                </div>
-              </>
-            )}
+            <Facts>
+              <ConsultFacts site={site} canEdit={canEdit} orgs={orgs} createdByName={createdByName} />
+              {/* 부지 검토를 거치지 않은 현장(옛 접수 · API) — 그 자리에서 검토하러 간다 */}
+              {!site.review && (
+                <Row label="부지 검토">
+                  <span>
+                    <Empty kind="wait" />
+                    <ReviewLink href={review}>검토하기 →</ReviewLink>
+                  </span>
+                </Row>
+              )}
+            </Facts>
+            {site.review && <ReviewSnapshot site={site} href={review} />}
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <SiteFiles siteId={site.id} files={site.files} canEdit={can.files.consult} unsent={unsent} />
+            </div>
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <SiteChecklist site={site} group="consult" canEdit={can.check.consult} />
+            </div>
           </div>
         </Fold>
 
@@ -242,15 +218,26 @@ export default function SiteDetail({
   );
 }
 
+/** 부지 검토로 가는 고리 — 글자 고리(그전에는 ① 맨 밑의 큰 단추라 이 묶음과 떨어져 있었고, 화면에서 가장 큰 단추였다) */
+function ReviewLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="ml-2 text-small font-semibold text-brand-800 underline decoration-brand-300 underline-offset-2 hover:text-brand-900">
+      {children}
+    </Link>
+  );
+}
+
 /**
  * 부지 검토에서 넣은 현장 — 그때의 판정 · 용량 · 계통 한 줄(lib/solar/sites SiteReview). 검토는 DB 에 안 남아 넣을 때 적어 둔 것이다 —
- * 지금 다시 보려면 밑의 「부지 검토」가 그 주소로 다시 돈다.
+ * 지금 다시 보려면 머리의 「다시 검토 →」가 그 주소로 다시 돈다.
  */
-function ReviewSnapshot({ site }: { site: SolarSite }) {
+function ReviewSnapshot({ site, href }: { site: SolarSite; href: string }) {
   const r = site.review!;
   return (
     <div className="mt-4 border-t border-slate-100 pt-4">
-      <GroupHead title="부지 검토" meta={`${dayOf(new Date(r.checkedAt))} 검토`} />
+      <GroupHead title="부지 검토" meta={`${dayOf(new Date(r.checkedAt))} 검토`}>
+        <ReviewLink href={href}>다시 검토 →</ReviewLink>
+      </GroupHead>
       <div className="mt-1">
         <Facts>
           <Row label="판정" flow>

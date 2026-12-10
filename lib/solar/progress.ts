@@ -168,36 +168,53 @@ export function stageSince(p: SiteProgress & { createdAt: string }): string {
 export type TurnWho = 'hanbaek' | 'surveyor' | 'owner';
 
 /**
+ * 현장 상세에서 그 일이 서는 줄의 id — 머리말의 「차례」가 그 줄로 내려간다(2026-12-10 사용자 「best practice 감안해서 다시 검토」 — 차례는
+ * 머리말에 적혀 있는데 그 일을 하는 줄은 두 화면 아래였다). 화면(components/solar/SiteProgress · SiteChecklist)이 같은 이름으로 줄에 단다.
+ */
+export const ROW_ID = {
+  assign: 'row-survey-org',
+  schedule: 'row-survey-date',
+  result: 'row-survey-result',
+  propose: 'row-propose',
+  contract: 'row-contract',
+  handover: 'row-handover',
+} as const;
+export const checkRowId = (key: string) => `row-check-${key}`;
+export const buildRowId = (key: BuildKey) => `row-build-${key}`;
+
+type Turn = { who: TurnWho; what: string; at: string };
+
+/**
  * 상담 체크리스트가 남았으면 담당 협력사의 차례 — 실사 전에 서류부터(2026-12-10 밤 사용자 「실사 전에 다 확보하는게 낫지않나」 →
  * 「막지 않음 · 차례만」). 실사 협력사가 정해진 뒤 실사 일정 · 결과보다 앞에 선다 — 일정 · 결과를 막지는 않는다(lib/solar/checklist 머리 주석).
- * 배정 전에는 한백의 배정이 차례다(배정은 금방이고, 담당 협력사는 그 사이에도 적는다).
+ * 배정 전에는 한백의 배정이 차례다(배정은 금방이고, 담당 협력사는 그 사이에도 적는다). 자리는 답이 빈 첫 항목이다.
  */
-const consultTurn = (p: SiteProgress): { who: TurnWho; what: string } | null => {
-  const n = missingOf(p.checklist, 'consult').length;
-  return n ? { who: 'owner', what: `상담 체크리스트 ${n}개 채우기` } : null;
+const consultTurn = (p: SiteProgress): Turn | null => {
+  const left = missingOf(p.checklist, 'consult');
+  return left.length ? { who: 'owner', what: `상담 체크리스트 ${left.length}개 채우기`, at: checkRowId(left[0].key) } : null;
 };
 
-/** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다. 임자는 그 일의 손(ACTION_SIDE)이다 — 손을 옮기면 차례도 따라간다 */
-export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
+/** 차례와 그 자리 — turnOf · turnAnchorOf 가 같이 읽는다(둘이 갈리지 않게 한 곳에서 셈한다) */
+function turnAt(p: SiteProgress): Turn | null {
   const stage = stageOf(p);
   switch (stage) {
     case '상담 접수':
-      if (!p.surveyOrg) return { who: ACTION_SIDE.assign, what: '실사 협력사 배정' };
-      return consultTurn(p) ?? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기' };
+      if (!p.surveyOrg) return { who: ACTION_SIDE.assign, what: '실사 협력사 배정', at: ROW_ID.assign };
+      return consultTurn(p) ?? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기', at: ROW_ID.schedule };
     case '실사 예정':
-      return consultTurn(p) ?? { who: ACTION_SIDE.result, what: '실사 결과 올리기' };
+      return consultTurn(p) ?? { who: ACTION_SIDE.result, what: '실사 결과 올리기', at: ROW_ID.result };
     case '실사 완료': {
       // 제안은 체크리스트가 다 차야 열린다(progressPatch) — 그 전에는 답이 빈 쪽의 차례다. 상담(담당 협력사)이 먼저 — 번호 차례
       const consult = consultTurn(p);
       if (consult) return consult;
-      const survey = missingOf(p.checklist, 'survey').length;
-      if (survey) return { who: 'surveyor', what: `실사 체크리스트 ${survey}개 채우기` };
-      return { who: ACTION_SIDE.propose, what: '제안 적기' };
+      const survey = missingOf(p.checklist, 'survey');
+      if (survey.length) return { who: 'surveyor', what: `실사 체크리스트 ${survey.length}개 채우기`, at: checkRowId(survey[0].key) };
+      return { who: ACTION_SIDE.propose, what: '제안 적기', at: ROW_ID.propose };
     }
     case '제안':
-      return { who: ACTION_SIDE.contract, what: '계약 체결 적기' };
+      return { who: ACTION_SIDE.contract, what: '계약 체결 적기', at: ROW_ID.contract };
     case '계약 체결':
-      return { who: ACTION_SIDE.handover, what: '사업자 접수 적기' };
+      return { who: ACTION_SIDE.handover, what: '사업자 접수 적기', at: ROW_ID.handover };
     case '설치 불가':
     case '계약 실패':
     case '상업운전':
@@ -205,10 +222,19 @@ export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
     default: {
       // 시공 — 다음 칸의 날짜
       const i = stage === '사업자 접수' ? 0 : BUILD_STEPS.findIndex((s) => s.stage === stage) + 1;
-      return { who: ACTION_SIDE.build, what: `${BUILD_STEPS[i].label} 적기` };
+      return { who: ACTION_SIDE.build, what: `${BUILD_STEPS[i].label} 적기`, at: buildRowId(BUILD_STEPS[i].key) };
     }
   }
 }
+
+/** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다. 임자는 그 일의 손(ACTION_SIDE)이다 — 손을 옮기면 차례도 따라간다 */
+export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
+  const t = turnAt(p);
+  return t && { who: t.who, what: t.what };
+}
+
+/** 그 차례의 일이 서는 줄(ROW_ID · checkRowId · buildRowId) — 차례가 없으면 null */
+export const turnAnchorOf = (p: SiteProgress): string | null => turnAt(p)?.at ?? null;
 
 /** 보는 사람 — 소속과 구분. 담당 · 실사 협력사인지는 소속으로 가른다 */
 export type ProgressViewer = { role: Role; org: string | null };

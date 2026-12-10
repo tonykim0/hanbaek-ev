@@ -28,11 +28,12 @@ export function Facts({ children }: { children: ReactNode }) {
   return <dl className={FACTS_DL}>{children}</dl>;
 }
 
-export function Row({ label, children, flow = false }: { label: ReactNode; children: ReactNode; flow?: boolean }) {
+/** id — 머리말의 「차례」가 내려오는 자리(lib/solar/progress ROW_ID). 줄은 contents 라 상자가 없다 — 비추는 띠는 jumpToRow 가 두 칸을 감싸 얹는다 */
+export function Row({ id, label, children, flow = false }: { id?: string; label: ReactNode; children: ReactNode; flow?: boolean }) {
   return (
-    <div className="contents">
+    <div id={id} className="contents">
       <dt className={FACT_DT}>{label}</dt>
-      <dd className={FACT_DD}>{flow ? <div className={`${FACT_FLOW} whitespace-pre-line`}>{children}</div> : children}</dd>
+      <dd className={FACT_DD}>{flow ? <div className={`${FACT_FLOW} w-full whitespace-pre-line`}>{children}</div> : children}</dd>
     </div>
   );
 }

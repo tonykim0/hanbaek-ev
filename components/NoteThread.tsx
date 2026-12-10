@@ -48,7 +48,7 @@ export interface ThreadNow {
 }
 
 export function NoteThread({
-  endpoint, extra, readScope, notes, author, canPost, fresh = [], unread = false, placeholder, now,
+  endpoint, extra, readScope, notes, author, canPost, fresh = [], unread = false, placeholder, now, compact = false,
 }: {
   /** 글 주소 — POST { body, ...extra } 남기기 · PATCH { noteId, body } 고치기 · DELETE { noteId } 지우기 */
   endpoint: string;
@@ -76,12 +76,21 @@ export function NoteThread({
   placeholder: string;
   /** 지금 상황 — 주면 맨 위에 선다(태양광 현장). 전기차는 안 준다 */
   now?: ThreadNow;
+  /**
+   * 입력칸을 한 줄로 접어 둔다 — 누르면 두 줄로 펴지고 「지금 상황으로」 · 「남기기」가 선다(태양광 현장 상세 · 2026-12-10 사용자 「best practice
+   * 감안해서 다시 검토」). 글이 없는 현장에서도 판이 190px 이라 그 밑의 할 일이 그만큼 밀렸다. 칸은 그대로 보인다(단추 뒤에 숨기지 않는다 —
+   * 밑의 주석). 전기차 탭은 안 준다.
+   */
+  compact?: boolean;
 }) {
   const { busy, error, run } = useAction();
   const [body, setBody] = useState('');
   /** 이 글을 지금 상황으로 남기나 · 그 확인할 날 */
   const [asNow, setAsNow] = useState(false);
   const [due, setDue] = useState<string | null>(null);
+  /** compact 일 때 펴져 있나 — 칸에 초점이 있거나 적은 글 · 고른 것이 있으면 편다 */
+  const [focused, setFocused] = useState(false);
+  const expanded = !compact || focused || !!body || asNow;
   const isHanbaek = author === '한백';
   /* 처음 연 때의 새 글 — 읽음을 찍은 뒤에도 이 화면에서는 표시를 지킨다(지금 상황인 글도) */
   const [freshHere] = useState(
@@ -111,6 +120,7 @@ export function NoteThread({
       setBody('');
       setAsNow(false);
       setDue(null);
+      setFocused(false);
     }
   }
 
@@ -150,15 +160,28 @@ export function NoteThread({
         * 쓸 수 없는 사람(열람 전용)에게는 아예 안 그린다 — 눌리는 단추는 되는 일이어야 한다.
         */}
       {canPost && (
-        <div className={now ? 'mt-4 border-t border-slate-100 pt-4' : ''}>
+        <div
+          className={now ? 'mt-4 border-t border-slate-100 pt-4' : ''}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+          }}
+        >
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            rows={2}
+            rows={expanded ? 2 : 1}
             placeholder={placeholder}
+            aria-label="진행현황 및 메모 남기기"
             className={`${FIELD} resize-y leading-relaxed`}
           />
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          {/* 밑의 줄을 누를 때 칸의 초점을 뺏지 않는다 — Safari 는 체크 칸 · 단추를 눌러도 초점을 주지 않아, 빈 칸이 접히며 누른 것이 사라졌다 */}
+          <div
+            className={`mt-1.5 flex-wrap items-center gap-2 ${expanded ? 'flex' : 'hidden'}`}
+            onMouseDown={(e) => {
+              if (compact) e.preventDefault();
+            }}
+          >
             {/*
               * 지금 상황으로 남길지 — 체크 칸이다(2026-12-10 사용자 「best practice 맞아?」). 처음엔 「남기기」 앞의 테두리 칩이라 남기는
               * 단추가 둘(「지금 상황으로」 · 「남기기」)로 읽혔다. 고르면 확인할 날을 고를 칸이 선다(비워도 된다) — 남기는 단추는 하나다.

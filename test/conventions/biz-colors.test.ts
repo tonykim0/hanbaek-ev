@@ -122,7 +122,7 @@ describe('사업 색 — 전기차 그린 · 태양광 귤색', () => {
   const files = solarRendered();
 
   it('태양광 틀 아래 파일을 찾았다 — /solar 화면 · 같이 쓰는 화면 · 부품', () => {
-    for (const f of ['components/ui.tsx', 'components/solar/SiteForm.tsx', 'components/solar/Checker.tsx', 'components/AccountAdmin.tsx', 'components/NoticeBoard.tsx']) {
+    for (const f of ['components/ui.tsx', 'components/solar/ConsultFacts.tsx', 'components/solar/Checker.tsx', 'components/AccountAdmin.tsx', 'components/NoticeBoard.tsx']) {
       expect(files, f).toContain(f);
     }
   });

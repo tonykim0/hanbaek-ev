@@ -5,8 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, canAct, cleanDay, cleanKw, CONTRACT_BOARD, doneOf, EMPTY_PROGRESS, FILE_SLOT_LABEL, fileSlotOf,
-  isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnOf, type SiteProgress,
+  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, buildRowId, canAct, checkRowId, cleanDay, cleanKw, CONTRACT_BOARD, doneOf, EMPTY_PROGRESS, FILE_SLOT_LABEL,
+  fileSlotOf, isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, ROW_ID, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnAnchorOf,
+  turnOf, type SiteProgress,
 } from '@/lib/solar/progress';
 import { CHECK_ITEMS, type Checklist } from '@/lib/solar/checklist';
 
@@ -107,6 +108,24 @@ describe('차례', () => {
     expect(turnOf(contracted)).toEqual({ who: 'hanbaek', what: '사업자 접수 적기' });
     expect(turnOf(handed)).toEqual({ who: 'hanbaek', what: '발전사업허가일 적기' });
     expect(turnOf({ ...handed, permitAt: TODAY })).toEqual({ who: 'hanbaek', what: '계통 접수일(한전) 적기' });
+  });
+
+  it('차례의 자리 — 머리말의 「차례」가 내려갈 줄 (2026-12-10 · 체크리스트는 답이 빈 첫 항목)', () => {
+    expect(turnAnchorOf(site())).toBe(ROW_ID.assign);
+    expect(turnAnchorOf(assigned)).toBe(ROW_ID.schedule);
+    expect(turnAnchorOf(scheduled)).toBe(ROW_ID.result);
+    expect(turnAnchorOf(surveyed)).toBe(ROW_ID.propose);
+    expect(turnAnchorOf(proposed)).toBe(ROW_ID.contract);
+    expect(turnAnchorOf(contracted)).toBe(ROW_ID.handover);
+    expect(turnAnchorOf(handed)).toBe(buildRowId('permitAt'));
+    expect(turnAnchorOf({ ...handed, permitAt: TODAY })).toBe(buildRowId('gridAt'));
+    const consult = CHECK_ITEMS.filter((i) => i.group === 'consult');
+    expect(turnAnchorOf(site({ ...assigned, checklist: {} }))).toBe(checkRowId(consult[0].key));
+    // 앞 항목에 답했으면 그다음 빈 항목
+    const firstOnly = { [consult[0].key]: FULL[consult[0].key] };
+    expect(turnAnchorOf(site({ ...assigned, checklist: firstOnly }))).toBe(checkRowId(consult[1].key));
+    expect(turnAnchorOf(site({ ...surveyed, checklist: CONSULT }))).toBe(checkRowId(CHECK_ITEMS.find((i) => i.group === 'survey')!.key));
+    expect(turnAnchorOf({ ...surveyed, surveyResult: '설치 불가' })).toBeNull();
   });
 
   it('끝난 · 멈춘 현장은 차례가 없다', () => {

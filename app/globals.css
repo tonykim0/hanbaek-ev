@@ -94,6 +94,21 @@ body {
   animation: progress-indeterminate 1.5s ease-in-out infinite;
 }
 
+/* 「차례」를 눌러 내려온 줄 — 이름 · 값 두 칸을 감싸는 띠 하나가 잠깐 사업 색으로 비추고 걷힌다(components/solar/jump). 페이지 위에 얹고 곱하기로
+ * 섞어 글자 · 단추를 가리지 않는다(흰 바탕에서는 brand-100 그대로). 상단 바(z-index 있음)보다 밑이다. */
+@keyframes row-flash {
+  0%, 45% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.row-flash-band {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 6px;
+  background-color: rgb(var(--brand-100));
+  mix-blend-mode: multiply;
+  animation: row-flash 2.4s ease-out forwards;
+}
+
 /* ── 인쇄 ──────────────────────────────────────────────────────────────────
  * 인쇄물은 거래명세서 한 장이다(/payments/statement). 화면이 그대로 종이가 되고
  * 껍데기·편집 칸은 print:hidden 이 걷는다.

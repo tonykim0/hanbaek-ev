@@ -6,6 +6,7 @@ import {
   answered, CHECK_GROUP_LABEL, CHECK_NOTE_MAX, checkLock, clashesOf, itemNo, itemsOf, optionOf,
   type CheckAnswer, type CheckClash, type CheckGroup, type CheckItem,
 } from '@/lib/solar/checklist';
+import { checkRowId } from '@/lib/solar/progress';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
 import { FACT_DD, FACT_DT, FACT_FLOW, FACTS_DL } from './facts';
@@ -130,6 +131,7 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
   return (
     <div
       ref={rowRef}
+      id={checkRowId(item.key)}
       className="contents"
       onKeyDown={(e) => {
         if (e.key === 'Escape' && live && !act.busy) {
