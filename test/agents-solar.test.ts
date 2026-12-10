@@ -57,7 +57,7 @@ describe('태양광 담당이 읽는 자료', () => {
     expect(text).toContain('[태양광 현장 — 2026-11-04 콘솔 기준 · 상담 접수한 현장 전체 3곳]');
     expect(text).toContain('현장의 사업자(진행 플랫폼)는 상담 때 담당 협력사가 고르고 제안이 이어받는다');
     expect(text).toContain('사업자가 에이치에너지인 줄이 이 사업자의 현장이고');
-    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 접수 | 플랫폼 미정 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
+    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 | 플랫폼 미정 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
     expect(text).toContain('담당 협력사 미지정');
     /* 연락처는 싣지 않는다 — 에이전트가 쓸 일이 없다 */
     expect(text).not.toContain('010-0000-0000');
@@ -74,7 +74,7 @@ describe('태양광 담당이 읽는 자료', () => {
     const text = solarBriefOf(PLAN, data);
     expect(text).toContain('월별 상담 접수 (최근 12개월): 2026-10 2곳 · 2026-11 1곳');
     expect(text).toContain('누적 3곳 — 형태: 지붕형 2곳 · 지상형 1곳 · 담당 협력사: 미지정 1곳 · 보승이앤씨 1곳 · 에코일렉 1곳');
-    expect(text).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 접수 3곳');
+    expect(text).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 3곳');
   });
 
   it('진행한 현장은 단계 · 사업자 · 용량을 싣는다 — 사업자 담당이 제 현장을 가린다', () => {
@@ -82,8 +82,8 @@ describe('태양광 담당이 읽는 자료', () => {
     expect(solarBriefOf(HENERGY, { today: TODAY, sites: [done] })).toContain('| 단계 제안 | 사업자 에이치에너지 모햇 | 실사 120kW |');
     // 상담 때 적은 플랫폼 · 예상 용량 — 실사 전에도 사업자 담당이 제 현장을 가린다
     const consult = site(8, { partner: '에이치에너지', product: '모햇', expectedKw: 95.5 });
-    expect(solarBriefOf(HENERGY, { today: TODAY, sites: [consult] })).toContain('| 단계 상담 접수 | 사업자 에이치에너지 모햇 | 예상 95.5kW |');
-    expect(solarBriefOf(PLAN, { today: TODAY, sites: [done, site(1)] })).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 접수 1곳 · 제안 1곳');
+    expect(solarBriefOf(HENERGY, { today: TODAY, sites: [consult] })).toContain('| 단계 상담 | 사업자 에이치에너지 모햇 | 예상 95.5kW |');
+    expect(solarBriefOf(PLAN, { today: TODAY, sites: [done, site(1)] })).toContain('단계별(실사관리 · 계약관리 · 시공관리): 상담 1곳 · 제안 1곳');
   });
 
   it('정산은 태양광 정산 기록이 콘솔에 없다고 듣는다', () => {

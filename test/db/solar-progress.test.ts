@@ -73,7 +73,7 @@ describe('부지 검토에서 바로 넣기', () => {
     const id = String(first.json?.id);
     const site = await solarSiteStore.get(id, viewerOf(USERS.ecoelec));
     expect(site?.review).toMatchObject({ verdict: '적합', capacityKw: 120.4, grid: '여유 있음' });
-    expect(site && stageOf(site)).toBe('상담 접수');
+    expect(site && stageOf(site)).toBe('상담');
 
     const again = await quickAdd(USERS.admin, address, { org: '에코일렉' });
     expect(again.json).toMatchObject({ id, existing: true });
@@ -153,6 +153,8 @@ describe('진행 — 일마다 맡은 쪽', () => {
       expect((await check(other, id, body)).json?.error).toBe(item.group === 'consult' ? '담당 협력사가 하는 일입니다.' : '실사 협력사가 하는 일입니다.');
       expect((await check(mine, id, body)).status).toBe(200);
     }
+    // 결과도 체크리스트도 다 찼다 — 실사관리의 「제안 대기」(2026-12-11 · 칸이 제안 단추와 같은 판정을 본다)
+    expect(await stage(id)).toBe('제안 대기');
     expect((await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label })).status).toBe(200);
     for (const user of [USERS.ecoelec, USERS.navy]) {
       expect((await step(user, id, { action: 'contract', date: today(), kw: 85 })).json?.error).toBe('한백만 하는 일입니다.');

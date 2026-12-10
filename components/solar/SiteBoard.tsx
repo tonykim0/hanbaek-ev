@@ -13,15 +13,20 @@
  * ★「지금 상황」이 차례 위에 선다★(2026-12-10 · lib/solar/site-now) — 진행현황에서 올린 글 하나(두 줄까지) · 쓴 쪽 · 며칠 전 · 확인할 날.
  * 확인할 날이 지났으면 빨강, 오늘이면 노랑 — 현장을 열지 않고 기다리는 일을 훑는 자리다. 「N일 전」은 글을 쓴 날부터다(머리의 「N일 경과」는
  * 그 칸에 머문 날이라 말을 가른다).
+ * ★실사관리 카드는 상담 · 실사 체크리스트를 말한다★(2026-12-11 사용자 「실사관리 칸반도 다시 재정비 … 상담,실사내용과 안맞고」 → 「남은 수 +
+ * 걸리는 답」): 「상담 7/12 · 실사 3/7」(실사는 실사일이 잡힌 뒤부터 — 그 전엔 실사 협력사가 현장에 안 갔다)과 걸리는 답의 꼬리표(현장
+ * 상세의 접힌 줄과 같은 flagsOf — 「집합건물」 · 「근저당 등 있음」 · 「지붕 재질 슬레이트」). 제안 대기는 칸이 「다 참」을 말해 셈을 안 적고,
+ * 설치 불가는 더 할 일이 없어 둘 다 안 적는다. 다른 보드는 적지 않는다(제안 뒤에는 체크리스트가 닫힌 일이다).
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { IcBuilding, IcClock, IcHourglass, IcListChecks, IcMessage, IcSun, IcUsers } from '@/components/icons';
+import { IcBuilding, IcClipboardCheck, IcClock, IcHourglass, IcListChecks, IcMessage, IcSun, IcUsers } from '@/components/icons';
 import { Tag, TEXT } from '@/components/ui';
 import { elapsedLabel, today } from '@/lib/date';
 import {
   BOARD_STAGES, END_STAGES, isMyTurn, stageOf, stageSince, turnOf, type Board, type ProgressViewer, type Stage,
 } from '@/lib/solar/progress';
+import { countOf, flagsOf } from '@/lib/solar/checklist';
 import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
 import { agoLabel, dueStateOf, type SiteNow } from '@/lib/solar/site-now';
 import { capacityOf, dayLabel, ResultTag, reviewTone, whoOf } from './progress-bits';
@@ -103,6 +108,10 @@ function Card({ s, board, viewer, now }: { s: SolarSite; board: Board; viewer: P
   // 실사 예정의 실사일은 앞날일 수 있다 — 그때는 머문 날 대신 실사일 꼬리표가 말한다
   const since = ended ? null : elapsedLabel(stageSince(s));
   const kw = capacityOf(s);
+  // 실사관리의 체크리스트 — 살아 있는 칸에서만(설치 불가는 끝났다). 제안 대기는 칸 이름이 「다 참」이라 셈을 안 적는다
+  const checks = board === 'survey' && !ended;
+  const counts = checks && stage !== '제안 대기' ? checkCounts(s) : null;
+  const flags = checks ? [...flagsOf(s.checklist, s.kind, 'consult'), ...flagsOf(s.checklist, s.kind, 'survey')] : [];
   // 협력사 줄 — 실사관리는 「담당 → 실사 협력사」, 그 뒤 보드는 담당만(제 현장이면 안 적는다 — 카드마다 제 이름이 선다)
   const people =
     board === 'survey' ? (
@@ -153,6 +162,11 @@ function Card({ s, board, viewer, now }: { s: SolarSite; board: Board; viewer: P
           </Fact>
         )}
         {people}
+        {counts && (
+          <Fact icon={<IcClipboardCheck />} label="체크리스트">
+            {counts}
+          </Fact>
+        )}
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-1">
         <Tag>{SITE_KIND_LABEL[s.kind]}</Tag>
@@ -160,6 +174,11 @@ function Card({ s, board, viewer, now }: { s: SolarSite; board: Board; viewer: P
         {board === 'survey' && !s.surveyedAt && s.review && <Tag tone={reviewTone(s.review.verdict)}>검토 {s.review.verdict}</Tag>}
         {stage === '실사 예정' && s.surveyDate && <Tag tone="stage">실사 {dayLabel(s.surveyDate)}</Tag>}
         {(board === 'survey' || s.surveyResult === '조건부 가능') && <ResultTag result={s.surveyResult} />}
+        {flags.map((f) => (
+          <Tag key={f.key} tone={f.tone}>
+            {f.text}
+          </Tag>
+        ))}
       </div>
       {(now || turn) && (
         <div className="mt-2.5 flex flex-col gap-2 border-t border-slate-100 pt-2.5">
@@ -176,6 +195,18 @@ function Card({ s, board, viewer, now }: { s: SolarSite; board: Board; viewer: P
       )}
     </Link>
   );
+}
+
+/** 「상담 7/12 · 실사 3/7」 — 실사는 실사일이 잡힌 뒤부터. 다 찬 묶음은 옅게(남은 쪽이 먼저 읽히게) */
+function checkCounts(s: SolarSite): ReactNode {
+  const groups = [['상담', countOf(s.checklist, s.kind, 'consult')] as const];
+  const all = s.surveyDate ? [...groups, ['실사', countOf(s.checklist, s.kind, 'survey')] as const] : groups;
+  return all.map(([name, c], i) => (
+    <span key={name} className={c.done === c.total ? 'text-slate-500' : ''}>
+      {i > 0 && <span aria-hidden className="text-slate-500"> · </span>}
+      {name} <span className="tabular-nums">{c.done}/{c.total}</span>
+    </span>
+  ));
 }
 
 /** 지금 상황 한 줄 — 글(두 줄까지) · 쓴 쪽 · 며칠 전 · 확인할 날(지남 빨강 · 오늘 노랑) */

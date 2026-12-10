@@ -41,7 +41,7 @@ export default async function SolarSitePage({
   // 상담 값 고치기 — 한백 관리자 · 담당 협력사
   const canEdit = active && sides.owner;
   // 지우기 — 한백 관리자, 담당 협력사는 실사 협력사를 배정하기 전의 상담 접수만(저장소가 같은 것을 본다)
-  const canRemove = canEdit && (session.role === 'admin' || (stageOf(site) === '상담 접수' && !site.surveyOrg));
+  const canRemove = canEdit && (session.role === 'admin' || (stageOf(site) === '상담' && !site.surveyOrg));
   const can = {
     ...(Object.fromEntries(ACTION_NAMES.map((a) => [a, active && canAct(v, site, a)])) as Record<ActionName, boolean>),
     files: Object.fromEntries(FILE_SLOTS.map((slot) => [slot, active && sides[slotSide(slot)]])) as Record<FileSlot, boolean>,

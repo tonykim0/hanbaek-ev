@@ -5,7 +5,7 @@ import { DatePicker } from '@/components/DatePicker';
 import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD, FIELD_BASE, HR, TEXT } from '@/components/ui';
 import { today } from '@/lib/date';
 import {
-  BUILD_STEPS, buildRowId, doneOf, NOTE_MAX, ROW_ID, sectionsOf, stageOf, SURVEY_RESULTS,
+  BUILD_STEPS, buildRowId, doneOf, FAILABLE, NOTE_MAX, PROPOSABLE, ROW_ID, sectionsOf, stageOf, SURVEY_RESULTS,
   type ActionName, type FileSlot, type ProgressAction, type Stage, type SurveyResult,
 } from '@/lib/solar/progress';
 import { checkGate, flagsOf, type CheckGroup } from '@/lib/solar/checklist';
@@ -354,9 +354,6 @@ function ResultForm({
 
 // ── ③ 계약 ─────────────────────────────────────────────────────────────
 
-/** 실패로 닫을 수 있는 칸 — 실사 완료부터 사업자 접수 전까지(progressPatch 와 같다) */
-const FAILABLE: readonly Stage[] = ['실사 완료', '제안', '계약 체결'];
-
 function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressCan; stage: Stage; done: boolean }) {
   const step = useStep(s.id);
   const [proposing, setProposing] = useState(false);
@@ -364,7 +361,7 @@ function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressC
   const [failing, setFailing] = useState(false);
   const [reason, setReason] = useState('');
 
-  const proposable = can.propose && !s.contractedAt && !s.failedAt && (stage === '실사 완료' || stage === '제안');
+  const proposable = can.propose && !s.contractedAt && !s.failedAt && PROPOSABLE.includes(stage);
   const contractable = can.contract && !!s.proposedAt && !s.handedAt && !s.failedAt;
   const handable = can.handover && !!s.contractedAt && !s.failedAt && !s.permitAt;
   const proposeOpen = proposable && (!s.proposedAt || proposing);
@@ -413,7 +410,7 @@ function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressC
                 dayLabel(s.proposedAt)
               )
             ) : (
-              <Empty kind="wait" label={stage === '상담 접수' || stage === '실사 예정' ? '실사 완료 뒤' : undefined} />
+              <Empty kind="wait" label={stage === '상담' || stage === '실사 예정' ? '실사 완료 뒤' : undefined} />
             )}
           </Row>
           <Row id={ROW_ID.contract} label="계약 체결">

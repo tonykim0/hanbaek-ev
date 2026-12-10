@@ -222,6 +222,12 @@ export function flagsOf(
   return [...answers, ...clashes];
 }
 
+/** 한 묶음에서 답한 수 · 전체 수 — 보드 카드의 「상담 7/12」 */
+export function countOf(list: Checklist | null | undefined, kind: SiteKind, group: CheckGroup): { done: number; total: number } {
+  const total = itemsOf(kind, group).length;
+  return { done: total - missingOf(list, kind, group).length, total };
+}
+
 /** 감사 기록 · 화면의 한 줄 — 「있음 · 근저당(○○은행)」 */
 export const answerText = (a: CheckAnswer | null | undefined): string | null => (a ? (a.note ? `${a.answer} · ${a.note}` : a.answer) : null);
 

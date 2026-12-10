@@ -34,16 +34,29 @@ const proposed = site({ ...surveyed, partner: PICK.company, product: PICK.label,
 const contracted = site({ ...proposed, contractedAt: '2026-12-06', contractKw: 95 });
 const handed = site({ ...contracted, handedAt: '2026-12-07' });
 const apply = (s: ProgressSite, patch: Partial<SiteProgress>) => ({ ...s, ...patch });
+// 지상형에 서는 항목만 다 답한 모습 — 지붕 다섯이 없다
+const ROOF_ONLY = ['roofType', 'roof', 'structure', 'leak', 'rooftop'];
+const groundOnly = (): Checklist => Object.fromEntries(Object.entries(FULL).filter(([k]) => !ROOF_ONLY.includes(k)));
 
 describe('칸은 적힌 일에서 셈한다', () => {
-  it('실사 — 상담 접수 → 실사 예정 → 실사 완료 | 설치 불가', () => {
-    expect(stageOf(site())).toBe('상담 접수');
-    // 실사 협력사를 배정해도 칸은 그대로 — 실사일을 잡아야 예정이다
-    expect(stageOf(assigned)).toBe('상담 접수');
+  it('실사 — 상담 → 실사 예정 → 실사 완료 → 제안 대기 | 설치 불가 (2026-12-11 — 체크리스트가 칸을 가른다)', () => {
+    expect(stageOf(site())).toBe('상담');
+    // 실사 협력사를 배정해도 · 상담 체크리스트가 남아도 칸은 그대로 — 실사일을 잡아야 예정이다(상담 체크리스트는 실사를 막지 않는다)
+    expect(stageOf(assigned)).toBe('상담');
+    expect(stageOf({ ...assigned, checklist: {} })).toBe('상담');
     expect(stageOf(scheduled)).toBe('실사 예정');
-    expect(stageOf(surveyed)).toBe('실사 완료');
-    expect(stageOf({ ...surveyed, surveyResult: '조건부 가능' })).toBe('실사 완료');
+    expect(stageOf({ ...scheduled, checklist: {} })).toBe('실사 예정');
+    // 결과를 올렸고 체크리스트가 남음 — 실사 완료 · 다 참 — 제안 대기(제안 단추와 같은 판정)
+    expect(stageOf({ ...surveyed, checklist: CONSULT })).toBe('실사 완료');
+    expect(stageOf({ ...surveyed, checklist: {} })).toBe('실사 완료');
+    expect(stageOf(surveyed)).toBe('제안 대기');
+    expect(stageOf({ ...surveyed, surveyResult: '조건부 가능' })).toBe('제안 대기');
+    // 지상형은 지붕 다섯이 없어도 다 찬 것이다 · 지붕형은 아니다
+    expect(stageOf({ ...surveyed, kind: 'ground', checklist: groundOnly() })).toBe('제안 대기');
+    expect(stageOf({ ...surveyed, checklist: groundOnly() })).toBe('실사 완료');
+    // 설치 불가는 체크리스트와 상관없이 멈춘다
     expect(stageOf({ ...surveyed, surveyResult: '설치 불가', surveyKw: null })).toBe('설치 불가');
+    expect(stageOf({ ...surveyed, checklist: {}, surveyResult: '설치 불가', surveyKw: null })).toBe('설치 불가');
   });
 
   it('계약 — 제안 → 계약 체결 → 사업자 접수 | 계약 실패', () => {
@@ -64,10 +77,11 @@ describe('칸은 적힌 일에서 셈한다', () => {
   });
 
   it('보드 — 「사업자 접수」는 계약 · 시공 두 보드에 서고 상세의 머리는 계약 쪽이다', () => {
-    expect(SURVEY_BOARD).toEqual(['상담 접수', '실사 예정', '실사 완료', '설치 불가']);
+    expect(SURVEY_BOARD).toEqual(['상담', '실사 예정', '실사 완료', '제안 대기', '설치 불가']);
     expect(CONTRACT_BOARD).toEqual(['제안', '계약 체결', '사업자 접수', '계약 실패']);
     expect(BUILD_BOARD).toEqual(['사업자 접수', '발전사업허가', '계통 접수', '착공', '설치 완료', '사용전검사', '상업운전']);
     expect(boardOf('설치 불가')).toBe('survey');
+    expect(boardOf('제안 대기')).toBe('survey');
     expect(boardOf('사업자 접수')).toBe('contract');
     expect(boardOf('계약 실패')).toBe('contract');
     expect(boardOf('착공')).toBe('build');
@@ -80,7 +94,8 @@ describe('칸은 적힌 일에서 셈한다', () => {
     expect(sectionsOf(scheduled)).toEqual(none);
     // 설치 불가는 계약으로 가지 않는다
     expect(sectionsOf({ ...surveyed, surveyResult: '설치 불가', surveyKw: null })).toEqual(none);
-    // 실사 완료 — 다음 일 「제안」이 ③ 에 있다
+    // 실사 완료 · 제안 대기 — 다음 일 「제안」이 ③ 에 있다
+    expect(sectionsOf({ ...surveyed, checklist: CONSULT })).toEqual({ contract: true, build: false });
     expect(sectionsOf(surveyed)).toEqual({ contract: true, build: false });
     expect(sectionsOf(proposed)).toEqual({ contract: true, build: false });
     expect(sectionsOf(contracted)).toEqual({ contract: true, build: false });
@@ -89,12 +104,18 @@ describe('칸은 적힌 일에서 셈한다', () => {
     expect(sectionsOf({ ...handed, permitAt: TODAY })).toEqual({ contract: true, build: true });
   });
 
-  it('칸에 들어온 날 — 실사 예정은 실사일, 상담 접수는 접수한 날(한국 날짜가 아니라 저장된 날의 앞 열 자)', () => {
+  it('칸에 들어온 날 — 상담은 접수한 날(한국 날짜) · 실사 예정은 실사일 · 제안 대기는 체크리스트가 다 찬 날', () => {
     expect(stageSince(site())).toBe('2026-12-01');
     // 접수 시각은 한국 날짜로 — 한국 12월 11일 01:20 은 UTC 로 12월 10일이다(앞 열 자를 자르면 「1일 경과」)
     expect(stageSince({ ...site(), createdAt: '2026-12-10T16:20:00.000Z' })).toBe('2026-12-11');
     expect(stageSince(scheduled)).toBe('2026-12-10');
+    expect(stageSince({ ...surveyed, checklist: CONSULT })).toBe('2026-12-05');
+    // 제안 대기 — 결과일과 마지막 답 중 늦은 날(답의 시각도 한국 날짜로 — 12-08 16:00 UTC 는 12-09)
     expect(stageSince(surveyed)).toBe('2026-12-05');
+    const late = { ...FULL, grid: { ...FULL.grid!, at: '2026-12-08T16:00:00.000Z' } };
+    expect(stageSince({ ...surveyed, checklist: late })).toBe('2026-12-09');
+    // 그 형태에 안 서는 항목의 답은 세지 않는다(지상형의 지붕 답)
+    expect(stageSince({ ...surveyed, kind: 'ground', checklist: { ...groundOnly(), leak: { ...FULL.leak!, at: '2026-12-08T03:00:00.000Z' } } })).toBe('2026-12-05');
     expect(stageSince(handed)).toBe('2026-12-07');
     expect(stageSince({ ...handed, permitAt: '2026-12-07', gridAt: '2026-12-07' })).toBe('2026-12-07');
   });
@@ -106,6 +127,7 @@ describe('차례', () => {
     expect(turnOf(assigned)).toEqual({ who: 'surveyor', what: '실사 일정 잡기' });
     expect(turnOf(scheduled)).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
     expect(turnOf(surveyed)).toEqual({ who: 'hanbaek', what: '제안 적기' });
+    expect(turnOf({ ...surveyed, checklist: CONSULT })).toEqual({ who: 'surveyor', what: '실사 체크리스트 7개 채우기' });
     // 계약 · 시공 날짜는 당분간 한백이 적는다(2026-12-07) — 차례의 임자는 그 일의 손(ACTION_SIDE)이다
     expect(turnOf(proposed)).toEqual({ who: 'hanbaek', what: '계약 체결 적기' });
     expect(turnOf(contracted)).toEqual({ who: 'hanbaek', what: '사업자 접수 적기' });

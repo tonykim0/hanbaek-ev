@@ -284,7 +284,7 @@ export const solarSiteStore = {
     if (!hasDatabase()) throw new Error(NO_DB);
     const row = await editable(id, actor);
     // 실사 협력사가 배정된 뒤의 기록(실사 · 계약 · 시공)은 한백만 걷는다 — 협력사가 지우면 다른 쪽이 한 일까지 사라진다
-    if (actor.role !== 'admin' && (row.surveyOrg || stageOf(siteOf(row)) !== '상담 접수')) {
+    if (actor.role !== 'admin' && (row.surveyOrg || stageOf(siteOf(row)) !== '상담')) {
       throw new Error('실사 협력사가 배정된 현장은 한백만 지웁니다.');
     }
     const db = getDb();

@@ -2,13 +2,20 @@
  * 태양광 현장의 진행 — 실사관리 · 계약관리 · 시공관리 세 보드의 칸과, 칸을 옮기는 「사람이 한 일」의 규칙 (한백 지시 2026-12-07
  * 「실사관리 계약관리 시공관리로 나눠줘 · 태양광 공정에 맞춰서 다시 설정해줘」 — 칸과 실사 담당은 한백이 골랐다).
  *
- *   실사관리  상담 접수 → 실사 예정 → 실사 완료 | 설치 불가
+ *   실사관리  상담 → 실사 예정 → 실사 완료 → 제안 대기 | 설치 불가
  *   계약관리  제안 → 계약 체결 → 사업자 접수 | 계약 실패
  *   시공관리  사업자 접수 → 발전사업허가 → 계통 접수 → 착공 → 설치 완료 → 사용전검사 → 상업운전
  *
  * ★칸은 저장하지 않는다★ — 적힌 날짜 · 결과에서 셈한다(stageOf · 전기차 실사관리 lib/site-survey 와 같은 생각). 카드를 끌어 옮기는 일은
  * 없고, 일은 차례대로만 적힌다(앞 일 없이 뒤 일을 못 적는다 · 뒤 일이 적힌 채 앞 일을 못 지운다 — progressPatch). 「사업자 접수」는
  * 계약의 끝이자 시공의 시작이라 두 보드에 같이 선다(전기차의 「계약서 제출」과 같다).
+ *
+ * ★실사관리의 칸은 상담 · 실사 체크리스트를 따른다★(2026-12-11 사용자 「실사관리 칸반도 다시 재정비해야할듯 지금 상담,실사내용과 안맞고
+ * 전기차쪽에 맞춰져있어」 → 「다섯 칸」). 처음 칸은 전기차 실사관리(요청 → 예정 → 완료)를 본떠, 결과를 올린 현장이 체크리스트를 채우는
+ * 중이든 다 채워 한백의 제안만 기다리든 한 칸(「실사 완료」)에 섞였다. 지금: 실사 완료 = 결과는 올렸고 체크리스트가 남음(답이 빈 쪽의 차례) ·
+ * 제안 대기 = 결과도 체크리스트도 다 참(한백 「제안 적기」 — 계약관리로 넘어갈 문 앞). 상담 체크리스트는 실사를 막지 않으므로(차례만 —
+ * lib/solar/checklist) 실사 전은 칸을 가르지 않고 카드의 「상담 N/12」가 말한다. 첫 칸 이름도 「상담 접수」(접수하는 일)에서 「상담」
+ * (상담하는 동안)으로 — 그 칸에서 하는 일이 배정 · 상담 체크리스트다.
  *
  * ★손은 쪽마다다★ — 실사 협력사(한백이 배정)는 실사 일정 · 결과 · 실사보고서, 담당 협력사(상담을 접수한 소속)는 상담 값과 계약서 ·
  * 시공 서류 파일, 한백 관리자는 전부 하고 실사 협력사 배정 · 제안 · 계약 체결 · 계약 실패 · 사업자 접수 · 시공 날짜는 한백만 한다
@@ -18,7 +25,7 @@
  */
 import { dayOf } from '@/lib/date';
 import type { Role } from '@/lib/roles';
-import { checkGate, missingOf, type Checklist } from './checklist';
+import { checkGate, itemsOf, missingOf, type Checklist } from './checklist';
 import type { SiteKind } from './sites';
 import { PRODUCTS, UPCOMING } from './proposal/products';
 
@@ -36,7 +43,7 @@ export const BUILD_STEPS = [
 ] as const;
 export type BuildKey = (typeof BUILD_STEPS)[number]['key'];
 
-export const SURVEY_BOARD = ['상담 접수', '실사 예정', '실사 완료', '설치 불가'] as const;
+export const SURVEY_BOARD = ['상담', '실사 예정', '실사 완료', '제안 대기', '설치 불가'] as const;
 export const CONTRACT_BOARD = ['제안', '계약 체결', '사업자 접수', '계약 실패'] as const;
 export const BUILD_BOARD = ['사업자 접수', ...BUILD_STEPS.map((s) => s.stage)] as const;
 export type Stage = (typeof SURVEY_BOARD)[number] | (typeof CONTRACT_BOARD)[number] | (typeof BUILD_BOARD)[number];
@@ -85,7 +92,7 @@ export type SiteProgress = {
 
 /**
  * 진행 칸 + 설치 형태 — 체크리스트가 형태마다 다르다(지붕 항목은 지붕형에만 · lib/solar/checklist fits). 체크리스트를 세는 판정(끝난 구간 ·
- * 차례 · 제안)은 이것을 받는다 — 칸만 보는 판정(stageOf · sectionsOf)은 SiteProgress 그대로다.
+ * 차례 · 제안 · 칸)은 이것을 받는다 — 「제안 대기」 칸이 체크리스트를 다 채웠는가로 갈려 stageOf 도 형태를 받는다(2026-12-11).
  */
 export type ProgressSite = SiteProgress & { kind: SiteKind };
 
@@ -96,16 +103,22 @@ export const EMPTY_PROGRESS: SiteProgress = {
   permitAt: null, gridAt: null, startAt: null, installedAt: null, inspectedAt: null, operatingAt: null,
 };
 
-/** 지금 칸 — 가장 뒤의 일이 정한다. 실패 · 설치 불가는 그 자리에서 멈춘 것이다 */
-export function stageOf(p: SiteProgress): Stage {
+/**
+ * 지금 칸 — 가장 뒤의 일이 정한다. 실패 · 설치 불가는 그 자리에서 멈춘 것이다. 결과를 올린 현장은 체크리스트가 다 차야 「제안 대기」다
+ * (checkGate 가 제안 단추와 같은 판정이다 — 칸과 단추가 갈리지 않게)
+ */
+export function stageOf(p: ProgressSite): Stage {
   for (let i = BUILD_STEPS.length - 1; i >= 0; i--) if (p[BUILD_STEPS[i].key]) return BUILD_STEPS[i].stage;
   if (p.handedAt) return '사업자 접수';
   if (p.failedAt) return '계약 실패';
   if (p.contractedAt) return '계약 체결';
   if (p.proposedAt) return '제안';
-  if (p.surveyedAt) return p.surveyResult === '설치 불가' ? '설치 불가' : '실사 완료';
+  if (p.surveyedAt) {
+    if (p.surveyResult === '설치 불가') return '설치 불가';
+    return checkGate(p.checklist, p.kind) ? '실사 완료' : '제안 대기';
+  }
   if (p.surveyDate) return '실사 예정';
-  return '상담 접수';
+  return '상담';
 }
 
 /** 그 칸이 서는 보드 — 「사업자 접수」는 계약 · 시공 두 보드에 선다(상세의 머리는 계약 쪽으로 부른다) */
@@ -123,10 +136,10 @@ export function boardOf(stage: Stage): Board {
  * 그 칸을 빼면 현장이 계약관리로 넘어갈 길이 없다. 설치 불가는 계약으로 가지 않으니 ①② 뿐이다.
  * ④ 는 사업자 접수부터(첫 시공 칸 「발전사업허가」가 다음 일) — 계약 실패는 사업자 접수 전에만 닫히므로 ④ 가 서지 않는다.
  */
-export function sectionsOf(p: SiteProgress): { contract: boolean; build: boolean } {
+export function sectionsOf(p: ProgressSite): { contract: boolean; build: boolean } {
   const stage = stageOf(p);
   return {
-    contract: !(['상담 접수', '실사 예정', '설치 불가'] as readonly Stage[]).includes(stage),
+    contract: !(['상담', '실사 예정', '설치 불가'] as readonly Stage[]).includes(stage),
     build: !!p.handedAt,
   };
 }
@@ -149,8 +162,19 @@ export function doneOf(p: ProgressSite): { consult: boolean; survey: boolean; co
   };
 }
 
+/** 결과를 올린 뒤 체크리스트가 다 찬 날 — 결과일과 그 형태 항목의 마지막 답 중 늦은 날(답을 나중에 고치면 그날로 간다) */
+function readySince(p: ProgressSite): string {
+  let day = p.surveyedAt!;
+  for (const item of itemsOf(p.kind)) {
+    const at = p.checklist[item.key]?.at;
+    const d = at ? dayOf(new Date(at)) : null;
+    if (d && d > day) day = d;
+  }
+  return day;
+}
+
 /** 그 칸에 들어온 날 — 칸 안의 차례 · 머문 날 수. 실사 예정은 잡은 날을 안 남겨 실사일로 센다 */
-export function stageSince(p: SiteProgress & { createdAt: string }): string {
+export function stageSince(p: ProgressSite & { createdAt: string }): string {
   const stage = stageOf(p);
   const step = BUILD_STEPS.find((s) => s.stage === stage);
   if (step) return p[step.key]!;
@@ -166,6 +190,8 @@ export function stageSince(p: SiteProgress & { createdAt: string }): string {
     case '실사 완료':
     case '설치 불가':
       return p.surveyedAt!;
+    case '제안 대기':
+      return readySince(p);
     case '실사 예정':
       return p.surveyDate!;
     default:
@@ -208,19 +234,21 @@ const consultTurn = (p: ProgressSite): Turn | null => {
 function turnAt(p: ProgressSite): Turn | null {
   const stage = stageOf(p);
   switch (stage) {
-    case '상담 접수':
+    case '상담':
       if (!p.surveyOrg) return { who: ACTION_SIDE.assign, what: '실사 협력사 배정', at: ROW_ID.assign };
       return consultTurn(p) ?? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기', at: ROW_ID.schedule };
     case '실사 예정':
       return consultTurn(p) ?? { who: ACTION_SIDE.result, what: '실사 결과 올리기', at: ROW_ID.result };
     case '실사 완료': {
-      // 제안은 체크리스트가 다 차야 열린다(progressPatch) — 그 전에는 답이 빈 쪽의 차례다. 상담(담당 협력사)이 먼저 — 번호 차례
+      // 제안은 체크리스트가 다 차야 열린다(progressPatch) — 그 전에는 답이 빈 쪽의 차례다. 상담(담당 협력사)이 먼저 — 번호 차례.
+      // 다 차면 「제안 대기」 칸이라 여기서는 늘 하나는 남아 있다
       const consult = consultTurn(p);
       if (consult) return consult;
       const survey = missingOf(p.checklist, p.kind, 'survey');
-      if (survey.length) return { who: 'surveyor', what: `실사 체크리스트 ${survey.length}개 채우기`, at: checkRowId(survey[0].key) };
-      return { who: ACTION_SIDE.propose, what: '제안 적기', at: ROW_ID.propose };
+      return { who: 'surveyor', what: `실사 체크리스트 ${survey.length}개 채우기`, at: checkRowId(survey[0].key) };
     }
+    case '제안 대기':
+      return { who: ACTION_SIDE.propose, what: '제안 적기', at: ROW_ID.propose };
     case '제안':
       return { who: ACTION_SIDE.contract, what: '계약 체결 적기', at: ROW_ID.contract };
     case '계약 체결':
@@ -346,6 +374,11 @@ export function canAct(v: ProgressViewer, s: Sides, action: ActionName): boolean
 }
 
 export const NOTE_MAX = 1000;
+
+/** 제안을 적고 고치는 칸 — 실사 완료(체크리스트가 남았으면 그 까닭으로 막힌다) · 제안 대기 · 제안 */
+export const PROPOSABLE: readonly Stage[] = ['실사 완료', '제안 대기', '제안'];
+/** 계약 실패로 닫을 수 있는 칸 — 실사 완료부터 사업자 접수 전까지 */
+export const FAILABLE: readonly Stage[] = ['실사 완료', '제안 대기', '제안', '계약 체결'];
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 날짜 칸 — 있는 날인지 본다. 해낸 일의 날(실사 예정일 빼고)은 오늘 뒤일 수 없다 */
@@ -407,7 +440,7 @@ export function progressPatch(p: ProgressSite, a: ProgressAction, today: string)
       if (p.contractedAt || p.failedAt) throw new Error('계약 체결 · 실패 뒤에는 제안을 바꿀 수 없습니다 — 그것을 먼저 무릅니다.');
       // 무르기는 제안일만 — 사업자 · 상품은 진행 플랫폼이라 남는다(상담 칸에서 다시 고칠 수 있게 된다)
       if (a.partner === null) return p.proposedAt ? { proposedAt: null } : {};
-      if (stage !== '실사 완료' && stage !== '제안') throw new Error(stage === '설치 불가' ? '설치 불가 현장 — 제안할 수 없습니다.' : '실사 완료 전 — 제안을 적을 수 없습니다.');
+      if (!PROPOSABLE.includes(stage)) throw new Error(stage === '설치 불가' ? '설치 불가 현장 — 제안할 수 없습니다.' : '실사 완료 전 — 제안을 적을 수 없습니다.');
       // 처음 제안할 때만 체크리스트를 본다 — 제안 뒤에는 답을 못 지우므로(checkPatch) 다시 제안(사업자 · 상품 고치기)할 때도 차 있다.
       // 체크리스트 전에 제안한 현장이 사업자를 바꾸느라 막히지 않게 하는 것이기도 하다
       const gate = p.proposedAt ? null : checkGate(p.checklist, p.kind);
@@ -430,7 +463,7 @@ export function progressPatch(p: ProgressSite, a: ProgressAction, today: string)
         return { failedAt: null, failReason: null };
       }
       if (p.handedAt) throw new Error('사업자 접수 뒤에는 계약 실패로 닫을 수 없습니다.');
-      if (!(['실사 완료', '제안', '계약 체결'] as Stage[]).includes(stage)) throw new Error('실사 완료부터 사업자 접수 전까지만 계약 실패로 닫습니다.');
+      if (!FAILABLE.includes(stage)) throw new Error('실사 완료부터 사업자 접수 전까지만 계약 실패로 닫습니다.');
       const reason = textOf(a.reason);
       if (!reason) throw new Error('계약 실패 사유를 적어 주세요.');
       if (reason.length > NOTE_MAX) throw new Error(`사유는 ${NOTE_MAX}자까지입니다.`);
