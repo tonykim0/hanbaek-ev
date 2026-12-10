@@ -9,6 +9,7 @@ import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, platformLock, stageOf, turnOf
 import { flagsOf } from '@/lib/solar/checklist';
 import { draftOf, SITE_KIND_LABEL, type SiteNote, type SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
+import { Facts, Row } from './facts';
 import Fold from './Fold';
 import { FoldSummary, kwLabel, platformLabel, ResultTag, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteChecklist from './SiteChecklist';
@@ -19,7 +20,8 @@ import SiteProgress, { type ProgressCan } from './SiteProgress';
 /**
  * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모 · 상담 체크리스트) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
  * 실사관리 · 계약관리 · 시공관리). 머리말의 단계 · 차례가 보드 카드와 같은 말이다(내 차례면 사업 색). 되돌아가는 길은 지금 칸의 보드다.
- * ①은 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4). 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
+ * ①은 평소엔 글자, 「수정」을 눌러야 입력칸(화면 규칙 4).
+ * ★값 줄은 페이지 전체가 한 틀이다★(./facts — 이름 칸 13rem · 줄 32px · 값 13px) — 상담 메모도 따로 선 덩이가 아니라 그 한 줄이다. 지우기는 반대쪽 끝(규칙 8)이고 되묻는다.
  * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다
  * (같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5).
  * 부지 검토로 가는 길은 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=) — 상담하며 그 부지를 바로 본다.
@@ -107,6 +109,7 @@ export default function SiteDetail({
     ['담당 협력사', site.org ?? <Empty kind="miss" />],
     ['접수', `${dayOf(new Date(site.createdAt))} · ${createdByName}`],
   ];
+  // 상담 메모도 ①의 사실 한 줄이다 — 따로 선 덩이로 두면 같은 카드에 이름 · 값의 꼴이 둘이 된다(여러 줄이라 flow)
 
   return (
     <div className="max-w-4xl">
@@ -184,21 +187,19 @@ export default function SiteDetail({
               />
             ) : (
               <>
-                <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2.5">
+                <Facts>
                   {facts.map(([label, value]) => (
-                    <div key={label} className="contents">
-                      <dt className={TEXT.label}>{label}</dt>
-                      <dd className={TEXT.body}>{value}</dd>
-                    </div>
+                    <Row key={label} label={label}>
+                      {value}
+                    </Row>
                   ))}
-                </dl>
+                  <Row label="상담 메모" flow={!!site.memo}>
+                    {site.memo ?? <Empty kind="wait" />}
+                  </Row>
+                </Facts>
                 {site.review && <ReviewSnapshot site={site} />}
                 <div className="mt-4 border-t border-slate-100 pt-4">
                   <SiteFiles siteId={site.id} files={site.files} canEdit={can.files.consult} unsent={unsent} />
-                </div>
-                <div className="mt-4 border-t border-slate-100 pt-4">
-                  <p className={TEXT.label}>상담 메모</p>
-                  <p className={`mt-1.5 whitespace-pre-line ${TEXT.body}`}>{site.memo ?? <Empty kind="wait" />}</p>
                 </div>
                 <div className="mt-4 border-t border-slate-100 pt-4">
                   <SiteChecklist site={site} group="consult" canEdit={can.check.consult} />
@@ -250,24 +251,27 @@ function ReviewSnapshot({ site }: { site: SolarSite }) {
   return (
     <div className="mt-4 border-t border-slate-100 pt-4">
       <GroupHead title="부지 검토" meta={`${dayOf(new Date(r.checkedAt))} 검토`} />
-      <dl className="mt-2 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2">
-        <dt className={TEXT.label}>판정</dt>
-        <dd className={`${TEXT.body} flex flex-wrap items-center gap-2`}>
-          <Tag tone={reviewTone(r.verdict)}>{r.verdict}</Tag>
-          {r.because.length > 0 && <span>{r.because.join(' · ')}</span>}
-        </dd>
-        <dt className={TEXT.label}>설치 가능 용량</dt>
-        <dd className={TEXT.body}>
-          {r.capacityKw !== null ? <b className="font-bold tabular-nums">{kwLabel(r.capacityKw)}</b> : <Empty kind="wait" />}
-          {(r.basis || r.areaM2 !== null) && (
-            <span className={`ml-2 ${TEXT.meta}`}>
-              {[r.basis, r.areaM2 !== null && `${r.areaM2.toLocaleString('ko-KR')}㎡`].filter(Boolean).join(' · ')}
-            </span>
-          )}
-        </dd>
-        <dt className={TEXT.label}>계통</dt>
-        <dd className={TEXT.body}>{r.grid ?? <Empty kind="wait" />}</dd>
-      </dl>
+      <div className="mt-1">
+        <Facts>
+          <Row label="판정" flow>
+            <Tag size="value" tone={reviewTone(r.verdict)}>
+              {r.verdict}
+            </Tag>
+            {r.because.length > 0 && <span className="ml-2">{r.because.join(' · ')}</span>}
+          </Row>
+          <Row label="설치 가능 용량" flow>
+            {r.capacityKw !== null ? <b className="font-bold tabular-nums">{kwLabel(r.capacityKw)}</b> : <Empty kind="wait" />}
+            {(r.basis || r.areaM2 !== null) && (
+              <span className={`ml-2 ${TEXT.meta}`}>
+                {[r.basis, r.areaM2 !== null && `${r.areaM2.toLocaleString('ko-KR')}㎡`].filter(Boolean).join(' · ')}
+              </span>
+            )}
+          </Row>
+          <Row label="계통" flow>
+            {r.grid ?? <Empty kind="wait" />}
+          </Row>
+        </Facts>
+      </div>
     </div>
   );
 }

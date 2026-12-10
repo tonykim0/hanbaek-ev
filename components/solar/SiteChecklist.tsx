@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD_BASE, GroupHead, Tag, TEXT } from '@/components/ui';
+import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD_BASE, GroupHead, Tag } from '@/components/ui';
 import {
   answered, CHECK_GROUP_LABEL, CHECK_NOTE_MAX, checkLock, clashesOf, itemNo, itemsOf, optionOf,
   type CheckAnswer, type CheckClash, type CheckGroup, type CheckItem,
 } from '@/lib/solar/checklist';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
+import { FACT_DD, FACT_DT, FACT_FLOW, FACTS_DL } from './facts';
 
 /**
  * 상담 · 실사 체크리스트 한 묶음 (2026-12-10 · lib/solar/checklist) — ① 상담에 상담 7개(담당 협력사), ② 실사에 실사 6개(실사 협력사).
@@ -18,13 +19,17 @@ import { useAction } from '@/lib/use-action';
  * ★답은 모두 꼬리표고, 색은 걸리는 답에만 쓴다★(2026-12-10 사용자 「어떤건 그냥 폰트이고, 어떤건 태그같은거야. 통일해줘」 → 「이게 근데
  * 최선의 ui야?」 → 「응」) — 통과 · 정보는 회색, 걸림 노랑 · 막힘 빨강. 통과까지 초록이면 같은 「있음」이 줄마다 초록 · 노랑 · 빨강이라
  * 적록색약에게 갈리지 않고, 대부분 초록이라 짚을 것이 덜 튄다(검수는 예외를 짚는다). 접힌 구간의 한 줄도 걸리는 답만 꼬리표다(flagsOf).
- * ★한 줄의 글자는 다 12px 다★(같은 날 「폰트랑 사이즈도 다 맞춰줘」) — 칸 이름(TEXT.label) · 답 꼬리표(Tag small) · 메모 · 고르는 칩 · 「미지정」.
+ * ★줄은 현장 상세의 값 줄 틀 그대로다★(./facts — 같은 날 사용자 「뭔가 맞지 않고 어색해」 · 「best practice 맞아?」): 이름 칸 13rem · 줄 32px ·
+ * 이름 12px 굵게 · 값 13px. 처음엔 이 목록만 이름 칸 14rem · 글자 12px 이라 같은 카드의 사실(7rem · 13px)과 값이 시작하는 자리 · 크기가
+ * 갈렸고, 답한 줄(19px)과 칩이 선 줄(32px)의 높이가 달라 목록이 들쭉날쭉했다. 지금은 답 꼬리표(Tag value)와 메모가 다른 값과 같은 13px,
+ * 칩이 서도 줄이 32px 그대로다.
  * ★고치는 줄은 칩 한 줄이다★(같은 날 사용자 「닫기와 답 지우기 이 UXUI가 어색해」) — 그전에는 칩 밑에 줄이 하나 더 서서 테두리 있는
  * 「닫기」가 고르는 칩처럼 읽히고, 「답 지우기」는 그 줄의 오른쪽 끝(넓은 화면에서 칩과 1,000px 떨어짐)에 홀로 섰다. 지금은 칩 줄 끝에
  * 테두리 없는 「취소 · 답 지우기」(Clear chip — 칩과 같은 높이)이고, Esc · 바깥 누르기로도 닫힌다(적다 만 메모가 있으면 바깥 누르기는
  * 두고, Esc · 취소는 버린다). 메모가 있는 답을 열면 메모 칸이 그 글로 같이 열린다 — 그전에는 칩만 서서 적어 둔 메모가 안 보였다.
  * 「답 지우기」는 제안 전까지만 선다(제안 뒤에는 다른 답으로만 고친다 — checkPatch) · 지운 답은 감사기록에 앞뒤 답 · 메모로 남는다.
- * ★어긋나는 답★(같은 날 — clashesOf)은 「없다」 쪽 줄의 답 뒤에 노란 「어긋남」 + 상대 번호 · 확인할 것(「4번 집합건물 — 관리단 결의 확인」).
+ * ★어긋나는 답★(같은 날 — clashesOf)은 「없다」 쪽 줄의 답 밑에 한 줄씩 노란 「어긋남」 + 상대 번호 · 확인할 것(「4번 집합건물 — 관리단 결의 확인」).
+ * 답 뒤에 이어 붙이면 둘이 겹칠 때 한 줄이 화면 끝까지 늘어나 어디까지가 답인지 안 읽혔다.
  */
 export default function SiteChecklist({ site, group, canEdit }: { site: SolarSite; group: CheckGroup; canEdit: boolean }) {
   const items = itemsOf(group);
@@ -34,7 +39,7 @@ export default function SiteChecklist({ site, group, canEdit }: { site: SolarSit
   return (
     <div>
       <GroupHead title={CHECK_GROUP_LABEL[group]} meta={[`${done}/${items.length}`, canEdit && lock].filter(Boolean).join(' · ')} />
-      <dl className="mt-2 grid gap-x-4 gap-y-2.5 sm:grid-cols-[14rem_1fr]">
+      <dl className={`mt-1 ${FACTS_DL}`}>
         {items.map((item) => (
           <CheckRow
             key={item.key}
@@ -111,11 +116,11 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
     const group = rowRef.current?.querySelector('[role=group]');
     (group?.querySelector<HTMLButtonElement>('button[aria-pressed=true]') ?? group?.querySelector<HTMLButtonElement>('button'))?.focus();
   }, [open]);
-  // 칩이 걷히면 값(연필) 단추로 — 취소 · Esc · 저장한 뒤
+  // 칩이 걷히면 값(연필) 단추로 — 취소 · Esc · 저장한 뒤(그때 값 칸의 단추는 그것 하나다)
   useEffect(() => {
     if (choosing || !backFocus.current) return;
     backFocus.current = false;
-    rowRef.current?.querySelector<HTMLButtonElement>(':scope > dd > button')?.focus();
+    rowRef.current?.querySelector<HTMLButtonElement>('dd button')?.focus();
   }, [choosing]);
 
   return (
@@ -129,13 +134,15 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
         }
       }}
     >
-      {/* 칩이 선 줄은 이름을 칩 글자 줄에 맞춘다(칩은 py-1.5) — 답 줄은 이름 · 꼬리표 · 메모가 다 12px 라 위끝이 같다 */}
-      <dt className={`${TEXT.label} ${choosing ? 'sm:pt-1.5' : ''}`}>
-        <span className="tabular-nums">{itemNo(item)}.</span> {item.label}
+      {/* 줄은 32px — 칩(32px)이 서도 답(꼬리표 · 메모)이 서도 높이가 같다(./facts) */}
+      <dt className={FACT_DT}>
+        <span>
+          <span className="tabular-nums">{itemNo(item)}.</span> {item.label}
+        </span>
       </dt>
-      <dd className="min-w-0 text-small text-slate-800">
+      <dd className={FACT_DD}>
         {choosing ? (
-          <div className="grid gap-2">
+          <div className="grid w-full gap-2">
             {/* 칩 줄 끝의 「취소 · 답 지우기」는 테두리 없는 글자다 — 테두리가 있으면 고르는 칩 하나로 읽힌다.
                 취소가 칩 쪽, 답 지우기가 바깥쪽(되돌리기 쉬운 것을 손 가까이 — 규칙 8 · 지운 답은 감사기록에 남는다) */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -180,9 +187,10 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
               )}
             </div>
             {picked?.note && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2">
+                {/* 메모는 200자까지 — 320px 칸은 한 문장도 다 안 보였다. 값 칸 폭을 쓰되 한 줄로 읽히는 폭(36rem)까지 */}
                 <input
-                  className={`${FIELD_BASE} w-full sm:w-80`}
+                  className={`${FIELD_BASE} w-full min-w-0 sm:w-auto sm:max-w-xl sm:flex-1`}
                   maxLength={CHECK_NOTE_MAX}
                   value={note}
                   placeholder={picked.note}
@@ -210,7 +218,7 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
             )}
           </div>
         ) : has ? (
-          <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <div className={FACT_FLOW}>
             {editable ? (
               <EditValue label={item.label} onClick={start}>
                 <AnswerView item={item} value={value!} />
@@ -218,16 +226,16 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
             ) : (
               <AnswerView item={item} value={value!} />
             )}
-            {/* 어긋남 — 고치는 값(연필) 밖에 둔다: 이 답을 고치라는 말이 아니라 상대 번호와 같이 보라는 말이다 */}
+            {/* 어긋남 — 답 밑에 한 줄씩, 고치는 값(연필) 밖에 둔다: 이 답을 고치라는 말이 아니라 상대 번호와 같이 보라는 말이다 */}
             {clashes.map((c) => (
-              <span key={c.other} className="inline-flex items-baseline gap-1.5">
-                <Tag size="small" tone="warn">
+              <p key={c.other} className="mt-1 flex flex-wrap items-center gap-x-2">
+                <Tag size="value" tone="warn">
                   어긋남
                 </Tag>
                 <span className="text-slate-700">{c.text}</span>
-              </span>
+              </p>
             ))}
-          </span>
+          </div>
         ) : (
           <Empty kind="miss" />
         )}
@@ -244,13 +252,14 @@ function AnswerView({ item, value }: { item: CheckItem; value: CheckAnswer }) {
   // 걸리는 답(노랑 · 빨강)만 색 — 통과 · 정보는 회색 꼬리표(머리 주석)
   const tone = optionOf(item, value.answer)?.tone;
   const flag = tone === 'warn' || tone === 'stop' ? tone : null;
+  // 꼬리표 뒤에 메모가 글처럼 흐른다 — 길면 꼬리표 밑으로 접힌다(flex 로 두면 꼬리표가 두 줄 메모의 가운데에 떴다)
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <Tag size="small" tone={flag ?? 'mute'}>
+    <span>
+      <Tag size="value" tone={flag ?? 'mute'}>
         {value.answer}
         {flag && <span className="sr-only"> — {FLAG_SAY[flag]}</span>}
       </Tag>
-      {value.note && <span className="whitespace-pre-line">{value.note}</span>}
+      {value.note && <span className="ml-2 whitespace-pre-line">{value.note}</span>}
     </span>
   );
 }

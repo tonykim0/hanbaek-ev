@@ -260,19 +260,19 @@ export default function DesignPage() {
           </Part>
 
           <Part label="꼬리표 · 값">
-            <span className="inline-flex items-baseline gap-2 text-small text-slate-800">
+            <span className="inline-flex items-center gap-2 text-base text-slate-800">
               <span className={TEXT.label}>임대인 구분</span>
-              <Tag size="small" tone="warn">비영리법인</Tag>
+              <Tag size="value" tone="warn">비영리법인</Tag>
             </span>
-            <span className="inline-flex items-baseline gap-2 text-small text-slate-800">
+            <span className="inline-flex items-center gap-2 text-base text-slate-800">
               <span className={TEXT.label}>집합건물</span>
-              <Tag size="small">아님</Tag>
+              <Tag size="value">아님</Tag>
             </span>
-            <span className="inline-flex items-baseline gap-2 text-small text-slate-800">
-              <Tag size="small" tone="stop">있음</Tag>
+            <span className="inline-flex items-center gap-2 text-base text-slate-800">
+              <Tag size="value" tone="stop">있음</Tag>
               옥탑 무단 증축
             </span>
-            <span className="text-tiny text-slate-500">꼬리표가 곧 값인 자리(size small · 12px) — 통과는 회색, 걸리는 답만 색</span>
+            <span className="text-tiny text-slate-500">꼬리표가 곧 값인 자리(size value · 13px — 값 글자와 같다) — 통과는 회색, 걸리는 답만 색</span>
           </Part>
 
           {/* 메뉴 이름 바로 뒤의 건수 — 사이드바 할 일 · 상단 바 안 읽은 공지 · 알림이 이 하나다(2026-11-10) */}

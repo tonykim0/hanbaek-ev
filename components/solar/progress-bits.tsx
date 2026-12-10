@@ -31,8 +31,13 @@ export function StageBadge({ stage, size = 'md' }: { stage: Stage; size?: 'md' |
   );
 }
 
-export function ResultTag({ result }: { result: SurveyResult | null }) {
-  return result ? <Tag tone={RESULT_TONE[result]}>{result}</Tag> : null;
+/** size value — 값 칸(② 실사 결과)에 설 때. 머리말 · 접힌 한 줄 · 보드 카드는 tiny */
+export function ResultTag({ result, size }: { result: SurveyResult | null; size?: 'value' }) {
+  return result ? (
+    <Tag tone={RESULT_TONE[result]} size={size}>
+      {result}
+    </Tag>
+  ) : null;
 }
 
 /** 「120.5 kW」 */

@@ -20,7 +20,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useAction } from '@/lib/use-action';
-import { Btn, Choice, EditValue, Empty, Err, FIELD, GroupHead, Tag, TEXT } from '@/components/ui';
+import { Btn, EditValue, Empty, Err, FIELD, GroupHead, Tag, TEXT } from '@/components/ui';
 import { DatePicker } from '@/components/DatePicker';
 import { dayLabel } from '@/components/site-survey/bits';
 import { NOTIFICATIONS_CHANGED } from '@/lib/notify-events';
@@ -159,11 +159,15 @@ export function NoteThread({
             className={`${FIELD} resize-y leading-relaxed`}
           />
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            {/* 지금 상황으로 남길지 — 고르면 확인할 날을 고를 칸이 선다(비워도 된다) */}
+            {/*
+              * 지금 상황으로 남길지 — 체크 칸이다(2026-12-10 사용자 「best practice 맞아?」). 처음엔 「남기기」 앞의 테두리 칩이라 남기는
+              * 단추가 둘(「지금 상황으로」 · 「남기기」)로 읽혔다. 고르면 확인할 날을 고를 칸이 선다(비워도 된다) — 남기는 단추는 하나다.
+              */}
             {now && (
-              <Choice on={asNow} onClick={() => setAsNow(!asNow)}>
-                지금 상황으로
-              </Choice>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-small font-bold text-slate-700">
+                <input type="checkbox" checked={asNow} onChange={(e) => setAsNow(e.target.checked)} className="h-4 w-4 accent-brand-600" />
+                지금 상황으로 올리기
+              </label>
             )}
             {now && asNow && <DatePicker ariaLabel="확인할 날" value={due} onChange={setDue} empty="확인할 날" size="sm" />}
             <Btn size="sm" disabled={!body.trim()} busy={busy} busyLabel="남기는 중…" onClick={save}>

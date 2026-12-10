@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { DatePicker } from '@/components/DatePicker';
-import { Btn, Choice, EditValue, Empty, Err, FIELD, FIELD_BASE, GroupHead, HR, TEXT } from '@/components/ui';
+import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD, FIELD_BASE, HR, TEXT } from '@/components/ui';
 import { today } from '@/lib/date';
 import {
   BUILD_STEPS, doneOf, NOTE_MAX, sectionsOf, stageOf, SURVEY_RESULTS,
@@ -11,7 +11,8 @@ import {
 import { checkGate, flagsOf, type CheckGroup } from '@/lib/solar/checklist';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
-import PlatformPick, { type PlatformValue } from './PlatformPick';
+import PlatformPick, { PICK_LABEL, type PlatformValue } from './PlatformPick';
+import { Facts, FACT_FLOW, Row } from './facts';
 import Fold from './Fold';
 import { clip, dayLabel, FoldSummary, kwLabel, ResultTag } from './progress-bits';
 import SiteChecklist from './SiteChecklist';
@@ -54,19 +55,6 @@ function useStep(siteId: string) {
   return { ...act, send };
 }
 
-function Facts({ children }: { children: ReactNode }) {
-  return <dl className="grid grid-cols-[7rem_1fr] items-baseline gap-x-4 gap-y-2.5">{children}</dl>;
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="contents">
-      <dt className={TEXT.label}>{label}</dt>
-      <dd className={`${TEXT.body} min-w-0`}>{children}</dd>
-    </div>
-  );
-}
-
 const Req = () => <span className="ml-1 text-red-700">*</span>;
 
 /** 용량 칸의 글 → 수 — 비었거나 0 이하면 null */
@@ -101,7 +89,7 @@ function DateValue({
     );
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-2">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       <DatePicker
         ariaLabel={label}
         value={value}
@@ -114,9 +102,9 @@ function DateValue({
         }}
       />
       {open && (
-        <Btn kind="quiet" size="sm" disabled={busy} onClick={() => setOpen(false)}>
-          닫기
-        </Btn>
+        <Clear size="chip" disabled={busy} onClick={() => setOpen(false)}>
+          취소
+        </Clear>
       )}
     </span>
   );
@@ -152,7 +140,49 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
       <div className="mt-3 grid gap-4">
         <Facts>
           <Row label="실사 협력사">
-            {assignable && !picking ? (
+            {assignable && picking ? (
+              // 고르는 칩이 그 줄 안에서 열린다 — 끝에 테두리 없는 「취소 · 지정 취소」(체크리스트의 고치는 줄과 같은 꼴)
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div role="group" aria-label="실사 협력사" className="flex flex-wrap gap-1.5">
+                  {(orgs ?? []).map((o) => (
+                    <Choice
+                      key={o}
+                      on={s.surveyOrg === o}
+                      disabled={step.busy}
+                      onClick={async () => {
+                        if (o === s.surveyOrg) return setPicking(false);
+                        if (await step.send({ action: 'assign', org: o }, '실사 협력사를 배정하지 못했습니다.')) setPicking(false);
+                      }}
+                    >
+                      {o}
+                    </Choice>
+                  ))}
+                  {(orgs ?? []).length === 0 && <Empty kind="miss" label="태양광 참여 협력사 0곳" />}
+                </div>
+                <span className="inline-flex items-center sm:ml-1">
+                  <Clear size="chip" disabled={step.busy} onClick={() => setPicking(false)}>
+                    취소
+                  </Clear>
+                  {s.surveyOrg && (
+                    <>
+                      <span aria-hidden className="text-slate-300">
+                        ·
+                      </span>
+                      <Clear
+                        size="chip"
+                        disabled={step.busy}
+                        onClick={async () => {
+                          if (await step.send({ action: 'assign', org: null }, '지정을 취소하지 못했습니다.')) setPicking(false);
+                        }}
+                      >
+                        지정 취소
+                      </Clear>
+                    </>
+                  )}
+                </span>
+                {s.surveyDate && <span className={TEXT.meta}>바꾸면 잡힌 실사일이 걷힙니다</span>}
+              </div>
+            ) : assignable ? (
               <EditValue
                 label="실사 협력사"
                 empty={!s.surveyOrg}
@@ -175,55 +205,8 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
               onSave={(date) => step.send({ action: 'schedule', date }, '실사일을 적지 못했습니다.')}
             />
           </Row>
-        </Facts>
-
-        {picking && (
-          <div className="grid gap-2">
-            <div role="group" aria-label="실사 협력사" className="flex flex-wrap gap-1.5">
-              {(orgs ?? []).map((o) => (
-                <Choice
-                  key={o}
-                  on={s.surveyOrg === o}
-                  disabled={step.busy}
-                  onClick={async () => {
-                    if (o === s.surveyOrg) return setPicking(false);
-                    if (await step.send({ action: 'assign', org: o }, '실사 협력사를 배정하지 못했습니다.')) setPicking(false);
-                  }}
-                >
-                  {o}
-                </Choice>
-              ))}
-              {(orgs ?? []).length === 0 && <Empty kind="miss" label="태양광 참여 협력사 0곳" />}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {s.surveyOrg && (
-                <Btn
-                  kind="undo"
-                  size="sm"
-                  disabled={step.busy}
-                  onClick={async () => {
-                    if (await step.send({ action: 'assign', org: null }, '지정을 취소하지 못했습니다.')) setPicking(false);
-                  }}
-                >
-                  지정 취소
-                </Btn>
-              )}
-              <Btn kind="quiet" size="sm" disabled={step.busy} onClick={() => setPicking(false)}>
-                닫기
-              </Btn>
-              {s.surveyDate && <span className={TEXT.meta}>바꾸면 잡힌 실사일이 걷힙니다</span>}
-            </div>
-          </div>
-        )}
-
-        <HR />
-        <div>
-          <GroupHead
-            title="실사 결과"
-            meta={s.surveyedAt ? `${dayLabel(s.surveyedAt)} 올림` : undefined}
-            action={can.result && surveyed && resultLocked ? <span className={TEXT.meta}>{s.proposedAt ? '제안 뒤 잠김' : '계약 실패 — 잠김'}</span> : undefined}
-          />
-          <div className={`mt-2 ${TEXT.body}`}>
+          {/* 실사 결과도 같은 목록의 한 줄이다 — 따로 선 덩이(묶음 머리 + 값)로 두면 한 카드에 이름 · 값의 꼴이 둘이 된다 */}
+          <Row label="실사 결과">
             {formOpen ? (
               <ResultForm
                 s={s}
@@ -237,12 +220,16 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
                 onClose={surveyed ? () => setEditing(false) : undefined}
               />
             ) : surveyed ? (
-              <ResultView s={s} onEdit={recordable ? () => setEditing(true) : undefined} />
+              <ResultView
+                s={s}
+                onEdit={recordable ? () => setEditing(true) : undefined}
+                locked={can.result && resultLocked ? (s.proposedAt ? '제안 뒤 잠김' : '계약 실패 — 잠김') : null}
+              />
             ) : (
               <Empty kind="wait" label={s.surveyDate ? undefined : '실사일 잡은 뒤'} />
             )}
-          </div>
-        </div>
+          </Row>
+        </Facts>
 
         <HR />
         <SiteChecklist site={s} group="survey" canEdit={can.check.survey} />
@@ -255,16 +242,16 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
   );
 }
 
-function ResultView({ s, onEdit }: { s: SolarSite; onEdit?: () => void }) {
+function ResultView({ s, onEdit, locked }: { s: SolarSite; onEdit?: () => void; locked: string | null }) {
   const head = (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <ResultTag result={s.surveyResult} />
+      <ResultTag result={s.surveyResult} size="value" />
       {s.surveyKw !== null && <b className="font-bold tabular-nums text-slate-800">{kwLabel(s.surveyKw)}</b>}
     </span>
   );
   return (
-    <div className="grid gap-1.5">
-      <p>
+    <div className={FACT_FLOW}>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {onEdit ? (
           <EditValue label="실사 결과" onClick={onEdit}>
             {head}
@@ -272,8 +259,10 @@ function ResultView({ s, onEdit }: { s: SolarSite; onEdit?: () => void }) {
         ) : (
           head
         )}
+        {s.surveyedAt && <span className={TEXT.meta}>{dayLabel(s.surveyedAt)} 올림</span>}
+        {locked && <span className={TEXT.meta}>{locked}</span>}
       </p>
-      {s.surveyNote && <p className={`whitespace-pre-line ${TEXT.body}`}>{s.surveyNote}</p>}
+      {s.surveyNote && <p className="mt-1 whitespace-pre-line">{s.surveyNote}</p>}
     </div>
   );
 }
@@ -305,7 +294,7 @@ function ResultForm({
   const expectedKw = s.expectedKw;
 
   return (
-    <div className="grid gap-3">
+    <div className="grid w-full gap-3">
       <div role="group" aria-label="실사 결과" className="flex flex-wrap gap-1.5">
         {SURVEY_RESULTS.map((r) => (
           <Choice key={r} on={result === r} disabled={busy} onClick={() => setResult(r)}>
@@ -463,9 +452,9 @@ function ContractSection({ s, can, stage, done }: { s: SolarSite; can: ProgressC
             />
           </Row>
           {s.failedAt && (
-            <Row label="계약 실패">
+            <Row label="계약 실패" flow>
               <span className="font-bold text-slate-800">{dayLabel(s.failedAt)}</span>
-              {s.failReason && <span className="mt-0.5 block whitespace-pre-line">{s.failReason}</span>}
+              {s.failReason && <span className="mt-1 block">{s.failReason}</span>}
             </Row>
           )}
         </Facts>
@@ -543,14 +532,15 @@ function ProposeForm({
   // 처음 제안은 체크리스트 13개가 다 차야 한다(progressPatch 와 같다) — 위의 ①② 에 있으니 그것이 먼저 걸리는 까닭이다
   const gate = s.proposedAt ? null : checkGate(s.checklist);
   const block = gate ?? (!pick.partner || !pick.product ? '사업자 · 상품 미선택 — 제안 불가' : null);
+  // 제안일 · 단추도 사업자 이름 칸(PICK_LABEL) 뒤에 선다 — 칩 · 달력 · 단추가 한 세로줄
   return (
-    <div className="grid gap-3">
+    <div className="grid w-full gap-1.5">
       <PlatformPick value={pick} disabled={busy} label="제안할 사업자 · 상품" onChange={setPick} />
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={TEXT.label}>제안일</span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={`${PICK_LABEL} ${TEXT.label}`}>제안일</span>
         <DatePicker ariaLabel="제안일" value={date} disabled={busy} onChange={(v) => setDate(v ?? today())} />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 sm:pl-[6.375rem]">
         <Btn
           disabled={!!block}
           busy={busy}
@@ -590,7 +580,7 @@ function ContractForm({
   const [kw, setKw] = useState(s.contractKw !== null ? String(s.contractKw) : s.surveyKw !== null ? String(s.surveyKw) : '');
   const block = !date ? '계약일 미선택 — 적을 수 없음' : kwOf(kw) === null ? '계약 용량 미입력 — 적을 수 없음' : null;
   return (
-    <div className="grid gap-3">
+    <div className="grid w-full gap-3">
       <div className="flex flex-wrap items-end gap-4">
         <div className="grid gap-1.5">
           <span className={TEXT.label}>

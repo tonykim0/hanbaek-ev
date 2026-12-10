@@ -319,12 +319,13 @@ export function Badge({
 }
 
 /**
- * 꼬리표 크기 둘 — tiny(11px · 기본) 는 글 곁에 붙는 꼬리표, small(12px) 는 꼬리표가 곧 값인 자리(2026-12-10 태양광 체크리스트의 답 —
- * 사용자 「폰트랑 사이즈도 다 맞춰줘」: 칸 이름 · 고르는 칩 · 메모가 12px 인데 답만 11px 이었다). 높이는 leading-tight 로 지킨다.
+ * 꼬리표 크기 둘 — tiny(11px · 기본) 는 글 곁에 붙는 꼬리표, value(13px) 는 꼬리표가 곧 값인 자리 — 값 칸의 글(TEXT.body)과 같은 크기다
+ * (2026-12-10 태양광 체크리스트의 답 · 실사 결과 · 부지 검토 판정). 처음엔 12px(small)로 맞췄다가 같은 카드의 다른 값(13px)과 갈렸다 —
+ * 사용자 「폰트랑 사이즈도 다 맞춰줘」 → 「뭔가 맞지 않고 어색해」. 높이는 leading-tight 로 지킨다(약 20px — 값 줄 32px 안에 든다).
  */
 const TAG_SIZE = {
   tiny: 'px-1.5 text-tiny',
-  small: 'px-2 text-small',
+  value: 'px-2 text-base',
 };
 
 export function Tag({ tone = 'mute', size = 'tiny', children }: { tone?: Tone; size?: keyof typeof TAG_SIZE; children: ReactNode }) {
