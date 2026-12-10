@@ -15,7 +15,8 @@ import { useAction } from '@/lib/use-action';
  *
  * 답이 빈 항목은 칩이 곧장 선다(그것이 지금 할 일 — 실사일 칸과 같은 꼴) · 답한 항목은 값을 눌러야 칩이 열린다(화면 규칙 4). 칩을 누르면
  * 곧 저장된다 — 메모 칸이 있는 답(「있음」이면 무엇이 있는지)만 메모 칸과 「저장」이 선다. 빈 답은 「미지정」(넣어야 하는 값 · 규칙 10).
- * ★걸리는 답만 꼬리표로 짚는다★(노랑 · 빨강) — 통과하는 답은 글자다. 다 초록으로 칠하면 짚은 것이 안 보인다.
+ * ★답은 모두 꼬리표다★(2026-12-10 사용자 「어떤건 그냥 폰트이고, 어떤건 태그같은거야. 통일해줘」 — 처음엔 걸리는 답만 꼬리표였다) —
+ * 색이 뜻을 가른다: 통과 초록 · 정보 회색 · 걸림 노랑 · 막힘 빨강(선택지의 tone). 같은 화면의 실사 결과 꼬리표와 같은 꼴이다.
  * 지우기는 반대쪽 끝(규칙 8)이고 제안 전까지만 선다(제안 뒤에는 다른 답으로만 고친다 — checkPatch).
  */
 export default function SiteChecklist({ site, group, canEdit }: { site: SolarSite; group: CheckGroup; canEdit: boolean }) {
@@ -139,10 +140,11 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
 }
 
 function AnswerView({ item, value }: { item: CheckItem; value: CheckAnswer }) {
-  const tone = optionOf(item, value.answer)?.tone ?? null;
+  // 선택지의 뜻 그대로 — 통과 초록 · 정보(개인 · 법인 · 해당없음) 회색 · 걸림 노랑 · 막힘 빨강. 실사 결과(ResultTag)와 같은 꼬리표다
+  const tone = optionOf(item, value.answer)?.tone ?? 'mute';
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      {tone === 'warn' || tone === 'stop' ? <Tag tone={tone}>{value.answer}</Tag> : <b className="font-bold text-slate-800">{value.answer}</b>}
+      <Tag tone={tone}>{value.answer}</Tag>
       {value.note && <span className="whitespace-pre-line">{value.note}</span>}
     </span>
   );
