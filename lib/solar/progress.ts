@@ -16,6 +16,7 @@
  * 협력사에게 열 때는 ACTION_SIDE 한 곳을 고치면 차례도 따라간다).
  * 순수 모듈이다 — 화면(단추 · 차례)과 저장소(lib/data/solar-sites)가 같은 판정을 본다.
  */
+import { dayOf } from '@/lib/date';
 import type { Role } from '@/lib/roles';
 import { checkGate, missingOf, type Checklist } from './checklist';
 import type { SiteKind } from './sites';
@@ -168,7 +169,8 @@ export function stageSince(p: SiteProgress & { createdAt: string }): string {
     case '실사 예정':
       return p.surveyDate!;
     default:
-      return p.createdAt.slice(0, 10);
+      // 접수 시각(UTC 문자열)을 한국 날짜로 — 앞 열 자를 자르면 한국 0~9시에 접수한 현장이 하루 일찍 접수한 것이 됐다(「1일 경과」)
+      return dayOf(new Date(p.createdAt));
   }
 }
 

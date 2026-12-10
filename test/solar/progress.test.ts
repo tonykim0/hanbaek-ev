@@ -91,6 +91,8 @@ describe('칸은 적힌 일에서 셈한다', () => {
 
   it('칸에 들어온 날 — 실사 예정은 실사일, 상담 접수는 접수한 날(한국 날짜가 아니라 저장된 날의 앞 열 자)', () => {
     expect(stageSince(site())).toBe('2026-12-01');
+    // 접수 시각은 한국 날짜로 — 한국 12월 11일 01:20 은 UTC 로 12월 10일이다(앞 열 자를 자르면 「1일 경과」)
+    expect(stageSince({ ...site(), createdAt: '2026-12-10T16:20:00.000Z' })).toBe('2026-12-11');
     expect(stageSince(scheduled)).toBe('2026-12-10');
     expect(stageSince(surveyed)).toBe('2026-12-05');
     expect(stageSince(handed)).toBe('2026-12-07');
