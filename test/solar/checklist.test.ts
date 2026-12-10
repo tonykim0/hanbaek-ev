@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  answered, answerText, CHECK_ITEMS, CHECK_SIDE, checkGate, checkInputOf, checkLock, checkPatch, flagsOf, itemNo, itemsOf, missingOf,
+  answered, answerText, CHECK_ITEMS, CHECK_SIDE, checkGate, checkInputOf, checkLock, checkPatch, CLASH_RULES, clashesOf, flagsOf, itemNo, itemsOf, missingOf,
   type Checklist,
 } from '@/lib/solar/checklist';
 
@@ -114,5 +114,43 @@ describe('flagsOf — 접힌 구간의 꼬리표 (2026-12-10)', () => {
   });
   it('항목마다 짧은 이름이 있다', () => {
     for (const i of CHECK_ITEMS) expect(i.short.trim()).not.toBe('');
+  });
+});
+
+describe('clashesOf — 어긋나는 답 (2026-12-10 「어긋난 답 짚기」)', () => {
+  const ans = (answer: string, note: string | null = null) => ({ answer, note, by: 'x', at: '2026-12-10' });
+  it('의사결정 「필요 없음」인데 집합건물 · 법인 · 비영리법인이면 의사결정 줄에 상대 번호와 확인할 것', () => {
+    expect(clashesOf({ collective: ans('집합건물'), decision: ans('필요 없음') })).toEqual([
+      { key: 'decision', other: 'collective', text: '4번 집합건물 — 관리단 결의 확인' },
+    ]);
+    expect(clashesOf({ lessorType: ans('법인'), decision: ans('필요 없음') })).toEqual([
+      { key: 'decision', other: 'lessorType', text: '1번 법인 — 정관 · 이사회 확인' },
+    ]);
+    expect(clashesOf({ lessorType: ans('비영리법인'), collective: ans('집합건물'), decision: ans('필요 없음') }).map((c) => c.text)).toEqual([
+      '4번 집합건물 — 관리단 결의 확인',
+      '1번 비영리법인 — 주무관청 허가 확인',
+    ]);
+  });
+  it('의사결정을 확보 · 진행 중이면, 개인 · 개인사업자 · 집합건물 아님이면, 한쪽이 비었으면 어긋남이 없다', () => {
+    expect(clashesOf({ collective: ans('집합건물'), decision: ans('확보함', '관리단 결의 11/30') })).toEqual([]);
+    expect(clashesOf({ lessorType: ans('개인사업자'), collective: ans('아님'), decision: ans('필요 없음') })).toEqual([]);
+    expect(clashesOf({ collective: ans('집합건물') })).toEqual([]);
+    expect(clashesOf({ decision: ans('필요 없음') })).toEqual([]);
+    expect(clashesOf(null)).toEqual([]);
+    expect(clashesOf(full)).toEqual([]);
+  });
+  it('지금 선택지에 없는 옛 답은 견주지 않는다', () => {
+    expect(clashesOf({ collective: ans('집합'), decision: ans('필요 없음') })).toEqual([]);
+  });
+  it('접힌 한 줄에는 그 줄이 든 묶음(실사)에만 「의사결정 · 4번과 어긋남」', () => {
+    const list: Checklist = { collective: ans('집합건물'), decision: ans('필요 없음') };
+    expect(flagsOf(list, 'survey')).toEqual([{ key: 'decision:collective', text: '의사결정 · 4번과 어긋남', tone: 'warn' }]);
+    expect(flagsOf(list, 'consult')).toEqual([{ key: 'collective', text: '집합건물', tone: 'warn' }]);
+  });
+  it('규칙이 가리키는 항목 · 선택지가 다 있다(선택지 이름을 바꾸면 규칙이 소리 없이 죽는다)', () => {
+    for (const [key, answer] of CLASH_RULES.flatMap((r) => [[r.at, r.is], [r.other, r.otherIs]])) {
+      const item = CHECK_ITEMS.find((i) => i.key === key);
+      expect(item?.options.some((o) => o.label === answer), `${key} · ${answer}`).toBe(true);
+    }
   });
 });

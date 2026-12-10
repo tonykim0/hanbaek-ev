@@ -116,16 +116,52 @@ export function checkGate(list: Checklist | null | undefined): string | null {
 export const checkLock = (p: { handedAt: string | null }): string | null => (p.handedAt ? '사업자 접수 뒤 잠김' : null);
 
 /**
+ * 서로 어긋나는 답 (2026-12-10 사용자 — 고도화 넷 중 「어긋난 답 짚기」를 골랐다). 한 답이 말하는 일을 다른 답이 「없다」고 하면
+ * 그 「없다」 쪽 줄에 노란 「어긋남」과 상대 번호를 단다. ★막지 않는다★(걸리는 답과 같다 — 진행할지는 한백) · 어느 쪽이 틀렸는지는
+ * 모른다 — 그래서 상대 번호를 같이 적는다. 지금은 의사결정(9)이 「필요 없음」인데 그 결정을 부르는 답이 있는 셋이다:
+ * 집합건물(4) → 관리단 결의 · 법인(1) → 정관 · 이사회 · 비영리법인(1) → 주무관청 허가(기본재산 임대). 「필요」라 적지 않고 「확인」이라
+ * 적는다 — 정족수 · 허가 범위는 정관 · 법무가 정한다(머리 주석).
+ * 둘 다 저장된 답만 견준다 — 빈 답 · 지금 선택지에 없는 옛 답은 어긋날 것이 없다. 순수 판정이라 줄(SiteChecklist)과 접힌 한 줄(flagsOf)이
+ * 같이 본다.
+ */
+type ClashRule = { at: string; is: string; other: string; otherIs: string; check: string };
+export const CLASH_RULES: readonly ClashRule[] = [
+  { at: 'decision', is: '필요 없음', other: 'collective', otherIs: '집합건물', check: '관리단 결의' },
+  { at: 'decision', is: '필요 없음', other: 'lessorType', otherIs: '법인', check: '정관 · 이사회' },
+  { at: 'decision', is: '필요 없음', other: 'lessorType', otherIs: '비영리법인', check: '주무관청 허가' },
+];
+/** 어긋남 하나 — key 는 꼬리표가 서는 항목, other 는 상대 항목 */
+export type CheckClash = { key: string; other: string; text: string };
+
+export function clashesOf(list: Checklist | null | undefined): CheckClash[] {
+  const has = (key: string, answer: string) => {
+    const item = CHECK_ITEMS.find((i) => i.key === key);
+    return !!item && answered(list, item) && list?.[key]?.answer === answer;
+  };
+  return CLASH_RULES.filter((r) => has(r.at, r.is) && has(r.other, r.otherIs)).map((r) => {
+    const other = CHECK_ITEMS.find((i) => i.key === r.other)!;
+    return { key: r.at, other: r.other, text: `${itemNo(other)}번 ${r.otherIs} — ${r.check} 확인` };
+  });
+}
+
+/**
  * 걸리는 답(노랑 · 빨강) — 접힌 구간의 한 줄에 꼬리표로 선다(2026-12-10 「끝난 구간은 한 줄로 접기」). 접힌 동안에는 이 꼬리표가 그 답의
  * 하나뿐인 자리다 — 펼치면 줄마다의 답이 대신 선다(같은 값을 한 화면에 두 번 두지 않는다). 글은 「짧은 이름 + 답」, 답이 곧 이름이면 답만
- * (「집합건물」).
+ * (「집합건물」). 어긋남(clashesOf)도 그 줄이 든 묶음에 「의사결정 · 4번과 어긋남」으로 선다 — 접히면 줄의 꼬리표가 숨어서다.
  */
 export function flagsOf(list: Checklist | null | undefined, group: CheckGroup): { key: string; text: string; tone: 'warn' | 'stop' }[] {
-  return itemsOf(group).flatMap((item) => {
+  const answers = itemsOf(group).flatMap((item) => {
     const o = optionOf(item, list?.[item.key]?.answer);
     if (o?.tone !== 'warn' && o?.tone !== 'stop') return [];
     return [{ key: item.key, text: o.label === item.short ? o.label : `${item.short} ${o.label}`, tone: o.tone }];
   });
+  const clashes = clashesOf(list).flatMap((c) => {
+    const item = CHECK_ITEMS.find((i) => i.key === c.key)!;
+    if (item.group !== group) return [];
+    const other = CHECK_ITEMS.find((i) => i.key === c.other)!;
+    return [{ key: `${c.key}:${c.other}`, text: `${item.short} · ${itemNo(other)}번과 어긋남`, tone: 'warn' as const }];
+  });
+  return [...answers, ...clashes];
 }
 
 /** 감사 기록 · 화면의 한 줄 — 「있음 · 근저당(○○은행)」 */

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD_BASE, GroupHead, Tag, TEXT } from '@/components/ui';
 import {
-  answered, CHECK_GROUP_LABEL, CHECK_NOTE_MAX, checkLock, itemNo, itemsOf, optionOf,
-  type CheckAnswer, type CheckGroup, type CheckItem,
+  answered, CHECK_GROUP_LABEL, CHECK_NOTE_MAX, checkLock, clashesOf, itemNo, itemsOf, optionOf,
+  type CheckAnswer, type CheckClash, type CheckGroup, type CheckItem,
 } from '@/lib/solar/checklist';
 import type { SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
@@ -24,24 +24,32 @@ import { useAction } from '@/lib/use-action';
  * 테두리 없는 「취소 · 답 지우기」(Clear chip — 칩과 같은 높이)이고, Esc · 바깥 누르기로도 닫힌다(적다 만 메모가 있으면 바깥 누르기는
  * 두고, Esc · 취소는 버린다). 메모가 있는 답을 열면 메모 칸이 그 글로 같이 열린다 — 그전에는 칩만 서서 적어 둔 메모가 안 보였다.
  * 「답 지우기」는 제안 전까지만 선다(제안 뒤에는 다른 답으로만 고친다 — checkPatch) · 지운 답은 감사기록에 앞뒤 답 · 메모로 남는다.
+ * ★어긋나는 답★(같은 날 — clashesOf)은 「없다」 쪽 줄의 답 뒤에 노란 「어긋남」 + 상대 번호 · 확인할 것(「4번 집합건물 — 관리단 결의 확인」).
  */
 export default function SiteChecklist({ site, group, canEdit }: { site: SolarSite; group: CheckGroup; canEdit: boolean }) {
   const items = itemsOf(group);
   const done = items.filter((i) => answered(site.checklist, i)).length;
   const lock = checkLock(site);
+  const clashes = clashesOf(site.checklist);
   return (
     <div>
       <GroupHead title={CHECK_GROUP_LABEL[group]} meta={[`${done}/${items.length}`, canEdit && lock].filter(Boolean).join(' · ')} />
       <dl className="mt-2 grid gap-x-4 gap-y-2.5 sm:grid-cols-[14rem_1fr]">
         {items.map((item) => (
-          <CheckRow key={item.key} site={site} item={item} editable={canEdit && !lock} />
+          <CheckRow
+            key={item.key}
+            site={site}
+            item={item}
+            editable={canEdit && !lock}
+            clashes={clashes.filter((c) => c.key === item.key)}
+          />
         ))}
       </dl>
     </div>
   );
 }
 
-function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; editable: boolean }) {
+function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: CheckItem; editable: boolean; clashes: CheckClash[] }) {
   const act = useAction();
   const [open, setOpen] = useState(false);
   // 메모 칸이 있는 답을 고른 채 — 메모를 적고 「저장」을 눌러야 나간다
@@ -202,13 +210,24 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
             )}
           </div>
         ) : has ? (
-          editable ? (
-            <EditValue label={item.label} onClick={start}>
+          <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            {editable ? (
+              <EditValue label={item.label} onClick={start}>
+                <AnswerView item={item} value={value!} />
+              </EditValue>
+            ) : (
               <AnswerView item={item} value={value!} />
-            </EditValue>
-          ) : (
-            <AnswerView item={item} value={value!} />
-          )
+            )}
+            {/* 어긋남 — 고치는 값(연필) 밖에 둔다: 이 답을 고치라는 말이 아니라 상대 번호와 같이 보라는 말이다 */}
+            {clashes.map((c) => (
+              <span key={c.other} className="inline-flex items-baseline gap-1.5">
+                <Tag size="small" tone="warn">
+                  어긋남
+                </Tag>
+                <span className="text-slate-700">{c.text}</span>
+              </span>
+            ))}
+          </span>
         ) : (
           <Empty kind="miss" />
         )}
