@@ -616,6 +616,27 @@ export function payoutUnitOf(
 }
 
 /**
+ * 보는 사람에게 보내는 라인의 대당 금액 셋 — 저장소가 협력사에게 보낼 때 지우는 자리(assemble redactForViewer)가 거친다.
+ *
+ * 자기 쪽(영업 · 시공)만 남기고 마진은 원가를 보는 눈(vis.cost)에만 준다. ★패스스루 현장은 마진이 시공비로 내려간다★
+ * (payoutUnitOf) — 마진을 지운 뒤에 협력사 화면이 payoutUnitOf 로 시공비를 세면 마진이 0 으로 세어져 시공비가 마진만큼
+ * 적게 보였다(2026-12-10 한백 「문래역대우미래사랑3차 — 패스스루인데 20만원이 차감되어서 정산되려고 하네」 — 화두 계정에서
+ * 시공비 100만/기 · 한백 화면 120만/기). 그래서 지우기 전에 시공비 칸에 내려주는 금액을 적는다 — 마진은 그대로 null 이고,
+ * 협력사는 제가 받는 돈만 본다. 두 번 지나도 같다(마진이 null 이면 더할 것이 없다).
+ */
+export function viewerUnitsOf(
+  rule: { salesUnit: number | null; consUnit: number | null; margin: number | null },
+  vis: { sales: boolean; cons: boolean; cost: boolean },
+  passThrough: boolean,
+): { salesUnit: number | null; consUnit: number | null; margin: number | null } {
+  return {
+    salesUnit: vis.sales ? rule.salesUnit : null,
+    consUnit: !vis.cons ? null : vis.cost ? rule.consUnit : payoutUnitOf(rule, '시공비', passThrough),
+    margin: vis.cost ? rule.margin : null,
+  };
+}
+
+/**
  * ★현장 대당 영업비·시공비★ — 이 현장만 케이스와 다른 값을 준다 (한백 지시 2026-10-20 「개별적으로 수정해야 할 케이스가
  * 생기니까 케이스별로 수정 필요」 · 「가감 말고 그냥 130 으로」 · 첫 현장: 군산 더샵 디오션시티 영업비 130만).
  *

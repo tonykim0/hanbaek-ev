@@ -18,7 +18,7 @@ import type {
 } from '@/types/project';
 import { PAYOUT_CATEGORIES, replLabel } from '@/types/project';
 import {
-  adjustEntriesOf, collectionRate, distributionUnit, entryTypeOf, manualAdjustOf, payoutSidesOf, payoutStepGapsOf,
+  adjustEntriesOf, collectionRate, entryTypeOf, manualAdjustOf, payoutSidesOf, payoutStepGapsOf,
   payoutStepsOf, STEP_LABEL, STEP_TONE, surveyShiftOf, triggerLabel, triggerSource, turnkeyUnit,
   claimMonthLabel, safetyFeeApplies, safetyFeeDue, safetyFeeReceiptState, safetyFeeStateOf,
 } from '@/lib/settlement';
@@ -761,12 +761,18 @@ function ContractLines(
                 */}
                 <Money show={vis.sales} value={payoutUnitOf(l.rule, '영업비', passThrough)} />
                 <Money show={vis.cons} value={payoutUnitOf(l.rule, '시공비', passThrough)} />
+                {/*
+                  배포단가 = 내려가는 영업비 + 시공비 — 패스스루면 그것이 턴키다. 마진으로 세지 않는다: 협력사(화두)에게는
+                  마진이 안 가고 마진이 얹힌 시공비가 간다(lib/settlement viewerUnitsOf) — 턴키로 세면 그 칸이 비었다.
+                */}
                 {vis.sales && vis.cons && (
                   <Money
                     show
-                    value={l.rule
-                      ? (passThrough ? turnkeyUnit(l.rule) : distributionUnit(l.rule))
-                      : null}
+                    value={(() => {
+                      const s = payoutUnitOf(l.rule, '영업비', passThrough);
+                      const c = payoutUnitOf(l.rule, '시공비', passThrough);
+                      return s === null || c === null ? null : s + c;
+                    })()}
                   />
                 )}
               </tr>

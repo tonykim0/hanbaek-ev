@@ -10,7 +10,7 @@ import {
   payoutPrerequisiteBlockersOf, payoutUnitOf,
   payoutReleaseOf,
   checkSettlementSteps, payInstallments, payoutStepGapsOf, payoutStepsOf, stepAmounts, stepUnits,
-  settlementRuleIdOf, settlementRuleNameOf, settlementStepsKeyOf, siteRuleOf, triggerLabel, triggerSource, turnkeyUnit,
+  settlementRuleIdOf, settlementRuleNameOf, settlementStepsKeyOf, siteRuleOf, triggerLabel, triggerSource, turnkeyUnit, viewerUnitsOf,
 } from '@/lib/settlement';
 import type { PayoutMilestones, SettlementRule, SettlementStepRule } from '@/types/project';
 
@@ -515,6 +515,45 @@ describe('패스스루 협업사 — 받은 것을 그대로 내려준다', () =
     const qty = 4;
     expect((payoutUnitOf(hec, '영업비', true)! + payoutUnitOf(hec, '시공비', true)!) * qty)
       .toBe(2_300_000 * qty);
+  });
+
+  /*
+   * ★협력사 화면도 같은 금액이다★ (2026-12-10 한백 「문래역대우미래사랑3차 — 패스스루인데 20만원이 차감되어서 정산되려고
+   * 하네」). 저장소가 협력사에게 보낼 때 마진을 지우는데, 그 뒤에 payoutUnitOf 가 마진을 0 으로 세어 화두 계정의 시공비가
+   * 100만/기(5대 500만)로 보였다 — 한백 화면은 120만/기(600만). 그래서 지우기 전에 시공비에 얹는다(viewerUnitsOf).
+   */
+  describe('협력사에게 보내는 금액(viewerUnitsOf)', () => {
+    const 한백 = { sales: true, cons: true, cost: true };
+    const 턴키업체 = { sales: true, cons: true, cost: false };
+    const 시공사 = { sales: false, cons: true, cost: false };
+
+    it('화두(턴키업체)는 마진 없이 마진이 얹힌 시공비를 받는다 — 한백 화면과 같은 금액', () => {
+      const sent = viewerUnitsOf(rule, 턴키업체, true);
+      expect(sent).toEqual({ salesUnit: 1_200_000, consUnit: 1_200_000, margin: null });
+      for (const kind of ['영업비', '시공비'] as const) {
+        expect(payoutUnitOf(sent, kind, true)).toBe(payoutUnitOf(rule, kind, true));
+      }
+      /* 문래역대우미래사랑3차 5대 — 시공비 600만 · 합 1,200만 = 기성(턴키 240만 × 5) */
+      expect(payoutUnitOf(sent, '시공비', true)! * 5).toBe(6_000_000);
+      expect((payoutUnitOf(sent, '영업비', true)! + payoutUnitOf(sent, '시공비', true)!) * 5).toBe(turnkeyUnit(rule)! * 5);
+    });
+
+    it('두 번 지나도 같다 — 마진이 이미 지워졌으면 더할 것이 없다', () => {
+      const once = viewerUnitsOf(rule, 턴키업체, true);
+      expect(viewerUnitsOf(once, 턴키업체, true)).toEqual(once);
+    });
+
+    it('시공비만 보는 계정도 마진이 얹힌 시공비 · 영업비는 안 간다', () => {
+      expect(viewerUnitsOf(rule, 시공사, true)).toEqual({ salesUnit: null, consUnit: 1_200_000, margin: null });
+    });
+
+    it('한백은 케이스 그대로 — 화면이 payoutUnitOf 로 마진을 얹는다', () => {
+      expect(viewerUnitsOf(rule, 한백, true)).toEqual(rule);
+    });
+
+    it('패스스루가 아닌 현장의 협력사는 예전 그대로 — 케이스의 시공비', () => {
+      expect(viewerUnitsOf(rule, 턴키업체, false)).toEqual({ salesUnit: 1_200_000, consUnit: 1_000_000, margin: null });
+    });
   });
 });
 

@@ -34,6 +34,7 @@ import { buildDocContext, DOC_KEYS, evaluateDocs, PROCESS_DOCS, submittedOnOf } 
 import {
   isPassThroughSite, isTurnkeySite, payoutMilestonesOf, payoutUnitOf,
   entryTypeOf, payoutSidesOf, safetyFeeApplies, safetyFeeCollected, settlementForProject, siteRuleOf, surveyShiftOf,
+  viewerUnitsOf,
 } from '@/lib/settlement';
 import { contractStateOf, deriveStage, docsOutsideConsole, stalledDaysSince } from '@/lib/stage';
 import { canEnter, entryOkOf, gateContextOf, nextStatusOf, type GateContext } from '@/lib/process';
@@ -683,9 +684,8 @@ export function redactForViewer(detail: ProjectDetail, vis: Visibility): Project
       ...l,
       rule: l.rule && {
         ...l.rule,
-        salesUnit: vis.sales ? l.rule.salesUnit : null,
-        consUnit: vis.cons ? l.rule.consUnit : null,
-        margin: vis.cost ? l.rule.margin : null,
+        /* 금액 셋 — 패스스루 현장은 마진을 지우기 전에 시공비에 얹는다(lib/settlement viewerUnitsOf) */
+        ...viewerUnitsOf(l.rule, vis, isPassThroughSite(detail.project)),
         /*
          * ★부담 주체도 원가 사정이다★ (한백 지시 2026-09-04, 감사 H5).
          *
