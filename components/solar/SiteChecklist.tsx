@@ -15,8 +15,10 @@ import { useAction } from '@/lib/use-action';
  *
  * 답이 빈 항목은 칩이 곧장 선다(그것이 지금 할 일 — 실사일 칸과 같은 꼴) · 답한 항목은 값을 눌러야 칩이 열린다(화면 규칙 4). 칩을 누르면
  * 곧 저장된다 — 메모 칸이 있는 답(「있음」이면 무엇이 있는지)만 메모 칸과 「저장」이 선다. 빈 답은 「미지정」(넣어야 하는 값 · 규칙 10).
- * ★답은 모두 꼬리표다★(2026-12-10 사용자 「어떤건 그냥 폰트이고, 어떤건 태그같은거야. 통일해줘」 — 처음엔 걸리는 답만 꼬리표였다) —
- * 색이 뜻을 가른다: 통과 초록 · 정보 회색 · 걸림 노랑 · 막힘 빨강(선택지의 tone). 같은 화면의 실사 결과 꼬리표와 같은 꼴이다.
+ * ★답은 모두 꼬리표고, 색은 걸리는 답에만 쓴다★(2026-12-10 사용자 「어떤건 그냥 폰트이고, 어떤건 태그같은거야. 통일해줘」 → 「이게 근데
+ * 최선의 ui야?」 → 「응」) — 통과 · 정보는 회색, 걸림 노랑 · 막힘 빨강. 통과까지 초록이면 같은 「있음」이 줄마다 초록 · 노랑 · 빨강이라
+ * 적록색약에게 갈리지 않고, 대부분 초록이라 짚을 것이 덜 튄다(검수는 예외를 짚는다). 접힌 구간의 한 줄도 걸리는 답만 꼬리표다(flagsOf).
+ * ★한 줄의 글자는 다 12px 다★(같은 날 「폰트랑 사이즈도 다 맞춰줘」) — 칸 이름(TEXT.label) · 답 꼬리표(Tag small) · 메모 · 고르는 칩 · 「미지정」.
  * 지우기는 반대쪽 끝(규칙 8)이고 제안 전까지만 선다(제안 뒤에는 다른 답으로만 고친다 — checkPatch).
  */
 export default function SiteChecklist({ site, group, canEdit }: { site: SolarSite; group: CheckGroup; canEdit: boolean }) {
@@ -64,11 +66,11 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
   const on = pick ?? (has ? value!.answer : null);
   return (
     <div className="contents">
-      {/* 칩이 선 줄은 이름을 칩 글자 줄에 맞춘다(칩은 py-1.5) — 답 글자 줄은 그대로 */}
-      <dt className={`${TEXT.label} ${choosing ? 'sm:pt-1.5' : 'sm:pt-0.5'}`}>
+      {/* 칩이 선 줄은 이름을 칩 글자 줄에 맞춘다(칩은 py-1.5) — 답 줄은 이름 · 꼬리표 · 메모가 다 12px 라 위끝이 같다 */}
+      <dt className={`${TEXT.label} ${choosing ? 'sm:pt-1.5' : ''}`}>
         <span className="tabular-nums">{itemNo(item)}.</span> {item.label}
       </dt>
-      <dd className={`${TEXT.body} min-w-0`}>
+      <dd className="min-w-0 text-small text-slate-800">
         {choosing ? (
           <div className="grid gap-2">
             <div role="group" aria-label={item.label} className="flex flex-wrap gap-1.5">
@@ -109,12 +111,12 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
             )}
             {(has || pick) && (
               <div className="flex flex-wrap items-center gap-2">
-                <Btn kind="quiet" size="sm" disabled={act.busy} onClick={close}>
+                <Btn kind="quiet" disabled={act.busy} onClick={close}>
                   {has ? '닫기' : '취소'}
                 </Btn>
                 {has && !site.proposedAt && (
                   <span className="ml-auto">
-                    <Btn kind="undo" size="sm" disabled={act.busy} onClick={() => void send(null)}>
+                    <Btn kind="undo" disabled={act.busy} onClick={() => void send(null)}>
                       답 지우기
                     </Btn>
                   </span>
@@ -139,12 +141,19 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
   );
 }
 
+/** 걸리는 답의 뜻 — 색을 못 보는 화면 읽기에 붙여 읽힌다 */
+const FLAG_SAY = { warn: '확인 필요', stop: '위험' } as const;
+
 function AnswerView({ item, value }: { item: CheckItem; value: CheckAnswer }) {
-  // 선택지의 뜻 그대로 — 통과 초록 · 정보(개인 · 법인 · 해당없음) 회색 · 걸림 노랑 · 막힘 빨강. 실사 결과(ResultTag)와 같은 꼬리표다
-  const tone = optionOf(item, value.answer)?.tone ?? 'mute';
+  // 걸리는 답(노랑 · 빨강)만 색 — 통과 · 정보는 회색 꼬리표(머리 주석)
+  const tone = optionOf(item, value.answer)?.tone;
+  const flag = tone === 'warn' || tone === 'stop' ? tone : null;
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-1">
-      <Tag tone={tone}>{value.answer}</Tag>
+      <Tag size="small" tone={flag ?? 'mute'}>
+        {value.answer}
+        {flag && <span className="sr-only"> — {FLAG_SAY[flag]}</span>}
+      </Tag>
       {value.note && <span className="whitespace-pre-line">{value.note}</span>}
     </span>
   );

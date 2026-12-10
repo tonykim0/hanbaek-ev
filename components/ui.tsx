@@ -318,9 +318,18 @@ export function Badge({
   );
 }
 
-export function Tag({ tone = 'mute', children }: { tone?: Tone; children: ReactNode }) {
+/**
+ * 꼬리표 크기 둘 — tiny(11px · 기본) 는 글 곁에 붙는 꼬리표, small(12px) 는 꼬리표가 곧 값인 자리(2026-12-10 태양광 체크리스트의 답 —
+ * 사용자 「폰트랑 사이즈도 다 맞춰줘」: 칸 이름 · 고르는 칩 · 메모가 12px 인데 답만 11px 이었다). 높이는 leading-tight 로 지킨다.
+ */
+const TAG_SIZE = {
+  tiny: 'px-1.5 text-tiny',
+  small: 'px-2 text-small',
+};
+
+export function Tag({ tone = 'mute', size = 'tiny', children }: { tone?: Tone; size?: keyof typeof TAG_SIZE; children: ReactNode }) {
   return (
-    <span className={`${PILL} rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-bold ${BADGE[tone]}`}>{children}</span>
+    <span className={`${PILL} rounded-tag py-0.5 leading-tight font-bold ${TAG_SIZE[size]} ${BADGE[tone]}`}>{children}</span>
   );
 }
 
