@@ -15,13 +15,15 @@ const full: Checklist = Object.fromEntries(
 );
 
 describe('항목', () => {
-  it('열셋 — 상담 7개(담당 협력사) · 실사 6개(실사 협력사), 번호는 그 차례 · 열쇠와 선택지가 겹치지 않는다', () => {
+  it('열셋 — 상담 12개(담당 협력사 · 실사 전에) · 실사 1개(지붕 상태 · 실사 협력사), 번호는 그 차례 · 열쇠와 선택지가 겹치지 않는다', () => {
     expect(CHECK_ITEMS.length).toBe(13);
-    expect(itemsOf('consult').length).toBe(7);
-    expect(itemsOf('survey').length).toBe(6);
-    // 상담이 먼저 — 번호가 화면 · 대화의 「3번」이다
-    expect(CHECK_ITEMS.map((i) => i.group)).toEqual([...Array(7).fill('consult'), ...Array(6).fill('survey')]);
-    expect(itemNo(itemsOf('survey')[0])).toBe(8);
+    expect(itemsOf('consult').length).toBe(12);
+    // 현장에 가야 아는 것은 지붕 상태뿐 — 등기부 · 의사결정 · 위반건축물 · 도면 · 화재보험은 서류 · 고객(2026-12-10 밤 상담으로 옮겼다)
+    expect(itemsOf('survey').map((i) => i.key)).toEqual(['roof']);
+    // 상담이 먼저 — 번호가 화면 · 대화의 「3번」이다. 의사결정은 9번 그대로, 지붕 상태는 13번
+    expect(CHECK_ITEMS.map((i) => i.group)).toEqual([...Array(12).fill('consult'), 'survey']);
+    expect(itemNo(CHECK_ITEMS.find((i) => i.key === 'decision')!)).toBe(9);
+    expect(itemNo(itemsOf('survey')[0])).toBe(13);
     expect(new Set(CHECK_ITEMS.map((i) => i.key)).size).toBe(13);
     for (const i of CHECK_ITEMS) expect(new Set(i.options.map((o) => o.label)).size).toBe(i.options.length);
     expect(CHECK_SIDE).toEqual({ consult: 'owner', survey: 'surveyor' });
@@ -30,7 +32,7 @@ describe('항목', () => {
   it('남은 수 — 지금 선택지에 있는 답만 센다(옛 이름의 답은 다시 묻는다)', () => {
     expect(missingOf({}).length).toBe(13);
     expect(missingOf(full)).toEqual([]);
-    expect(missingOf({}, 'survey').length).toBe(6);
+    expect(missingOf({}, 'survey').length).toBe(1);
     const stale: Checklist = { ...full, roof: { answer: '아주 좋음', note: null, by: 'x', at: '2026-12-01' } };
     expect(answered(stale, CHECK_ITEMS.find((i) => i.key === 'roof')!)).toBe(false);
     expect(missingOf(stale).map((i) => i.key)).toEqual(['roof']);
@@ -142,10 +144,13 @@ describe('clashesOf — 어긋나는 답 (2026-12-10 「어긋난 답 짚기」)
   it('지금 선택지에 없는 옛 답은 견주지 않는다', () => {
     expect(clashesOf({ collective: ans('집합'), decision: ans('필요 없음') })).toEqual([]);
   });
-  it('접힌 한 줄에는 그 줄이 든 묶음(실사)에만 「의사결정 · 4번과 어긋남」', () => {
+  it('접힌 한 줄에는 그 줄이 든 묶음(의사결정 — 상담)에만 「의사결정 · 4번과 어긋남」', () => {
     const list: Checklist = { collective: ans('집합건물'), decision: ans('필요 없음') };
-    expect(flagsOf(list, 'survey')).toEqual([{ key: 'decision:collective', text: '의사결정 · 4번과 어긋남', tone: 'warn' }]);
-    expect(flagsOf(list, 'consult')).toEqual([{ key: 'collective', text: '집합건물', tone: 'warn' }]);
+    expect(flagsOf(list, 'consult')).toEqual([
+      { key: 'collective', text: '집합건물', tone: 'warn' },
+      { key: 'decision:collective', text: '의사결정 · 4번과 어긋남', tone: 'warn' },
+    ]);
+    expect(flagsOf(list, 'survey')).toEqual([]);
   });
   it('규칙이 가리키는 항목 · 선택지가 다 있다(선택지 이름을 바꾸면 규칙이 소리 없이 죽는다)', () => {
     for (const [key, answer] of CLASH_RULES.flatMap((r) => [[r.at, r.is], [r.other, r.otherIs]])) {

@@ -18,13 +18,15 @@ const site = (p: Partial<SiteProgress> = {}): SiteProgress & { org: string | nul
   createdAt: '2026-12-01T03:00:00.000Z',
   ...p,
 });
-// 차례대로 쌓은 현장 — 각 칸에 선 모습
-const assigned = site({ surveyOrg: '나협력사' });
-const scheduled = site({ surveyOrg: '나협력사', surveyDate: '2026-12-10' });
 // 체크리스트 13개에 다 답한 모습 — 처음 제안은 이것이 차야 한다(2026-12-10 · lib/solar/checklist)
 const FULL: Checklist = Object.fromEntries(
   CHECK_ITEMS.map((i) => [i.key, { answer: i.options[0].label, note: i.options[0].note ? '메모' : null, by: 'test', at: '2026-12-05' }]),
 );
+// 상담 항목만 — 실사 전에 서류부터 채운 모습(같은 날 밤 · 남았으면 실사 전의 차례가 담당 협력사다)
+const CONSULT: Checklist = Object.fromEntries(Object.entries(FULL).filter(([k]) => CHECK_ITEMS.find((i) => i.key === k)!.group === 'consult'));
+// 차례대로 쌓은 현장 — 각 칸에 선 모습
+const assigned = site({ surveyOrg: '나협력사', checklist: CONSULT });
+const scheduled = site({ surveyOrg: '나협력사', surveyDate: '2026-12-10', checklist: CONSULT });
 const surveyed = site({ ...scheduled, surveyedAt: '2026-12-05', surveyResult: '설치 가능', surveyKw: 98.5, checklist: FULL });
 const proposed = site({ ...surveyed, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
 const contracted = site({ ...proposed, contractedAt: '2026-12-06', contractKw: 95 });
@@ -301,18 +303,28 @@ describe('체크리스트 — 13개에 다 답해야 제안한다 (2026-12-10)',
   });
 
   it('실사 완료의 차례는 답이 빈 쪽 — 상담(담당 협력사)이 먼저, 그다음 실사(실사 협력사), 다 차면 한백의 제안', () => {
-    expect(turnOf(bare)).toEqual({ who: 'owner', what: '상담 체크리스트 7개 채우기' });
-    expect(turnOf(consultOnly)).toEqual({ who: 'surveyor', what: '실사 체크리스트 6개 채우기' });
+    expect(turnOf(bare)).toEqual({ who: 'owner', what: '상담 체크리스트 12개 채우기' });
+    expect(turnOf(consultOnly)).toEqual({ who: 'surveyor', what: '실사 체크리스트 1개 채우기' });
     expect(turnOf(surveyed)).toEqual({ who: 'hanbaek', what: '제안 적기' });
-    // 실사 완료 전의 차례는 체크리스트와 상관없다 — 배정 · 일정 · 결과는 막지 않는다
-    expect(turnOf(site({ ...scheduled, checklist: {} }))).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
+  });
+
+  it('실사 전에 서류부터 — 상담이 남았으면 실사 협력사가 정해진 뒤 일정 · 결과보다 담당 협력사가 먼저 (2026-12-10 밤 「막지 않음 · 차례만」)', () => {
+    // 배정 전에는 한백의 배정 — 담당 협력사는 그 사이에도 적는다
+    expect(turnOf(site({ checklist: {} }))).toEqual({ who: 'hanbaek', what: '실사 협력사 배정' });
+    expect(turnOf(site({ ...assigned, checklist: {} }))).toEqual({ who: 'owner', what: '상담 체크리스트 12개 채우기' });
+    expect(turnOf(site({ ...scheduled, checklist: {} }))).toEqual({ who: 'owner', what: '상담 체크리스트 12개 채우기' });
+    // 실사 항목(지붕 상태)은 현장에서 — 실사 전의 차례를 잡지 않는다
+    expect(turnOf(site({ ...scheduled, checklist: CONSULT }))).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
+    // 막지는 않는다 — 상담이 비어도 일정 · 결과를 적는다
+    expect(progressPatch(site({ ...assigned, checklist: {} }), { action: 'schedule', date: '2026-12-12' }, TODAY)).toMatchObject({ surveyDate: '2026-12-12' });
+    expect(progressPatch(site({ ...scheduled, checklist: {} }), { action: 'result', result: '설치 가능', kw: 50, note: null }, '2026-12-10')).toMatchObject({ surveyResult: '설치 가능' });
     expect(isMyTurn({ role: 'sales', org: '가협력사' }, bare)).toBe(true);
     expect(isMyTurn({ role: 'admin', org: null }, bare)).toBe(false);
   });
 
   it('처음 제안은 막고 남은 수를 말한다 · 이미 제안한 현장의 다시 제안(사업자 바꾸기)은 막지 않는다', () => {
     expect(() => progressPatch(bare, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 13개 남음');
-    expect(() => progressPatch(consultOnly, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 6개 남음');
+    expect(() => progressPatch(consultOnly, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 1개 남음');
     // 체크리스트 전에 제안한 현장 — 사업자를 바꾸느라 막히지 않는다 · 무르기도 그대로
     const old = site({ ...bare, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
     const [, OTHER] = PROPOSAL_PRODUCTS;
@@ -366,7 +378,7 @@ describe('끝난 구간 — 현장 상세가 한 줄로 접는다 (doneOf · 202
   it('① 상담 — 실사 협력사가 배정되고 상담 체크리스트가 다 찼을 때', () => {
     expect(doneOf(site()).consult).toBe(false);
     expect(doneOf(site({ checklist: consultOnly })).consult).toBe(false); // 아직 상담 칸(배정 전)
-    expect(doneOf(assigned).consult).toBe(false); // 체크리스트가 남았다 — 그 구간에 할 일이 있다
+    expect(doneOf(apply(assigned, { checklist: {} })).consult).toBe(false); // 체크리스트가 남았다 — 그 구간에 할 일이 있다
     expect(doneOf(apply(assigned, { checklist: consultOnly })).consult).toBe(true);
   });
   it('② 실사 — 결과가 서고 실사 체크리스트가 다 찼을 때(설치 불가도 같다)', () => {

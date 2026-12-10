@@ -351,9 +351,9 @@ describe('체크리스트 — 답 하나씩 · 제안 뒤 · 손 (2026-12-10)', 
     await fillChecklist(id);
     const [P] = PROPOSAL_PRODUCTS;
     expect((await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label })).status).toBe(200);
-    const clear = await check(USERS.navy, id, { key: 'decision', answer: null });
+    const clear = await check(USERS.ecoelec, id, { key: 'decision', answer: null });
     expect([clear.status, String(clear.json?.error)]).toEqual([422, expect.stringContaining('제안 뒤에는 답을 지울 수 없습니다')]);
-    expect((await check(USERS.navy, id, { key: 'decision', answer: '진행 중', note: '관리단 집회 예정' })).status).toBe(200);
+    expect((await check(USERS.ecoelec, id, { key: 'decision', answer: '진행 중', note: '관리단 집회 예정' })).status).toBe(200);
 
     const logs = await getDb().select().from(auditLog).where(and(eq(auditLog.action, `태양광 ${id}`), eq(auditLog.field, '체크리스트 · 의사결정 (이사회 · 관리단 · 주무관청)')));
     expect(logs.map((l) => [l.oldValue, l.newValue])).toEqual([['필요 없음', '진행 중 · 관리단 집회 예정']]);

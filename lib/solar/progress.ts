@@ -74,8 +74,8 @@ export type SiteProgress = {
   failedAt: string | null;
   failReason: string | null;
   /**
-   * 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist · migrations/0151, 2026-12-10). 13개에 다 답해야 제안한다 · 실사 완료의
-   * 차례가 답 없는 쪽으로 간다(turnOf)
+   * 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist · migrations/0151, 2026-12-10). 13개에 다 답해야 제안한다 · 상담 항목이
+   * 남았으면 실사 협력사가 정해진 뒤부터 담당 협력사의 차례다(turnOf — 실사 전에 서류부터)
    */
   checklist: Checklist;
 } & Record<BuildKey, string | null>;
@@ -167,18 +167,29 @@ export function stageSince(p: SiteProgress & { createdAt: string }): string {
 /** 차례의 임자 — 한백 · 실사 협력사 · 담당 협력사 */
 export type TurnWho = 'hanbaek' | 'surveyor' | 'owner';
 
+/**
+ * 상담 체크리스트가 남았으면 담당 협력사의 차례 — 실사 전에 서류부터(2026-12-10 밤 사용자 「실사 전에 다 확보하는게 낫지않나」 →
+ * 「막지 않음 · 차례만」). 실사 협력사가 정해진 뒤 실사 일정 · 결과보다 앞에 선다 — 일정 · 결과를 막지는 않는다(lib/solar/checklist 머리 주석).
+ * 배정 전에는 한백의 배정이 차례다(배정은 금방이고, 담당 협력사는 그 사이에도 적는다).
+ */
+const consultTurn = (p: SiteProgress): { who: TurnWho; what: string } | null => {
+  const n = missingOf(p.checklist, 'consult').length;
+  return n ? { who: 'owner', what: `상담 체크리스트 ${n}개 채우기` } : null;
+};
+
 /** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다. 임자는 그 일의 손(ACTION_SIDE)이다 — 손을 옮기면 차례도 따라간다 */
 export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
   const stage = stageOf(p);
   switch (stage) {
     case '상담 접수':
-      return p.surveyOrg ? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기' } : { who: ACTION_SIDE.assign, what: '실사 협력사 배정' };
+      if (!p.surveyOrg) return { who: ACTION_SIDE.assign, what: '실사 협력사 배정' };
+      return consultTurn(p) ?? { who: ACTION_SIDE.schedule, what: '실사 일정 잡기' };
     case '실사 예정':
-      return { who: ACTION_SIDE.result, what: '실사 결과 올리기' };
+      return consultTurn(p) ?? { who: ACTION_SIDE.result, what: '실사 결과 올리기' };
     case '실사 완료': {
       // 제안은 체크리스트가 다 차야 열린다(progressPatch) — 그 전에는 답이 빈 쪽의 차례다. 상담(담당 협력사)이 먼저 — 번호 차례
-      const consult = missingOf(p.checklist, 'consult').length;
-      if (consult) return { who: 'owner', what: `상담 체크리스트 ${consult}개 채우기` };
+      const consult = consultTurn(p);
+      if (consult) return consult;
       const survey = missingOf(p.checklist, 'survey').length;
       if (survey) return { who: 'surveyor', what: `실사 체크리스트 ${survey}개 채우기` };
       return { who: ACTION_SIDE.propose, what: '제안 적기' };
