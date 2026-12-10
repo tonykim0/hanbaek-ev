@@ -18,6 +18,7 @@
  */
 import type { Role } from '@/lib/roles';
 import { checkGate, missingOf, type Checklist } from './checklist';
+import type { SiteKind } from './sites';
 import { PRODUCTS, UPCOMING } from './proposal/products';
 
 export const SURVEY_RESULTS = ['설치 가능', '조건부 가능', '설치 불가'] as const;
@@ -74,11 +75,18 @@ export type SiteProgress = {
   failedAt: string | null;
   failReason: string | null;
   /**
-   * 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist · migrations/0151, 2026-12-10). 13개에 다 답해야 제안한다 · 상담 항목이
+   * 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist · migrations/0151, 2026-12-10). 그 형태에 서는 항목(지붕형 19 · 지상형 14)에
+   * 다 답해야 제안한다 · 상담 항목이
    * 남았으면 실사 협력사가 정해진 뒤부터 담당 협력사의 차례다(turnOf — 실사 전에 서류부터)
    */
   checklist: Checklist;
 } & Record<BuildKey, string | null>;
+
+/**
+ * 진행 칸 + 설치 형태 — 체크리스트가 형태마다 다르다(지붕 항목은 지붕형에만 · lib/solar/checklist fits). 체크리스트를 세는 판정(끝난 구간 ·
+ * 차례 · 제안)은 이것을 받는다 — 칸만 보는 판정(stageOf · sectionsOf)은 SiteProgress 그대로다.
+ */
+export type ProgressSite = SiteProgress & { kind: SiteKind };
 
 export const EMPTY_PROGRESS: SiteProgress = {
   surveyOrg: null, surveyDate: null, surveyedAt: null, surveyResult: null, surveyKw: null, surveyNote: null,
@@ -131,10 +139,10 @@ export function sectionsOf(p: SiteProgress): { contract: boolean; build: boolean
  *   ④ 시공  상업운전이 섰다
  * 접은 구간은 눌러 펼친다 — 접는 것은 보이는 모양일 뿐이고 고치는 길은 그대로다.
  */
-export function doneOf(p: SiteProgress): { consult: boolean; survey: boolean; contract: boolean; build: boolean } {
+export function doneOf(p: ProgressSite): { consult: boolean; survey: boolean; contract: boolean; build: boolean } {
   return {
-    consult: !!p.surveyOrg && missingOf(p.checklist, 'consult').length === 0,
-    survey: !!p.surveyResult && missingOf(p.checklist, 'survey').length === 0,
+    consult: !!p.surveyOrg && missingOf(p.checklist, p.kind, 'consult').length === 0,
+    survey: !!p.surveyResult && missingOf(p.checklist, p.kind, 'survey').length === 0,
     contract: !!p.handedAt,
     build: !!p.operatingAt,
   };
@@ -189,13 +197,13 @@ type Turn = { who: TurnWho; what: string; at: string };
  * 「막지 않음 · 차례만」). 실사 협력사가 정해진 뒤 실사 일정 · 결과보다 앞에 선다 — 일정 · 결과를 막지는 않는다(lib/solar/checklist 머리 주석).
  * 배정 전에는 한백의 배정이 차례다(배정은 금방이고, 담당 협력사는 그 사이에도 적는다). 자리는 답이 빈 첫 항목이다.
  */
-const consultTurn = (p: SiteProgress): Turn | null => {
-  const left = missingOf(p.checklist, 'consult');
+const consultTurn = (p: ProgressSite): Turn | null => {
+  const left = missingOf(p.checklist, p.kind, 'consult');
   return left.length ? { who: 'owner', what: `상담 체크리스트 ${left.length}개 채우기`, at: checkRowId(left[0].key) } : null;
 };
 
 /** 차례와 그 자리 — turnOf · turnAnchorOf 가 같이 읽는다(둘이 갈리지 않게 한 곳에서 셈한다) */
-function turnAt(p: SiteProgress): Turn | null {
+function turnAt(p: ProgressSite): Turn | null {
   const stage = stageOf(p);
   switch (stage) {
     case '상담 접수':
@@ -207,7 +215,7 @@ function turnAt(p: SiteProgress): Turn | null {
       // 제안은 체크리스트가 다 차야 열린다(progressPatch) — 그 전에는 답이 빈 쪽의 차례다. 상담(담당 협력사)이 먼저 — 번호 차례
       const consult = consultTurn(p);
       if (consult) return consult;
-      const survey = missingOf(p.checklist, 'survey');
+      const survey = missingOf(p.checklist, p.kind, 'survey');
       if (survey.length) return { who: 'surveyor', what: `실사 체크리스트 ${survey.length}개 채우기`, at: checkRowId(survey[0].key) };
       return { who: ACTION_SIDE.propose, what: '제안 적기', at: ROW_ID.propose };
     }
@@ -228,13 +236,13 @@ function turnAt(p: SiteProgress): Turn | null {
 }
 
 /** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다. 임자는 그 일의 손(ACTION_SIDE)이다 — 손을 옮기면 차례도 따라간다 */
-export function turnOf(p: SiteProgress): { who: TurnWho; what: string } | null {
+export function turnOf(p: ProgressSite): { who: TurnWho; what: string } | null {
   const t = turnAt(p);
   return t && { who: t.who, what: t.what };
 }
 
 /** 그 차례의 일이 서는 줄(ROW_ID · checkRowId · buildRowId) — 차례가 없으면 null */
-export const turnAnchorOf = (p: SiteProgress): string | null => turnAt(p)?.at ?? null;
+export const turnAnchorOf = (p: ProgressSite): string | null => turnAt(p)?.at ?? null;
 
 /** 보는 사람 — 소속과 구분. 담당 · 실사 협력사인지는 소속으로 가른다 */
 export type ProgressViewer = { role: Role; org: string | null };
@@ -251,7 +259,7 @@ export function sidesOf(v: ProgressViewer, s: Sides): { admin: boolean; owner: b
 }
 
 /** 이 사람의 차례인가 — 보드 카드의 차례 줄을 사업 색으로 */
-export function isMyTurn(v: ProgressViewer, s: SiteProgress & Sides): boolean {
+export function isMyTurn(v: ProgressViewer, s: ProgressSite & Sides): boolean {
   const t = turnOf(s);
   if (!t || v.role === 'viewer') return false;
   // 한백 관리자는 「한백」 차례만 제 것으로 칠한다(협력사의 차례도 대신 할 수 있지만, 남의 차례까지 칠하면 다 칠해진다)
@@ -291,7 +299,7 @@ export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s =
  *   assign     실사 협력사 배정 · 바꾸기 · 지정 취소(org null)       — 한백 관리자. 결과 전까지. 바꾸면 잡힌 실사일이 걷힌다
  *   schedule   실사일 잡기 · 바꾸기 · 무르기(date null)             — 실사 협력사
  *   result     실사 결과 올리기 · 고치기 · 무르기(result null)       — 실사 협력사. 제안 뒤에는 잠긴다
- *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤 · 체크리스트 13개가 다
+ *   propose    제안 적기 · 무르기                                    — 한백 관리자. 실사 완료(설치 불가 아님) 뒤 · 체크리스트가 다
  *              찬 뒤(lib/solar/checklist — 2026-12-10). 사업자 · 상품은 진행
  *              플랫폼(상담 때 적은 것)을 이어받아 고칠 수 있고, 무르면 제안일만 걷힌다(플랫폼은 남는다 — 상담 때 적은 값이다)
  *   contract   계약 체결 적기 · 무르기                               — 한백 관리자
@@ -362,7 +370,7 @@ const textOf = (v: unknown): string => (typeof v === 'string' ? v.normalize('NFC
  * 일 하나 → 바꿀 칸. 차례가 아니면 그 까닭으로 던진다(저장소에서 422). 권한은 따로 본다(canAct) — 여기는 「지금 할 수 있는 일인가」만.
  * 실사 협력사가 태양광 참여 협력사인지는 저장소가 DB 에서 본다(지금 값이라).
  */
-export function progressPatch(p: SiteProgress, a: ProgressAction, today: string): Partial<SiteProgress> {
+export function progressPatch(p: ProgressSite, a: ProgressAction, today: string): Partial<SiteProgress> {
   const stage = stageOf(p);
   switch (a.action) {
     case 'assign': {
@@ -400,7 +408,7 @@ export function progressPatch(p: SiteProgress, a: ProgressAction, today: string)
       if (stage !== '실사 완료' && stage !== '제안') throw new Error(stage === '설치 불가' ? '설치 불가 현장 — 제안할 수 없습니다.' : '실사 완료 전 — 제안을 적을 수 없습니다.');
       // 처음 제안할 때만 체크리스트를 본다 — 제안 뒤에는 답을 못 지우므로(checkPatch) 다시 제안(사업자 · 상품 고치기)할 때도 차 있다.
       // 체크리스트 전에 제안한 현장이 사업자를 바꾸느라 막히지 않게 하는 것이기도 하다
-      const gate = p.proposedAt ? null : checkGate(p.checklist);
+      const gate = p.proposedAt ? null : checkGate(p.checklist, p.kind);
       if (gate) throw new Error(`${gate.replace(' — 제안 불가', '')} — 상담 · 실사 체크리스트에 다 답해야 제안합니다.`);
       const partner = textOf(a.partner);
       const product = textOf(a.product);

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAddressSearch } from '@/components/contracts/AddressSearchButton';
 import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD_BASE, TEXT } from '@/components/ui';
-import { dayOf } from '@/lib/date';
 import { platformLock } from '@/lib/solar/progress';
 import { expectedKwOf, SITE_KIND_LABEL, SITE_KINDS, SITE_LIMITS, type SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
@@ -12,143 +11,188 @@ import PlatformPick, { PICK_LABEL } from './PlatformPick';
 import { kwLabel, platformLabel } from './progress-bits';
 
 /**
- * ① 상담의 값 — ★값을 눌러 그 줄에서 고친다★(2026-12-10 사용자 「best practice 감안해서 다시 검토」 → 「yup」). 그전에는 구역 머리의
- * 「수정」이 ①을 통째로 폼(SiteForm)으로 바꿨다 — 같은 화면의 다른 값(실사 협력사 · 날짜 · 실사 결과 · 체크리스트)은 다 값을 눌러 고치는데
- * ①만 꼴이 달랐고, 전기차 현장 머리말의 「수정」 칩도 12-03 에 같은 까닭으로 걷었다(화면 규칙 4).
+ * 현장 정보 — 머리말의 사실 칸(2026-12-11 사용자 「상담에 대한 기본정보를 위로 올리는게 좋을거같아 현장명과 함께」 → 「4칸 요약 두 줄」).
+ * 그전에는 ① 상담 안의 값 줄이라 ①이 접히면(실사 협력사 배정 + 상담 체크리스트 다 참) 주소 · 연락처 · 담당이 같이 숨었다 — 그런데 그 값은
+ * 실사 · 계약 · 시공 내내 쓴다. 전기차 현장 상세 머리말의 사실 줄(components/project/DetailView FACT_GRID · parts Fact)과 같은 꼴이다 —
+ * 이름 위 · 값 아래 칸이 넷씩(폰은 둘씩) · 주소만 두 칸. ★접히지 않는다★ · 같은 값을 ①에 다시 적지 않는다(화면 규칙 5 — ①의 접힌 줄도).
+ * 상담 메모 · 부지 검토 · 첨부파일 · 상담 체크리스트는 ①에 남는다(접수 때의 것 · 여러 줄).
  *
+ * ★값을 눌러 그 자리에서 고친다★(2026-12-10 「best practice 감안해서 다시 검토」 → 「yup」 — 그전에는 ①의 「수정」이 통째로 폼(SiteForm)이었다 ·
+ * 화면 규칙 4). 고칠 때만 그 칸이 한 줄을 통째로 쓴다 — 좁은 칸에 입력창 · 칩을 끼우면 눌린다(전기차 EditableFact 와 같다).
  * 고치는 줄은 체크리스트의 고치는 줄과 같은 꼴이다 — 입력칸(또는 칩) 끝에 「저장」 · 테두리 없는 「취소」, Esc 로 닫히고, 바깥을 누르면
  * 닫힌다(적다 만 글이 있으면 둔다). 칩으로 고르는 값(설치 형태 · 담당 협력사 · 진행 플랫폼)은 누르면 곧 저장된다.
  * 보내는 것은 그 칸 하나다 — 저장소(lib/data/solar-sites update)가 나머지를 지금 값으로 채워 접수와 같은 규칙(cleanSiteInput)으로 본다.
- * 못 하는 까닭은 단추 이름이다(규칙 3 — 「현장명 미입력 — 저장 불가」).
+ * 못 하는 까닭은 단추 이름이다(규칙 3 — 「주소 미입력 — 저장 불가」).
  *
  * 누가: 한백 관리자 · 그 현장의 담당 협력사(canEdit) — 담당 협력사는 한백 관리자만 바꾼다(orgs 가 있을 때만 · 저장소가 한 번 더 본다).
  * 진행 플랫폼은 제안 뒤 ③의 제안에서 고친다(platformLock — 값 옆에 그 말).
  */
-export function ConsultFacts({
+export function SiteFacts({
   site,
   canEdit,
   orgs,
-  createdByName,
 }: {
   site: SolarSite;
   canEdit: boolean;
   /** 한백 관리자에게만 — 담당 협력사로 고를 태양광 참여 협력사의 소속 */
   orgs?: readonly string[];
-  createdByName: string;
 }) {
   const id = site.id;
   const lock = platformLock(site);
   const text = (label: string, key: 'customer' | 'phone', max: number, inputMode?: 'tel') => (
-    <Row label={label}>
-      <EditCell label={label} editable={canEdit} shown={site[key]} empty={<Empty kind="wait" />}>
+    <HeadFact label={label}>
+      {(onOpen) => (
+        <EditCell label={label} editable={canEdit} shown={site[key]} empty={<Empty kind="wait" />} onOpen={onOpen}>
+          {(p) => (
+            <TextEditor
+              {...p}
+              label={label}
+              initial={site[key] ?? ''}
+              maxLength={max}
+              inputMode={inputMode}
+              siteId={id}
+              body={(v) => ({ [key]: v })}
+            />
+          )}
+        </EditCell>
+      )}
+    </HeadFact>
+  );
+
+  return (
+    <dl className={HEAD_GRID}>
+      <HeadFact label="주소" wide>
+        {(onOpen) => (
+          <EditCell label="주소" editable={canEdit} shown={site.address} empty={<Empty kind="miss" />} onOpen={onOpen}>
+            {(p) => <AddressEditor {...p} initial={site.address} siteId={id} />}
+          </EditCell>
+        )}
+      </HeadFact>
+      <HeadFact label="설치 형태">
+        {(onOpen) => (
+          <EditCell label="설치 형태" editable={canEdit} shown={SITE_KIND_LABEL[site.kind]} empty={<Empty kind="miss" />} onOpen={onOpen}>
+            {(p) => (
+              <ChoiceEditor
+                {...p}
+                label="설치 형태"
+                options={SITE_KINDS.map((k) => ({ value: k, label: SITE_KIND_LABEL[k] }))}
+                current={site.kind}
+                siteId={id}
+                body={(k) => ({ kind: k })}
+              />
+            )}
+          </EditCell>
+        )}
+      </HeadFact>
+      <HeadFact label="진행 플랫폼">
+        {/* 넣어야 하는 값이라 비면 미지정(노랑) — 제안이 이 값을 이어받는다 */}
+        {(onOpen) => (
+          <EditCell
+            label="진행 플랫폼"
+            editable={canEdit && !lock}
+            lock={canEdit ? lock : null}
+            shown={platformLabel(site)}
+            empty={<Empty kind="miss" />}
+            onOpen={onOpen}
+          >
+            {(p) => <PlatformEditor {...p} value={{ partner: site.partner, product: site.product }} siteId={id} />}
+          </EditCell>
+        )}
+      </HeadFact>
+      <HeadFact label="예상 용량">
+        {(onOpen) => (
+          <EditCell
+            label="예상 용량"
+            editable={canEdit}
+            shown={site.expectedKw !== null ? kwLabel(site.expectedKw) : null}
+            empty={<Empty kind="wait" />}
+            onOpen={onOpen}
+          >
+            {(p) => (
+              <TextEditor
+                {...p}
+                label="예상 용량"
+                initial={site.expectedKw !== null ? String(site.expectedKw) : ''}
+                unit="kW"
+                inputMode="decimal"
+                narrow
+                check={(v) => {
+                  try {
+                    expectedKwOf(v);
+                    return null;
+                  } catch {
+                    return '0보다 큰 수 — 저장 불가';
+                  }
+                }}
+                siteId={id}
+                body={(v) => ({ expectedKw: v })}
+              />
+            )}
+          </EditCell>
+        )}
+      </HeadFact>
+      {text('고객 담당자', 'customer', SITE_LIMITS.customer)}
+      {text('연락처', 'phone', SITE_LIMITS.phone, 'tel')}
+      <HeadFact label="담당 협력사">
+        {/* 담당이 빈 현장은 「한백 직접」 시절의 것뿐이다 — 넣어야 하는 값이라 미지정(노랑). 고르는 것은 한백 관리자만 */}
+        {(onOpen) => (
+          <EditCell label="담당 협력사" editable={canEdit && orgs !== undefined} shown={site.org} empty={<Empty kind="miss" />} onOpen={onOpen}>
+            {(p) => (
+              <ChoiceEditor
+                {...p}
+                label="담당 협력사"
+                options={(orgs ?? []).map((o) => ({ value: o, label: o }))}
+                none="태양광 참여 협력사 0곳"
+                current={site.org}
+                siteId={id}
+                body={(o) => ({ org: o })}
+              />
+            )}
+          </EditCell>
+        )}
+      </HeadFact>
+    </dl>
+  );
+}
+
+/**
+ * 머리말 사실 칸의 격자 — 넷씩(폰은 둘씩). 전기차 머리말(FACT_GRID)은 칸이 9rem 으로 좁은데, 여기는 칸이 여덟뿐이라 판 폭을 넷으로 나눈다
+ * (진행 플랫폼 「에이치에너지 · 모햇」 · 주소가 한 줄에 선다).
+ */
+const HEAD_GRID = 'grid grid-cols-2 gap-x-6 gap-y-3 text-base sm:grid-cols-4';
+
+/**
+ * 사실 칸 하나 — 이름 위 · 값 아래(전기차 parts Fact 와 같은 글자). 고치는 동안은 한 줄을 통째로 쓰고, 고치는 줄의 위아래 당김(sm:-my-1 — 값 줄
+ * 틀에 맞춘 것)을 여백으로 되돌린다. 값은 굵게 — 입력칸은 글자 굵기를 물려받으므로 고치는 동안은 굵게 두지 않는다.
+ */
+function HeadFact({ label, wide = false, children }: { label: string; wide?: boolean; children: (onOpen: (open: boolean) => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`min-w-0 ${open ? 'col-span-full' : wide ? 'col-span-2' : ''}`}>
+      <dt className="text-tiny font-bold tracking-[0.04em] text-slate-500">{label}</dt>
+      <dd className={`mt-0.5 break-keep ${open ? 'py-1' : 'font-bold text-slate-800'}`}>{children(setOpen)}</dd>
+    </div>
+  );
+}
+
+/** ①의 상담 메모 — 접수 때 적은 여러 줄 글이라 ①에 남는다(머리말의 사실 칸이 아니다) */
+export function ConsultMemo({ site, canEdit }: { site: SolarSite; canEdit: boolean }) {
+  return (
+    <Row label="상담 메모" flow={!!site.memo}>
+      <EditCell label="상담 메모" editable={canEdit} shown={site.memo} empty={<Empty kind="wait" />}>
         {(p) => (
           <TextEditor
             {...p}
-            label={label}
-            initial={site[key] ?? ''}
-            maxLength={max}
-            inputMode={inputMode}
-            siteId={id}
-            body={(v) => ({ [key]: v })}
+            label="상담 메모"
+            initial={site.memo ?? ''}
+            multiline
+            maxLength={SITE_LIMITS.memo}
+            siteId={site.id}
+            body={(v) => ({ memo: v })}
           />
         )}
       </EditCell>
     </Row>
-  );
-
-  return (
-    <>
-      <Row label="주소">
-        <EditCell label="주소" editable={canEdit} shown={site.address} empty={<Empty kind="miss" />}>
-          {(p) => <AddressEditor {...p} initial={site.address} siteId={id} />}
-        </EditCell>
-      </Row>
-      <Row label="설치 형태">
-        <EditCell label="설치 형태" editable={canEdit} shown={SITE_KIND_LABEL[site.kind]} empty={<Empty kind="miss" />}>
-          {(p) => (
-            <ChoiceEditor
-              {...p}
-              label="설치 형태"
-              options={SITE_KINDS.map((k) => ({ value: k, label: SITE_KIND_LABEL[k] }))}
-              current={site.kind}
-              siteId={id}
-              body={(k) => ({ kind: k })}
-            />
-          )}
-        </EditCell>
-      </Row>
-      <Row label="진행 플랫폼">
-        {/* 넣어야 하는 값이라 비면 미지정(노랑) — 제안이 이 값을 이어받는다 */}
-        <EditCell label="진행 플랫폼" editable={canEdit && !lock} lock={canEdit ? lock : null} shown={platformLabel(site)} empty={<Empty kind="miss" />}>
-          {(p) => (
-            <PlatformEditor
-              {...p}
-              value={{ partner: site.partner, product: site.product }}
-              siteId={id}
-            />
-          )}
-        </EditCell>
-      </Row>
-      <Row label="예상 용량">
-        <EditCell label="예상 용량" editable={canEdit} shown={site.expectedKw !== null ? kwLabel(site.expectedKw) : null} empty={<Empty kind="wait" />}>
-          {(p) => (
-            <TextEditor
-              {...p}
-              label="예상 용량"
-              initial={site.expectedKw !== null ? String(site.expectedKw) : ''}
-              unit="kW"
-              inputMode="decimal"
-              narrow
-              check={(v) => {
-                try {
-                  expectedKwOf(v);
-                  return null;
-                } catch {
-                  return '0보다 큰 수 — 저장 불가';
-                }
-              }}
-              siteId={id}
-              body={(v) => ({ expectedKw: v })}
-            />
-          )}
-        </EditCell>
-      </Row>
-      {text('고객 담당자', 'customer', SITE_LIMITS.customer)}
-      {text('연락처', 'phone', SITE_LIMITS.phone, 'tel')}
-      <Row label="담당 협력사">
-        {/* 담당이 빈 현장은 「한백 직접」 시절의 것뿐이다 — 넣어야 하는 값이라 미지정(노랑). 고르는 것은 한백 관리자만 */}
-        <EditCell label="담당 협력사" editable={canEdit && orgs !== undefined} shown={site.org} empty={<Empty kind="miss" />}>
-          {(p) => (
-            <ChoiceEditor
-              {...p}
-              label="담당 협력사"
-              options={(orgs ?? []).map((o) => ({ value: o, label: o }))}
-              none="태양광 참여 협력사 0곳"
-              current={site.org}
-              siteId={id}
-              body={(o) => ({ org: o })}
-            />
-          )}
-        </EditCell>
-      </Row>
-      <Row label="접수">{`${dayOf(new Date(site.createdAt))} · ${createdByName}`}</Row>
-      {/* 상담 메모도 ①의 사실 한 줄이다 — 따로 선 덩이로 두면 같은 카드에 이름 · 값의 꼴이 둘이 된다(여러 줄이라 flow) */}
-      <Row label="상담 메모" flow={!!site.memo}>
-        <EditCell label="상담 메모" editable={canEdit} shown={site.memo} empty={<Empty kind="wait" />}>
-          {(p) => (
-            <TextEditor
-              {...p}
-              label="상담 메모"
-              initial={site.memo ?? ''}
-              multiline
-              maxLength={SITE_LIMITS.memo}
-              siteId={id}
-              body={(v) => ({ memo: v })}
-            />
-          )}
-        </EditCell>
-      </Row>
-    </>
   );
 }
 
@@ -202,6 +246,7 @@ function EditCell({
   lock,
   frame = (n) => n,
   inline = false,
+  onOpen,
   children: editor,
 }: {
   label: string;
@@ -214,9 +259,12 @@ function EditCell({
   frame?: (n: ReactNode) => ReactNode;
   /** 열려도 줄을 다 차지하지 않는다 — 머리말의 제목(옆의 단계 · 번호가 다음 줄로 밀리지 않게) */
   inline?: boolean;
+  /** 열고 닫힐 때 — 머리말의 사실 칸이 고치는 동안 한 줄을 통째로 쓴다(HeadFact) */
+  onOpen?: (open: boolean) => void;
   children: (p: EditorProps) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => onOpen?.(open), [open, onOpen]);
   const [held, setHeld] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const back = useRef(false);
@@ -235,6 +283,12 @@ function EditCell({
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open, held]);
+  // 열리면 초점을 안으로 — 칩으로 고르는 칸(설치 형태 · 진행 플랫폼 · 담당 협력사)은 누른 값 단추가 사라져 초점이 바닥으로 가서
+  // Esc 가 닿지 않았다(입력칸은 autoFocus 로 이미 안에 있다)
+  useEffect(() => {
+    const el = box.current;
+    if (open && el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('input, textarea, button')?.focus();
+  }, [open]);
   // 닫히면 값(연필) 단추로 — 키보드로 고치던 자리를 잃지 않게(바깥을 눌러 닫은 때는 그 자리에 둔다)
   useEffect(() => {
     if (open || !back.current) return;

@@ -12,9 +12,9 @@ import { useAction } from '@/lib/use-action';
 import { FACT_DD, FACT_DT, FACT_FLOW, FACTS_DL } from './facts';
 
 /**
- * 상담 · 실사 체크리스트 한 묶음 (2026-12-10 · lib/solar/checklist) — ① 상담에 상담 12개(담당 협력사 · 실사 전에), ② 실사에 실사 1개
- * (지붕 상태 · 실사 협력사 — 같은 날 밤 서류 · 고객 항목 다섯을 상담으로 옮겼다).
- * 13개에 다 답해야 ③ 계약의 「제안」이 열린다 — 그 단추 이름이 남은 수를 말한다.
+ * 상담 · 실사 체크리스트 한 묶음 (2026-12-10 · lib/solar/checklist) — ① 상담에 상담 12개(담당 협력사 · 실사 전에), ② 실사에 실사 7개
+ * (지붕 · 구조 · 전기 · 실사 협력사 — 2026-12-11 · 지붕 다섯은 지붕형에만이라 지상형은 2개). 그 현장의 형태에 서는 항목만 그리고 번호도
+ * 그것만 센다(itemsOf · itemNo). 다 답해야 ③ 계약의 「제안」이 열린다 — 그 단추 이름이 남은 수를 말한다.
  *
  * 답이 빈 항목은 칩이 곧장 선다(그것이 지금 할 일 — 실사일 칸과 같은 꼴) · 답한 항목은 값을 눌러야 칩이 열린다(화면 규칙 4). 칩을 누르면
  * 곧 저장된다 — 메모 칸이 있는 답(「있음」이면 무엇이 있는지)만 메모 칸과 「저장」이 선다. 빈 답은 「미지정」(넣어야 하는 값 · 규칙 10).
@@ -37,10 +37,10 @@ import { FACT_DD, FACT_DT, FACT_FLOW, FACTS_DL } from './facts';
  * 답 뒤에 이어 붙이면 둘이 겹칠 때 한 줄이 화면 끝까지 늘어나 어디까지가 답인지 안 읽혔다.
  */
 export default function SiteChecklist({ site, group, canEdit }: { site: SolarSite; group: CheckGroup; canEdit: boolean }) {
-  const items = itemsOf(group);
+  const items = itemsOf(site.kind, group);
   const done = items.filter((i) => answered(site.checklist, i)).length;
   const lock = checkLock(site);
-  const clashes = clashesOf(site.checklist);
+  const clashes = clashesOf(site.checklist, site.kind);
   return (
     <div>
       <GroupHead title={CHECK_GROUP_LABEL[group]} meta={[`${done}/${items.length}`, canEdit && lock].filter(Boolean).join(' · ')} />
@@ -143,7 +143,7 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
       {/* 줄은 32px — 칩(32px)이 서도 답(꼬리표 · 메모)이 서도 높이가 같다(./facts) */}
       <dt className={FACT_DT}>
         <span>
-          <span className="tabular-nums">{itemNo(item)}.</span> {item.label}
+          <span className="tabular-nums">{itemNo(item, site.kind)}.</span> {item.label}
         </span>
       </dt>
       <dd className={FACT_DD}>

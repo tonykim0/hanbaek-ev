@@ -5,29 +5,31 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Btn, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
-import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
+import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, fileSlotOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
 import { flagsOf } from '@/lib/solar/checklist';
 import type { SiteNote, SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
-import { ConsultFacts, SiteName } from './ConsultFacts';
+import { ConsultMemo, SiteFacts, SiteName } from './ConsultFacts';
 import { Facts, Row } from './facts';
 import Fold from './Fold';
 import { jumpToRow } from './jump';
-import { FoldSummary, kwLabel, platformLabel, reviewTone, StageBadge, whoOf } from './progress-bits';
+import { FoldSummary, kwLabel, reviewTone, StageBadge, whoOf } from './progress-bits';
 import SiteChecklist from './SiteChecklist';
 import SiteFiles from './SiteFiles';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
 
 /**
- * 태양광 현장 한 곳 — 위에서 아래로 일의 차례다: ① 상담(접수한 값 · 부지 검토 · 첨부 · 메모 · 상담 체크리스트) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07
- * 실사관리 · 계약관리 · 시공관리). 되돌아가는 길은 지금 칸의 보드다.
- * ★머리말은 이름 · 단계 · 번호 · 차례뿐이다★(2026-12-10 사용자 「best practice 감안해서 다시 검토」 → 「yup」) — 담당 · 실사 협력사와 실사 결과는
- * ① · ②의 줄과 접힌 한 줄에 있다(같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5). ★「차례」는 그 일이 서는 줄로 내려가는 고리다★ — 차례는
+ * 태양광 현장 한 곳 — 머리말(이름 · 단계 · 번호 · 접수 · 차례 · 현장 정보) 밑은 위에서 아래로 일의 차례다: ① 상담(부지 검토 · 첨부 · 메모 · 상담
+ * 체크리스트) → ② 실사 → ③ 계약 → ④ 시공 (2026-12-07 실사관리 · 계약관리 · 시공관리). 되돌아가는 길은 지금 칸의 보드다.
+ * ★현장 정보(주소 · 설치 형태 · 진행 플랫폼 · 예상 용량 · 고객 담당자 · 연락처 · 담당 협력사)는 머리말이다★(2026-12-11 사용자 「상담에 대한
+ * 기본정보를 위로 올리는게 좋을거같아 현장명과 함께」 → 「4칸 요약 두 줄」 · ./ConsultFacts SiteFacts) — ① 안에 있을 때는 ①이 접히면 같이
+ * 숨었다. 접히지 않는다. 실사 협력사와 실사 결과는 ②의 줄과 접힌 한 줄에 있다(같은 값을 한 화면에 두 번 두지 않는다 — 화면 규칙 5 · 그래서 ①의
+ * 접힌 줄에서 담당 · 플랫폼 · 예상 용량을 뺐다). ★「차례」는 그 일이 서는 줄로 내려가는 고리다★ — 차례는
  * 머리말에 적혀 있는데 그 일을 하는 줄은 두 화면 아래였다(상담 접수의 「실사 협력사 배정」 1,780px · 실사 완료의 「제안」 2,270px — 1280×900).
  * 줄은 lib/solar/progress turnAnchorOf 가 정하고 jumpToRow 가 그 줄로 내려가 잠깐 비춘다. 현장명은 제목을 눌러 고친다(./ConsultFacts SiteName).
  * 지우기는 머리말의 반대쪽 끝(규칙 8 · 전기차 현장 상세와 같은 자리)이고 되묻는다 — ①이 접혀도 보인다(그전에는 ① 맨 밑이라 접히면 사라졌다).
- * ①의 값은 눌러 그 줄에서 고친다(./ConsultFacts — 그전의 「수정」 칩이 ①을 통째로 폼으로 바꾸던 것은 걷었다 · 화면 규칙 4).
- * 진행 플랫폼 · 예상 용량은 ①의 사실이다(2026-12-07 — 상담 때 적는다). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다.
+ * 현장 정보의 값은 눌러 그 자리에서 고친다(./ConsultFacts — 그전의 「수정」 칩이 ①을 통째로 폼으로 바꾸던 것은 걷었다 · 화면 규칙 4).
+ * 진행 플랫폼 · 예상 용량은 상담 때 적는 사실이다(2026-12-07). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다.
  * 부지 검토로 가는 길은 부지 검토 묶음 머리의 「다시 검토 →」(없으면 그 줄의 「검토하기 →」)이고 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=).
  * ★맨 위는 「진행현황 및 메모」다★(2026-12-08 한백 「현장누르면 진행현황과 메모를 따로 적을 수 있는 곳을 만들어」) — 어느 칸에도 안 들어가는
  * 사정을 한백과 그 현장의 협력사가 한 줄기로 남긴다(전기차 현장 상세와 같은 NoteThread · 저장소 lib/data/solar-site-notes). ①의 「상담 메모」는
@@ -102,6 +104,7 @@ export default function SiteDetail({
   }
 
   const review = `/solar/check?${new URLSearchParams({ q: site.address, mode: site.kind })}`;
+  const consultFiles = site.files.filter((f) => fileSlotOf(f.slot) === 'consult').length;
 
   return (
     <div className="max-w-4xl">
@@ -111,7 +114,10 @@ export default function SiteDetail({
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <SiteName site={site} canEdit={canEdit} />
         <StageBadge stage={stage} size="lg" />
-        <span className={`${TEXT.meta} tabular-nums`}>{site.id}</span>
+        {/* 접수는 번호 곁 — 현장 정보 칸은 두 줄(여덟 칸)에 맞췄다 */}
+        <span className={`${TEXT.meta} tabular-nums`}>
+          {site.id} · {dayOf(new Date(site.createdAt))} 접수 · {createdByName}
+        </span>
         {/* 지우기는 반대쪽 끝 — 자주 누르는 것과 붙여 두지 않는다(규칙 8). 여는 자리는 글자, 확정만 빨강(규칙 12) */}
         {canRemove && (
           <span className="ml-auto">
@@ -139,6 +145,10 @@ export default function SiteDetail({
         </p>
       )}
 
+      <div className="mt-4">
+        <SiteFacts site={site} canEdit={canEdit} orgs={orgs} />
+      </div>
+
       <div className="mt-5 grid gap-4">
         <section className={`${PANEL} p-5`}>
           <SectionHead title="진행현황 및 메모" meta={`${notes.length}건`} />
@@ -165,18 +175,14 @@ export default function SiteDetail({
           done={done.consult}
           summary={
             <FoldSummary
-              parts={[
-                site.org ? `담당 ${site.org}` : <Empty kind="miss" label="담당 미지정" />,
-                platformLabel(site) ?? <Empty kind="miss" label="플랫폼 미정" />,
-                site.expectedKw !== null && `예상 ${kwLabel(site.expectedKw)}`,
-              ]}
-              flags={flagsOf(site.checklist, 'consult')}
+              parts={[site.review && `부지 검토 ${site.review.verdict}`, `첨부파일 ${consultFiles}건`]}
+              flags={flagsOf(site.checklist, site.kind, 'consult')}
             />
           }
         >
           <div className="mt-3">
             <Facts>
-              <ConsultFacts site={site} canEdit={canEdit} orgs={orgs} createdByName={createdByName} />
+              <ConsultMemo site={site} canEdit={canEdit} />
               {/* 부지 검토를 거치지 않은 현장(옛 접수 · API) — 그 자리에서 검토하러 간다 */}
               {!site.review && (
                 <Row label="부지 검토">

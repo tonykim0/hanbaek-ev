@@ -133,7 +133,7 @@ function SurveySection({ s, can, orgs, done }: { s: SolarSite; can: ProgressCan;
         <FoldSummary
           lead={<ResultTag result={s.surveyResult} />}
           parts={[s.surveyOrg, s.surveyedAt && dayLabel(s.surveyedAt), s.surveyKw !== null && kwLabel(s.surveyKw), s.surveyNote && clip(s.surveyNote)]}
-          flags={flagsOf(s.checklist, 'survey')}
+          flags={flagsOf(s.checklist, s.kind, 'survey')}
         />
       }
     >
@@ -529,8 +529,8 @@ function ProposeForm({
   // 상담 때 적은 진행 플랫폼을 이어받는다 — 바꿀 수 있고, 미정이면 여기서 고른다
   const [pick, setPick] = useState<PlatformValue>({ partner: s.partner, product: s.product });
   const [date, setDate] = useState<string>(s.proposedAt ?? today());
-  // 처음 제안은 체크리스트 13개가 다 차야 한다(progressPatch 와 같다) — 위의 ①② 에 있으니 그것이 먼저 걸리는 까닭이다
-  const gate = s.proposedAt ? null : checkGate(s.checklist);
+  // 처음 제안은 체크리스트가 다 차야 한다(progressPatch 와 같다) — 위의 ①② 에 있으니 그것이 먼저 걸리는 까닭이다
+  const gate = s.proposedAt ? null : checkGate(s.checklist, s.kind);
   const block = gate ?? (!pick.partner || !pick.product ? '사업자 · 상품 미선택 — 제안 불가' : null);
   // 제안일 · 단추도 사업자 이름 칸(PICK_LABEL) 뒤에 선다 — 칩 · 달력 · 단추가 한 세로줄
   return (

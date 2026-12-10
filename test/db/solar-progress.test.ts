@@ -43,7 +43,7 @@ async function check(user: (typeof USERS)[keyof typeof USERS], id: string, body:
   return call(CHECK, { method: 'PATCH', body, params: { id } });
 }
 
-/** 체크리스트 13개에 다 답한 모습 — 처음 제안은 이것이 차야 한다(2026-12-10). 길(라우트)을 보는 시험이 아닌 곳은 DB 에 바로 넣는다 */
+/** 체크리스트에 다 답한 모습(지붕형 — 항목 전부) — 처음 제안은 이것이 차야 한다(2026-12-10). 길(라우트)을 보는 시험이 아닌 곳은 DB 에 바로 넣는다 */
 const FULL: Checklist = Object.fromEntries(
   CHECK_ITEMS.map((i) => [i.key, { answer: i.options[0].label, note: i.options[0].note ? '메모' : null, by: 'test', at: today() }]),
 );
@@ -144,9 +144,9 @@ describe('진행 — 일마다 맡은 쪽', () => {
     // 제안 · 계약 · 실패 · 사업자 접수 · 시공 날짜는 한백만(계약 · 실패 · 시공 날짜는 2026-12-07 「일단 한백이 적는거로」) — 담당 ·
     // 실사 협력사 모두 「한백만 하는 일」로 막는다
     expect((await step(USERS.ecoelec, id, { action: 'propose', partner: P.company, product: P.label })).json?.error).toBe('한백만 하는 일입니다.');
-    // 체크리스트 13개에 다 답해야 제안한다(2026-12-10) — 상담은 담당 협력사, 실사는 실사 협력사가 적는다
+    // 체크리스트(지붕형 19개)에 다 답해야 제안한다(2026-12-10 · 12-11 실사 일곱) — 상담은 담당 협력사, 실사는 실사 협력사가 적는다
     const early = await step(USERS.admin, id, { action: 'propose', partner: P.company, product: P.label });
-    expect([early.status, String(early.json?.error)]).toEqual([422, expect.stringContaining('체크리스트 13개 남음')]);
+    expect([early.status, String(early.json?.error)]).toEqual([422, expect.stringContaining('체크리스트 19개 남음')]);
     for (const item of CHECK_ITEMS) {
       const [mine, other] = item.group === 'consult' ? [USERS.ecoelec, USERS.navy] : [USERS.navy, USERS.ecoelec];
       const body = { key: item.key, answer: item.options[0].label, note: item.options[0].note ? '메모' : null };
@@ -357,5 +357,14 @@ describe('체크리스트 — 답 하나씩 · 제안 뒤 · 손 (2026-12-10)', 
 
     const logs = await getDb().select().from(auditLog).where(and(eq(auditLog.action, `태양광 ${id}`), eq(auditLog.field, '체크리스트 · 의사결정 (이사회 · 관리단 · 주무관청)')));
     expect(logs.map((l) => [l.oldValue, l.newValue])).toEqual([['필요 없음', '진행 중 · 관리단 집회 예정']]);
+  });
+
+  it('지상형에는 지붕 항목이 없다 — 적으면 422, 전기 항목은 적힌다 (2026-12-11 실사 일곱)', async () => {
+    const id = String((await quickAdd(USERS.ecoelec, addressOf(), { kind: 'ground' })).json?.id);
+    expect((await step(USERS.admin, id, { action: 'assign', org: '네이비인프라' })).status).toBe(200);
+    const roof = await check(USERS.navy, id, { key: 'roofType', answer: '철근콘크리트' });
+    expect([roof.status, String(roof.json?.error)]).toEqual([422, expect.stringContaining('지상형 현장에는 없는 항목')]);
+    expect((await check(USERS.navy, id, { key: 'grid', answer: '전주 신설 필요', note: '정문 앞 40m' })).status).toBe(200);
+    expect((await solarSiteStore.get(id, viewerOf(USERS.navy)))?.checklist.grid).toMatchObject({ answer: '전주 신설 필요', note: '정문 앞 40m', by: 'navy' });
   });
 });

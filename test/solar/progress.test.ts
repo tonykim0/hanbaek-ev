@@ -7,19 +7,20 @@ import { describe, expect, it } from 'vitest';
 import {
   actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, buildRowId, canAct, checkRowId, cleanDay, cleanKw, CONTRACT_BOARD, doneOf, EMPTY_PROGRESS, FILE_SLOT_LABEL,
   fileSlotOf, isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, ROW_ID, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnAnchorOf,
-  turnOf, type SiteProgress,
+  turnOf, type ProgressSite, type SiteProgress,
 } from '@/lib/solar/progress';
 import { CHECK_ITEMS, type Checklist } from '@/lib/solar/checklist';
 
 const TODAY = '2026-12-07';
 const [PICK] = PROPOSAL_PRODUCTS;
-const site = (p: Partial<SiteProgress> = {}): SiteProgress & { org: string | null; createdAt: string } => ({
+const site = (p: Partial<ProgressSite> = {}): ProgressSite & { org: string | null; createdAt: string } => ({
   ...EMPTY_PROGRESS,
+  kind: 'roof',
   org: '가협력사',
   createdAt: '2026-12-01T03:00:00.000Z',
   ...p,
 });
-// 체크리스트 13개에 다 답한 모습 — 처음 제안은 이것이 차야 한다(2026-12-10 · lib/solar/checklist)
+// 체크리스트에 다 답한 모습(지붕형 — 항목 전부) — 처음 제안은 이것이 차야 한다(2026-12-10 · lib/solar/checklist)
 const FULL: Checklist = Object.fromEntries(
   CHECK_ITEMS.map((i) => [i.key, { answer: i.options[0].label, note: i.options[0].note ? '메모' : null, by: 'test', at: '2026-12-05' }]),
 );
@@ -32,7 +33,7 @@ const surveyed = site({ ...scheduled, surveyedAt: '2026-12-05', surveyResult: '�
 const proposed = site({ ...surveyed, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
 const contracted = site({ ...proposed, contractedAt: '2026-12-06', contractKw: 95 });
 const handed = site({ ...contracted, handedAt: '2026-12-07' });
-const apply = (s: SiteProgress, patch: Partial<SiteProgress>) => ({ ...s, ...patch });
+const apply = (s: ProgressSite, patch: Partial<SiteProgress>) => ({ ...s, ...patch });
 
 describe('칸은 적힌 일에서 셈한다', () => {
   it('실사 — 상담 접수 → 실사 예정 → 실사 완료 | 설치 불가', () => {
@@ -54,7 +55,7 @@ describe('칸은 적힌 일에서 셈한다', () => {
   });
 
   it('시공 — 가장 뒤에 적힌 날짜의 칸', () => {
-    let s: SiteProgress = handed;
+    let s: ProgressSite = handed;
     for (const step of BUILD_STEPS) {
       s = { ...s, [step.key]: TODAY };
       expect(stageOf(s)).toBe(step.stage);
@@ -131,7 +132,7 @@ describe('차례', () => {
   it('끝난 · 멈춘 현장은 차례가 없다', () => {
     expect(turnOf({ ...surveyed, surveyResult: '설치 불가' })).toBeNull();
     expect(turnOf({ ...proposed, failedAt: TODAY, failReason: '사유' })).toBeNull();
-    const done = BUILD_STEPS.reduce<SiteProgress>((s, step) => ({ ...s, [step.key]: TODAY }), handed);
+    const done = BUILD_STEPS.reduce<ProgressSite>((s, step) => ({ ...s, [step.key]: TODAY }), handed);
     expect(turnOf(done)).toBeNull();
   });
 
@@ -314,7 +315,7 @@ describe('받은 본문 → 일', () => {
   });
 });
 
-describe('체크리스트 — 13개에 다 답해야 제안한다 (2026-12-10)', () => {
+describe('체크리스트 — 그 형태에 서는 항목에 다 답해야 제안한다 (2026-12-10 · 2026-12-11 실사 일곱)', () => {
   const bare = site({ ...surveyed, checklist: {} });
   const consultOnly = site({
     ...surveyed,
@@ -323,7 +324,9 @@ describe('체크리스트 — 13개에 다 답해야 제안한다 (2026-12-10)',
 
   it('실사 완료의 차례는 답이 빈 쪽 — 상담(담당 협력사)이 먼저, 그다음 실사(실사 협력사), 다 차면 한백의 제안', () => {
     expect(turnOf(bare)).toEqual({ who: 'owner', what: '상담 체크리스트 12개 채우기' });
-    expect(turnOf(consultOnly)).toEqual({ who: 'surveyor', what: '실사 체크리스트 1개 채우기' });
+    expect(turnOf(consultOnly)).toEqual({ who: 'surveyor', what: '실사 체크리스트 7개 채우기' });
+    // 지상형은 지붕 다섯이 없다 — 실사는 전기 둘
+    expect(turnOf({ ...consultOnly, kind: 'ground' })).toEqual({ who: 'surveyor', what: '실사 체크리스트 2개 채우기' });
     expect(turnOf(surveyed)).toEqual({ who: 'hanbaek', what: '제안 적기' });
   });
 
@@ -332,7 +335,7 @@ describe('체크리스트 — 13개에 다 답해야 제안한다 (2026-12-10)',
     expect(turnOf(site({ checklist: {} }))).toEqual({ who: 'hanbaek', what: '실사 협력사 배정' });
     expect(turnOf(site({ ...assigned, checklist: {} }))).toEqual({ who: 'owner', what: '상담 체크리스트 12개 채우기' });
     expect(turnOf(site({ ...scheduled, checklist: {} }))).toEqual({ who: 'owner', what: '상담 체크리스트 12개 채우기' });
-    // 실사 항목(지붕 상태)은 현장에서 — 실사 전의 차례를 잡지 않는다
+    // 실사 항목(지붕 · 전기)은 현장에서 — 실사 전의 차례를 잡지 않는다
     expect(turnOf(site({ ...scheduled, checklist: CONSULT }))).toEqual({ who: 'surveyor', what: '실사 결과 올리기' });
     // 막지는 않는다 — 상담이 비어도 일정 · 결과를 적는다
     expect(progressPatch(site({ ...assigned, checklist: {} }), { action: 'schedule', date: '2026-12-12' }, TODAY)).toMatchObject({ surveyDate: '2026-12-12' });
@@ -342,8 +345,16 @@ describe('체크리스트 — 13개에 다 답해야 제안한다 (2026-12-10)',
   });
 
   it('처음 제안은 막고 남은 수를 말한다 · 이미 제안한 현장의 다시 제안(사업자 바꾸기)은 막지 않는다', () => {
-    expect(() => progressPatch(bare, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 13개 남음');
-    expect(() => progressPatch(consultOnly, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 1개 남음');
+    expect(() => progressPatch(bare, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 19개 남음');
+    expect(() => progressPatch(consultOnly, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow('체크리스트 7개 남음');
+    expect(() => progressPatch({ ...consultOnly, kind: 'ground' }, { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toThrow(
+      '체크리스트 2개 남음',
+    );
+    // 지상형은 지붕 다섯 없이 찬다
+    const groundFull = Object.fromEntries(Object.entries(FULL).filter(([k]) => !CHECK_ITEMS.find((i) => i.key === k)!.kinds));
+    expect(progressPatch(site({ ...surveyed, kind: 'ground', checklist: groundFull }), { action: 'propose', partner: PICK.company, product: PICK.label }, TODAY)).toMatchObject({
+      proposedAt: TODAY,
+    });
     // 체크리스트 전에 제안한 현장 — 사업자를 바꾸느라 막히지 않는다 · 무르기도 그대로
     const old = site({ ...bare, partner: PICK.company, product: PICK.label, proposedAt: '2026-12-06' });
     const [, OTHER] = PROPOSAL_PRODUCTS;
