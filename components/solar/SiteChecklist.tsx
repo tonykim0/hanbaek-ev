@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { Btn, Choice, EditValue, Empty, Err, FIELD_BASE, GroupHead, Tag, TEXT } from '@/components/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD_BASE, GroupHead, Tag, TEXT } from '@/components/ui';
 import {
   answered, CHECK_GROUP_LABEL, CHECK_NOTE_MAX, checkLock, itemNo, itemsOf, optionOf,
   type CheckAnswer, type CheckGroup, type CheckItem,
@@ -19,7 +19,11 @@ import { useAction } from '@/lib/use-action';
  * 최선의 ui야?」 → 「응」) — 통과 · 정보는 회색, 걸림 노랑 · 막힘 빨강. 통과까지 초록이면 같은 「있음」이 줄마다 초록 · 노랑 · 빨강이라
  * 적록색약에게 갈리지 않고, 대부분 초록이라 짚을 것이 덜 튄다(검수는 예외를 짚는다). 접힌 구간의 한 줄도 걸리는 답만 꼬리표다(flagsOf).
  * ★한 줄의 글자는 다 12px 다★(같은 날 「폰트랑 사이즈도 다 맞춰줘」) — 칸 이름(TEXT.label) · 답 꼬리표(Tag small) · 메모 · 고르는 칩 · 「미지정」.
- * 지우기는 반대쪽 끝(규칙 8)이고 제안 전까지만 선다(제안 뒤에는 다른 답으로만 고친다 — checkPatch).
+ * ★고치는 줄은 칩 한 줄이다★(같은 날 사용자 「닫기와 답 지우기 이 UXUI가 어색해」) — 그전에는 칩 밑에 줄이 하나 더 서서 테두리 있는
+ * 「닫기」가 고르는 칩처럼 읽히고, 「답 지우기」는 그 줄의 오른쪽 끝(넓은 화면에서 칩과 1,000px 떨어짐)에 홀로 섰다. 지금은 칩 줄 끝에
+ * 테두리 없는 「취소 · 답 지우기」(Clear chip — 칩과 같은 높이)이고, Esc · 바깥 누르기로도 닫힌다(적다 만 메모가 있으면 바깥 누르기는
+ * 두고, Esc · 취소는 버린다). 메모가 있는 답을 열면 메모 칸이 그 글로 같이 열린다 — 그전에는 칩만 서서 적어 둔 메모가 안 보였다.
+ * 「답 지우기」는 제안 전까지만 선다(제안 뒤에는 다른 답으로만 고친다 — checkPatch) · 지운 답은 감사기록에 앞뒤 답 · 메모로 남는다.
  */
 export default function SiteChecklist({ site, group, canEdit }: { site: SolarSite; group: CheckGroup; canEdit: boolean }) {
   const items = itemsOf(group);
@@ -43,11 +47,28 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
   // 메모 칸이 있는 답을 고른 채 — 메모를 적고 「저장」을 눌러야 나간다
   const [pick, setPick] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const rowRef = useRef<HTMLDivElement>(null);
+  // 칩이 걷히면 값(연필) 단추로 초점을 돌려준다(키보드로 고치던 자리를 잃지 않게)
+  const backFocus = useRef(false);
   const value = site.checklist[item.key];
   const has = answered(site.checklist, item);
   const picked = pick ? optionOf(item, pick) : null;
+  const choosing = editable && (!has || open);
+  const on = pick ?? (has ? value!.answer : null);
+  // 적다 만 메모 — 바깥을 눌러도 버리지 않는다(Esc · 취소는 버린다)
+  const savedNote = pick && pick === value?.answer ? (value.note ?? '') : '';
+  const dirty = note.trim() !== savedNote;
 
-  const close = () => {
+  // 고치기를 열면 지금 답의 메모 칸도 같이 연다 — 메모가 숨은 채로는 무엇을 적었는지 안 보인다
+  const start = () => {
+    const o = optionOf(item, value?.answer);
+    setPick(o?.note ? o.label : null);
+    setNote(o?.note ? (value?.note ?? '') : '');
+    setOpen(true);
+  };
+  // refocus — 답이 선 줄만(빈 줄은 칩이 그대로 남는다 · 남은 표시가 나중에 엉뚱한 때 초점을 옮기지 않게)
+  const close = (refocus = false) => {
+    backFocus.current = refocus;
     setOpen(false);
     setPick(null);
     setNote('');
@@ -59,13 +80,47 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
       body: { key: item.key, answer, note: memo },
       fail: answer ? '답을 적지 못했습니다.' : '답을 지우지 못했습니다.',
     });
-    if (ok) close();
+    if (ok) close(true);
   };
 
-  const choosing = editable && (!has || open);
-  const on = pick ?? (has ? value!.answer : null);
+  // 열린 동안: 바깥을 누르면 닫는다(다른 줄을 고치러 가면 이 줄은 접힌다) — 적다 만 메모가 있으면 둔다
+  const live = open || pick !== null;
+  const busy = act.busy;
+  useEffect(() => {
+    if (!live) return;
+    const away = (e: PointerEvent) => {
+      if (busy || dirty || rowRef.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      setPick(null);
+      setNote('');
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [live, dirty, busy]);
+  // 열면 고른 칩(없으면 첫 칩)에 초점
+  useEffect(() => {
+    if (!open) return;
+    const group = rowRef.current?.querySelector('[role=group]');
+    (group?.querySelector<HTMLButtonElement>('button[aria-pressed=true]') ?? group?.querySelector<HTMLButtonElement>('button'))?.focus();
+  }, [open]);
+  // 칩이 걷히면 값(연필) 단추로 — 취소 · Esc · 저장한 뒤
+  useEffect(() => {
+    if (choosing || !backFocus.current) return;
+    backFocus.current = false;
+    rowRef.current?.querySelector<HTMLButtonElement>(':scope > dd > button')?.focus();
+  }, [choosing]);
+
   return (
-    <div className="contents">
+    <div
+      ref={rowRef}
+      className="contents"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && live && !act.busy) {
+          e.stopPropagation();
+          close(has);
+        }
+      }}
+    >
       {/* 칩이 선 줄은 이름을 칩 글자 줄에 맞춘다(칩은 py-1.5) — 답 줄은 이름 · 꼬리표 · 메모가 다 12px 라 위끝이 같다 */}
       <dt className={`${TEXT.label} ${choosing ? 'sm:pt-1.5' : ''}`}>
         <span className="tabular-nums">{itemNo(item)}.</span> {item.label}
@@ -73,26 +128,48 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
       <dd className="min-w-0 text-small text-slate-800">
         {choosing ? (
           <div className="grid gap-2">
-            <div role="group" aria-label={item.label} className="flex flex-wrap gap-1.5">
-              {item.options.map((o) => (
-                <Choice
-                  key={o.label}
-                  on={on === o.label}
-                  disabled={act.busy}
-                  onClick={() => {
-                    if (o.note) {
-                      setPick(o.label);
-                      setNote(value?.answer === o.label ? (value.note ?? '') : '');
-                      return;
-                    }
-                    // 같은 답을 다시 누르면 닫기만 — 메모 칸이 없는 답이라 바뀔 것이 없다
-                    if (has && value!.answer === o.label) return close();
-                    void send(o.label);
-                  }}
-                >
-                  {o.label}
-                </Choice>
-              ))}
+            {/* 칩 줄 끝의 「취소 · 답 지우기」는 테두리 없는 글자다 — 테두리가 있으면 고르는 칩 하나로 읽힌다.
+                취소가 칩 쪽, 답 지우기가 바깥쪽(되돌리기 쉬운 것을 손 가까이 — 규칙 8 · 지운 답은 감사기록에 남는다) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div role="group" aria-label={item.label} className="flex flex-wrap gap-1.5">
+                {item.options.map((o) => (
+                  <Choice
+                    key={o.label}
+                    on={on === o.label}
+                    disabled={act.busy}
+                    onClick={() => {
+                      if (o.note) {
+                        if (pick === o.label) return;
+                        setPick(o.label);
+                        setNote(value?.answer === o.label ? (value.note ?? '') : '');
+                        return;
+                      }
+                      // 같은 답을 다시 누르면 닫기만 — 메모 칸이 없는 답이라 바뀔 것이 없다
+                      if (has && value!.answer === o.label) return close(true);
+                      void send(o.label);
+                    }}
+                  >
+                    {o.label}
+                  </Choice>
+                ))}
+              </div>
+              {(has || pick) && (
+                <span className="inline-flex items-center sm:ml-1">
+                  <Clear size="chip" disabled={act.busy} onClick={() => close(has)}>
+                    취소
+                  </Clear>
+                  {has && !site.proposedAt && (
+                    <>
+                      <span aria-hidden className="text-slate-300">
+                        ·
+                      </span>
+                      <Clear size="chip" disabled={act.busy} onClick={() => void send(null)}>
+                        답 지우기
+                      </Clear>
+                    </>
+                  )}
+                </span>
+              )}
             </div>
             {picked?.note && (
               <div className="flex flex-wrap items-center gap-2">
@@ -102,31 +179,31 @@ function CheckRow({ site, item, editable }: { site: SolarSite; item: CheckItem; 
                   value={note}
                   placeholder={picked.note}
                   aria-label={`${item.label} — ${picked.note}`}
+                  autoFocus={!open || pick !== value?.answer}
                   onChange={(e) => setNote(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && note.trim()) {
+                      e.preventDefault();
+                      if (pick === value?.answer && !dirty) close(true);
+                      else void send(picked.label, note.trim());
+                    }
+                  }}
                 />
-                <Btn size="sm" disabled={!note.trim()} busy={act.busy} busyLabel="저장 중…" onClick={() => void send(picked.label, note.trim())}>
+                <Btn
+                  size="sm"
+                  disabled={!note.trim()}
+                  busy={act.busy}
+                  busyLabel="저장 중…"
+                  onClick={() => (pick === value?.answer && !dirty ? close(true) : void send(picked.label, note.trim()))}
+                >
                   {note.trim() ? '저장' : `${picked.note} 미입력 — 저장 불가`}
                 </Btn>
-              </div>
-            )}
-            {(has || pick) && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Btn kind="quiet" disabled={act.busy} onClick={close}>
-                  {has ? '닫기' : '취소'}
-                </Btn>
-                {has && !site.proposedAt && (
-                  <span className="ml-auto">
-                    <Btn kind="undo" disabled={act.busy} onClick={() => void send(null)}>
-                      답 지우기
-                    </Btn>
-                  </span>
-                )}
               </div>
             )}
           </div>
         ) : has ? (
           editable ? (
-            <EditValue label={item.label} onClick={() => setOpen(true)}>
+            <EditValue label={item.label} onClick={start}>
               <AnswerView item={item} value={value!} />
             </EditValue>
           ) : (

@@ -503,18 +503,26 @@ export function Picks({
  *
  * onClick 이 선택인 것은 /design 이 서버 컴포넌트라 핸들러를 못 넘기기 때문이다
  * (Choice·Segments 와 같은 이유).
+ *
+ * size — md 는 입력칸 곁(입력칸 높이), chip 은 고르는 칩(Choice) 줄 끝(칩과 같은 높이 — 투명 테두리까지 맞춘다).
+ * 칩 줄 끝의 곁다리 동작(고치기 「취소」 · 「답 지우기」)이 quiet 칩이면 테두리 때문에 고르는 칩 하나로 읽혔다(2026-12-10 체크리스트).
  */
+const CLEAR_SIZE = { md: 'py-2', chip: 'border border-transparent py-1.5' };
+
 export function Clear({
-  onClick, children = '초기화',
+  onClick, disabled, size = 'md', children = '초기화',
 }: {
   onClick?: () => void;
+  disabled?: boolean;
+  size?: keyof typeof CLEAR_SIZE;
   children?: ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 rounded-ctl px-2.5 py-2 text-small font-semibold text-slate-500 transition hover:text-slate-800"
+      disabled={disabled}
+      className={`shrink-0 rounded-ctl px-2.5 ${CLEAR_SIZE[size]} text-small font-semibold text-slate-500 transition hover:text-slate-800 disabled:cursor-not-allowed disabled:hover:text-slate-500`}
     >
       {children}
     </button>
