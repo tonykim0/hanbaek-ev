@@ -16,9 +16,12 @@ import { FACT_DD, FACT_DT, FACT_FLOW, FACTS_DL } from './facts';
  *
  * 답이 빈 항목은 칩이 곧장 선다(그것이 지금 할 일 — 실사일 칸과 같은 꼴) · 답한 항목은 값을 눌러야 칩이 열린다(화면 규칙 4). 칩을 누르면
  * 곧 저장된다 — 메모 칸이 있는 답(「있음」이면 무엇이 있는지)만 메모 칸과 「저장」이 선다. 빈 답은 「미지정」(넣어야 하는 값 · 규칙 10).
- * ★답은 모두 꼬리표고, 색은 걸리는 답에만 쓴다★(2026-12-10 사용자 「어떤건 그냥 폰트이고, 어떤건 태그같은거야. 통일해줘」 → 「이게 근데
- * 최선의 ui야?」 → 「응」) — 통과 · 정보는 회색, 걸림 노랑 · 막힘 빨강. 통과까지 초록이면 같은 「있음」이 줄마다 초록 · 노랑 · 빨강이라
- * 적록색약에게 갈리지 않고, 대부분 초록이라 짚을 것이 덜 튄다(검수는 예외를 짚는다). 접힌 구간의 한 줄도 걸리는 답만 꼬리표다(flagsOf).
+ * ★답은 다른 값처럼 글자다 — 걸리는 답만 그 뒤에 상태 꼬리표「확인 필요」(노랑) · 「위험」(빨강)★(2026-12-10 밤 사용자 「체크리스트마다
+ * 체크하고 회색뜨고 노랑색띄우고 하는데 best practice야?」). 그전 판(같은 날 「통일해줘」 → 모든 답을 꼬리표로)은 통과 · 정보 답까지 회색
+ * 상자라 13줄이 다 상태처럼 보였고(꼬리표는 상태 · 건수에만 — 화면 규칙 11), 같은 카드의 다른 값(주소 · 협력사)은 글자라 값의 꼴이 둘이었다.
+ * 그 전의 「어떤 건 글자, 어떤 건 꼬리표」가 어색했던 것은 답 자체의 꼴이 갈려서다 — 지금은 답이 늘 같은 글자이고 상태가 따로 붙는다.
+ * 색의 뜻은 꼬리표의 글자가 말한다(색을 못 보는 사람에게도) · 통과에 초록을 쓰지 않는다(대부분 통과라 짚을 것이 덜 튄다 — 검수는 예외를
+ * 짚는다). 메모는 답 밑 줄이다(실사 결과의 조건 · 메모와 같다). 접힌 구간의 한 줄도 걸리는 답만 꼬리표다(flagsOf).
  * ★줄은 현장 상세의 값 줄 틀 그대로다★(./facts — 같은 날 사용자 「뭔가 맞지 않고 어색해」 · 「best practice 맞아?」): 이름 칸 13rem · 줄 32px ·
  * 이름 12px 굵게 · 값 13px. 처음엔 이 목록만 이름 칸 14rem · 글자 12px 이라 같은 카드의 사실(7rem · 13px)과 값이 시작하는 자리 · 크기가
  * 갈렸고, 답한 줄(19px)과 칩이 선 줄(32px)의 높이가 달라 목록이 들쭉날쭉했다. 지금은 답 꼬리표(Tag value)와 메모가 다른 값과 같은 13px,
@@ -219,13 +222,17 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
           </div>
         ) : has ? (
           <div className={FACT_FLOW}>
-            {editable ? (
-              <EditValue label={item.label} onClick={start}>
-                <AnswerView item={item} value={value!} />
-              </EditValue>
-            ) : (
-              <AnswerView item={item} value={value!} />
-            )}
+            <p>
+              {editable ? (
+                <EditValue label={item.label} onClick={start}>
+                  <AnswerHead item={item} value={value!} />
+                </EditValue>
+              ) : (
+                <AnswerHead item={item} value={value!} />
+              )}
+            </p>
+            {/* 메모는 답 밑 — 답이 한 세로줄로 읽힌다(실사 결과의 조건 · 메모와 같은 자리) */}
+            {value!.note && <p className="mt-1 whitespace-pre-line">{value!.note}</p>}
             {/* 어긋남 — 답 밑에 한 줄씩, 고치는 값(연필) 밖에 둔다: 이 답을 고치라는 말이 아니라 상대 번호와 같이 보라는 말이다 */}
             {clashes.map((c) => (
               <p key={c.other} className="mt-1 flex flex-wrap items-center gap-x-2">
@@ -245,21 +252,21 @@ function CheckRow({ site, item, editable, clashes }: { site: SolarSite; item: Ch
   );
 }
 
-/** 걸리는 답의 뜻 — 색을 못 보는 화면 읽기에 붙여 읽힌다 */
+/** 걸리는 답의 상태 — 꼬리표에 글자로 적는다(색만으로 말하지 않는다) */
 const FLAG_SAY = { warn: '확인 필요', stop: '위험' } as const;
 
-function AnswerView({ item, value }: { item: CheckItem; value: CheckAnswer }) {
-  // 걸리는 답(노랑 · 빨강)만 색 — 통과 · 정보는 회색 꼬리표(머리 주석)
+/** 답 한 줄 — 답은 다른 값처럼 글자, 걸리는 답만 그 뒤에 상태 꼬리표(머리 주석) */
+function AnswerHead({ item, value }: { item: CheckItem; value: CheckAnswer }) {
   const tone = optionOf(item, value.answer)?.tone;
   const flag = tone === 'warn' || tone === 'stop' ? tone : null;
-  // 꼬리표 뒤에 메모가 글처럼 흐른다 — 길면 꼬리표 밑으로 접힌다(flex 로 두면 꼬리표가 두 줄 메모의 가운데에 떴다)
   return (
-    <span>
-      <Tag size="value" tone={flag ?? 'mute'}>
-        {value.answer}
-        {flag && <span className="sr-only"> — {FLAG_SAY[flag]}</span>}
-      </Tag>
-      {value.note && <span className="ml-2 whitespace-pre-line">{value.note}</span>}
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span>{value.answer}</span>
+      {flag && (
+        <Tag size="value" tone={flag}>
+          {FLAG_SAY[flag]}
+        </Tag>
+      )}
     </span>
   );
 }
