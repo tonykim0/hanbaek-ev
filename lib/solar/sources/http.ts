@@ -35,6 +35,19 @@ export async function retryOnTimeout<T>(f: () => Promise<T>, more: number, pause
   }
 }
 
+/**
+ * 실패한 응답의 본문을 한 줄로 — 오류 글은 부지 검토의 사실 칸에 그대로 서고, 상담 접수 때 현장의 부지 검토 모습에도 적힌다.
+ * HTML 쪽(한전 개방포털의 503 「Service Temporarily Unavailable」 쪽 — 2026-11-24 부터)은 제목만 남긴다: 태그째 「한전 자료」 칸에 섰다.
+ * HTML 이 아니면 앞 200자 그대로다 — 건축물대장의 오류 JSON 은 bldg portalErrorOf 가 그 글에서 칸을 읽는다.
+ */
+export function bodyLine(text: string, status?: number): string {
+  if (!/^\s*<(!doctype\s+html|html)/i.test(text)) return text.slice(0, 200);
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(text)?.[1] ?? text.replace(/<[^>]*>/g, ' ');
+  const line = title.replace(/\s+/g, ' ').trim();
+  // 제목이 상태 번호로 시작하면(「503 Service …」) 앞의 「HTTP 503」과 겹친다
+  return (status !== undefined && line.startsWith(`${status} `) ? line.slice(String(status).length + 1) : line).slice(0, 200);
+}
+
 export async function getJson<T = unknown>(
   source: string,
   url: string,
@@ -51,11 +64,11 @@ export async function getJson<T = unknown>(
     throw new SourceError(source, timedOut ? `응답 없음 (${timeoutMs / 1000}초)` : String(err), undefined, noAnswer);
   }
   const text = await res.text();
-  if (!res.ok) throw new SourceError(source, `HTTP ${res.status} ${text.slice(0, 200)}`, res.status);
+  if (!res.ok) throw new SourceError(source, `HTTP ${res.status} ${bodyLine(text, res.status)}`, res.status);
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new SourceError(source, `JSON 아님: ${text.slice(0, 200)}`);
+    throw new SourceError(source, `JSON 아님: ${bodyLine(text)}`);
   }
 }
 

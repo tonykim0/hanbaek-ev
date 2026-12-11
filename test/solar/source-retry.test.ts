@@ -1,6 +1,6 @@
 /** 바깥 자료의 시간 초과 한 번 더(lib/solar/sources/http onceMoreOnTimeout) — 한전이 한 번 10초 안에 답하지 않아 제안서의 한전 표가 빠졌다 */
 import { describe, expect, it } from 'vitest';
-import { getJson, onceMoreOnTimeout, retryOnTimeout, SourceError } from '@/lib/solar/sources/http';
+import { bodyLine, getJson, onceMoreOnTimeout, retryOnTimeout, SourceError } from '@/lib/solar/sources/http';
 import { portalErrorOf, registerTitles } from '@/lib/solar/sources/bldg';
 import { parsePnu } from '@/lib/solar/pnu';
 
@@ -119,6 +119,36 @@ describe('건축물대장 — 포털의 오류 봉투(sources/bldg portalErrorOf
       globalThis.fetch = real;
       if (key === undefined) delete process.env.DATA_GO_KR_KEY;
       else process.env.DATA_GO_KR_KEY = key;
+    }
+  });
+});
+
+describe('실패한 응답의 본문 한 줄 (bodyLine)', () => {
+  // 한전 개방포털이 2026-11-24 부터 돌려주는 쪽 — 태그째 부지 검토의 「한전 자료」 칸에 섰다
+  const PAGE = '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">\n<html><head>\n<title>503 Service Temporarily Unavailable</title>\n</head><body>\n<h1>Service Temporarily Unavailable</h1>\n</body></html>';
+
+  it('HTML 쪽은 제목만 — 상태 번호가 겹치면 뗀다 · 제목이 없으면 태그를 걷는다', () => {
+    expect(bodyLine(PAGE, 503)).toBe('Service Temporarily Unavailable');
+    expect(bodyLine(PAGE)).toBe('503 Service Temporarily Unavailable');
+    expect(bodyLine('<html><body><h1>Bad   Gateway</h1></body></html>', 502)).toBe('Bad Gateway');
+  });
+
+  it('HTML 이 아니면 앞 200자 그대로 — 건축물대장의 오류 JSON 은 읽는 쪽이 칸을 꺼낸다', () => {
+    const json = '{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"returnReasonCode":"30"}}}';
+    expect(bodyLine(json, 500)).toBe(json);
+    expect(bodyLine('x'.repeat(300))).toHaveLength(200);
+  });
+
+  it('getJson 의 오류 글 — 「[한전] HTTP 503 Service Temporarily Unavailable」, 상태는 그대로', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(PAGE, { status: 503 })) as typeof fetch;
+    try {
+      const err = await getJson('한전', 'https://example.invalid/').catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SourceError);
+      expect((err as SourceError).message).toBe('[한전] HTTP 503 Service Temporarily Unavailable');
+      expect((err as SourceError).status).toBe(503);
+    } finally {
+      globalThis.fetch = real;
     }
   });
 });
