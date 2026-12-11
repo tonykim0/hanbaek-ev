@@ -12,7 +12,8 @@ import { KEPCO_PROBE, type ProbeResult } from '../kepco-health';
  * 문서의 「용량」 칸(jsSubstPwr · jsMtrPwr · jsDlPwr)은 늘 0 이라 안 쓴다.
  * 그 번지에 기록이 없으면 HTTP 404 「NotFound」다(고장이 아니다).
  */
-type Raw = {
+export type Raw = {
+  substCd?: string;
   substNm?: string;
   mtrNo?: string | number;
   dlNm?: string;
@@ -51,6 +52,7 @@ export function rowsOf(body: unknown): GridRow[] {
       substation: r.substNm ?? '',
       transformer: r.mtrNo === undefined || r.mtrNo === null || r.mtrNo === '' ? null : String(r.mtrNo),
       feeder: r.dlNm ?? '',
+      ...(r.substCd ? { code: r.substCd } : {}),
       spareKw: known.length === 3 ? Math.min(...known) : null,
       layers,
     };
@@ -61,7 +63,7 @@ export function rowsOf(body: unknown): GridRow[] {
  * 전남광주통합특별시(12) 시군구 → 옛 광주(29)·전남(46) 코드. 한전 공통코드 API(lglDngCityCd)의 두 목록을
  * 이름으로 맞춰 만들었다(2026-11-03). 광양만 번호가 바뀌었다(12190 → 46230).
  */
-const JEONNAM_GWANGJU: Record<string, string> = {
+export const JEONNAM_GWANGJU: Record<string, string> = {
   '110': '46110', // 목포시
   '130': '46130', // 여수시
   '150': '46150', // 순천시
@@ -98,7 +100,7 @@ export type Codes = { sido: string; sigungu: string };
  * 화성시 4구(만세·효행·병점·동탄): 41/590 서신면 15줄 · 봉담읍 31줄 · 병점동 5줄, 새 코드로는 404·401.
  * 인천 제물포구·영종구: 28/110(옛 중구) 운서동 11줄.
  */
-const NEW_DISTRICT: Record<string, string[]> = {
+export const NEW_DISTRICT: Record<string, string[]> = {
   '41591': ['41590'],
   '41593': ['41590'],
   '41595': ['41590'],
@@ -108,7 +110,7 @@ const NEW_DISTRICT: Record<string, string[]> = {
 };
 
 /** 특별·광역시와 세종 — 구 코드 끝자리가 0 이 아니어도(28177 미추홀구) 위에 「시」 코드가 따로 없다 */
-const METRO = new Set(['11', '26', '27', '28', '29', '30', '31', '36']);
+export const METRO = new Set(['11', '26', '27', '28', '29', '30', '31', '36']);
 
 /**
  * 물어볼 코드 차례 — 자료가 옛 코드에만 있는 곳은 옛 코드 먼저, 그다음 지금 코드, 마지막으로 일반시의 「시」 코드.

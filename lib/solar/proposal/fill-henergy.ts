@@ -178,7 +178,10 @@ export function gridNotes(grid: GridView, today: string): string[] {
       : basis.kind === 'dong'
         ? `${basis.dong} 선로 ${grid.rows.length}개 중 여유가 가장 큰 선로 — 접속 선로는 한전 확인`
         : '이 번지의 한전 기록';
-  return [`단위 MW · 한전 배전선로 여유용량 공개 자료(${today} 조회)`, where, ...(grid.region ? [grid.region] : [])];
+  const t = bestGridRow(grid)?.transmission;
+  // 송전망 — 변전소 위 154kV 계통의 여유(한전 사이버지점 · 반기마다). 모르면 적지 않는다
+  const trans = t ? [`송전망(154kV) 여유 ${t.mw.toLocaleString('ko-KR')}MW · ${t.year}년 자료`] : [];
+  return [`단위 MW · 한전 배전선로 여유용량 공개 자료(${today} 조회)`, where, ...trans, ...(grid.region ? [grid.region] : [])];
 }
 
 /* ---------------------------------------------------- 견본에 글로 없는 것 */

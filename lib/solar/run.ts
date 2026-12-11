@@ -8,13 +8,14 @@ import type { RegisterBuilding, RegisterSummary } from './building-register';
 import { devCheckOf, gridCheckOf, gridViewOf, permitCheckOf } from './capacity-checks';
 import { markProvisional } from './buildings';
 import { bboxOf, expandBbox, roundPolys } from './geo';
-import { gridNear, type GridResult } from './grid';
+import { gridNear, gridNearCyber, type GridResult } from './grid';
 import { parsePnu } from './pnu';
 import { pick, str } from './props';
 import { zonesInside } from './rules';
 import { FLUSH_KINDS, mergeLotChecks, mergeZones, roofCheck, roofSetbackCheck, setbackCheck, siteCheck, siteFactsOf, terrainCheck, zoneCheck, type Settled } from './site-checks';
 import { registerTitles } from './sources/bldg';
 import { onceMoreOnTimeout, retryOnTimeout } from './sources/http';
+import { withTransmission } from './sources/kepco-cyber';
 import { addressBuildingsIn, buildingsIn, landTraits, parcelAt, zonesOf, type Feature, type LandTraits, type Zone } from './sources/vworld';
 import { lotLabel, MAX_PARCELS, MAX_SPAN_M, spanOf, splitParcels } from './parcels';
 import { pointOfParcel, resolveTyped } from './suggest';
@@ -204,19 +205,42 @@ async function registerOf(lots: Lot[]): Promise<Settled<RegisterBuilding[] | nul
 /**
  * 계통 — 대표 필지로 찾는다(그 번지 → 둘레 → 동). 대표의 번지 기록이 없으면 다른 필지의 번지 기록이 먼저다(둘레 · 동보다
  * 이 부지의 기록이다). 다른 필지는 제 번지만 본다 — 둘레 · 동은 대표와 같아 다시 묻지 않는다.
- * 한전이 시간 안에 답하지 않으면 한 번 더 묻는다 — 그래도 못 받으면 계통은 「못 받음」이고 제안서의 한전 칸은 「한전 확인 필요」다
- * (proposal/fill-common GRID_CHECK · 2026-12-07 까지는 제안서를 막았다). 한전이 돌아왔는지는 매일 아침 크론이 본다(app/api/cron/kepco).
+ * 한전이 시간 안에 답하지 않으면 한 번 더 묻는다 — 그래도 못 받으면 같은 값을 한전 사이버지점에서 받는다(2026-12-11 · 개방포털이
+ * 11-24 부터 503). 그것도 안 되면 계통은 「못 받음」이고 제안서의 한전 칸은 「한전 확인 필요」다(proposal/fill-common GRID_CHECK ·
+ * 2026-12-07 까지는 제안서를 막았다). 어느 쪽에서 받았든 줄마다 그 변전소의 송전망 여유를 붙인다(사이버지점에만 있다). 둘이 돌아왔는지는
+ * 매일 아침 크론이 본다(app/api/cron/kepco).
  */
 async function gridOf(lots: Lot[]): Promise<Settled<GridResult>> {
+  const open = await distributionOf(lots, gridNear);
+  if (open.ok) return { ok: true, value: await transmissionOf(open.value, lots[0].pnu!) };
+  // 개방포털이 안 된다(2026-11-24 부터 503) — 같은 값을 한전 사이버지점에서. 그것도 안 되면 개방포털의 까닭 그대로
+  const cyber = await distributionOf(lots, gridNearCyber);
+  if (!cyber.ok) return open;
+  return { ok: true, value: await transmissionOf({ ...cyber.value, source: 'cyber', openError: open.error }, lots[0].pnu!) };
+}
+
+/** 배전 여유 — 대표 필지(그 번지 → 둘레 → 동), 대표의 번지 기록이 없으면 다른 필지의 제 번지 기록이 먼저 */
+async function distributionOf(lots: Lot[], near: typeof gridNear): Promise<Settled<GridResult>> {
   const [main, ...rest] = lots;
-  const first = await settle(onceMoreOnTimeout(() => gridNear(main.pnu!, main.jibunAddress, lots.flatMap((l) => l.parcel.polygons))));
+  const first = await settle(onceMoreOnTimeout(() => near(main.pnu!, main.jibunAddress, lots.flatMap((l) => l.parcel.polygons))));
   if (!first.ok || first.value.via === null) return first;
   for (const l of rest) {
     if (!l.pnu) continue;
-    const own = await settle(gridNear(l.pnu, l.jibunAddress, l.parcel.polygons, true));
+    const own = await settle(near(l.pnu, l.jibunAddress, l.parcel.polygons, true));
     if (own.ok && own.value.rows.length) return own;
   }
   return first;
+}
+
+/**
+ * 줄마다 그 변전소의 송전망 여유(한전 사이버지점 · 154kV 연계 기준)를 붙인다 — 시군구는 대표 필지의 것. 못 받아도 배전 판정은 그대로라
+ * 까닭만 남긴다(2026-12-11 사용자 「송전망 여유 0MW 면 조건부 — 막지 않음」 · 판정 lib/solar/rules judgeGrid).
+ */
+async function transmissionOf(result: GridResult, pnu: string): Promise<GridResult> {
+  const parts = parsePnu(pnu);
+  if (!parts || !result.rows.length) return result;
+  const t = await settle(onceMoreOnTimeout(() => withTransmission(result.rows, parts.sido, parts.sigungu)));
+  return t.ok ? { ...result, rows: t.value } : { ...result, transmissionError: t.error };
 }
 
 /** 검색어 → 후보 하나. 여러 곳이면 고르라고, 못 찾으면 더 적으라고 멈춘다 */

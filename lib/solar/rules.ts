@@ -206,7 +206,21 @@ export function judgeGrid(row: GridRow | null, capacityKw: number | null, sido: 
         : { level: 'ok', why: `여유 ${kw(spare)} — 가장 빠듯한 ${at} 기준` };
   }
   if (region && (base.level === 'ok' || base.level === 'unknown')) return { level: 'conditional', why: region };
-  return base;
+  const short = base.level === 'ok' ? transmissionShort(row!, capacityKw) : null;
+  return short ? { level: 'conditional', why: short } : base;
+}
+
+/**
+ * 송전망이 모자란가 — 그 변전소의 송전망 여유(한전 사이버지점 「송전망 여유용량」 · 154kV 연계 기준 MW)가 0 이거나 예상 용량보다 작으면 그 말.
+ * 배전 여유가 있어도 「조건부」로 내린다 — 막지는 않는다(2026-12-11 사용자 「조건부」): 22.9kV 배전 연계는 그 154kV 값만으로 갈리지 않아
+ * 한전에 묻는다(22.9kV 연계 탭은 한전이 아직 「준비중」). 모르면(못 받음 · 목록에 없음) null — 판정은 배전으로만.
+ */
+export function transmissionShort(row: GridRow, capacityKw: number | null): string | null {
+  const t = row.transmission;
+  if (!t || t.mw * 1000 >= Math.max(capacityKw ?? 1, 1)) return null;
+  return t.mw <= 0
+    ? '송전망 여유 0MW(154kV 연계 기준) — 22.9kV 연계 가능 여부는 한전 확인'
+    : `송전망 여유 ${t.mw.toLocaleString()}MW — 예상 ${kw(capacityKw!)}보다 작음 (154kV 연계 기준 · 한전 확인)`;
 }
 
 /* ------------------------------------------------------------- 허가 */

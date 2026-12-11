@@ -109,10 +109,22 @@ export type GridRow = {
   /** 셋 중 가장 작은 여유 — 하나라도 비면 모름 */
   spareKw: number | null;
   layers: Record<GridLayerKey, GridLayer>;
+  /** 변전소 코드(「D360」) — 송전망 여유를 이 코드로 찾는다(사이버지점은 변전소 이름을 「풍*」으로 가려 준다) */
+  code?: string | null;
+  /**
+   * 그 변전소의 송전망 여유 — 한전 사이버지점 「송전망 여유용량」(154kV 연계 기준 · 반기마다 갱신, MW).
+   * null 이면 물었는데 그 시군구 목록에 이 변전소가 없다 · 없으면(undefined) 묻지 않았다
+   */
+  transmission?: { mw: number; year: string } | null;
 };
 
 /** 계통 칸이 그리는 것 — 판정(Check)은 한 줄 결론, 이것은 단계별 막대와 근거 */
 export type GridView = {
+  /** 배전 자료를 어디서 받았나 — 비면 개방포털 API, 'cyber' 면 그것이 안 돼 한전 사이버지점에서(openError 가 개방포털의 까닭) */
+  source?: 'cyber';
+  openError?: string;
+  /** 송전망 여유를 못 받은 까닭(조회 실패) — 받았거나 묻지 않았으면 없다 */
+  transmissionError?: string;
   rows: GridRow[];
   /** 판정에 쓴 줄(rows 의 차례) — 여유를 아는 줄이 없으면 null */
   best: number | null;

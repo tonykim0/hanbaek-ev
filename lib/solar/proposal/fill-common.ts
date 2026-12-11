@@ -4,6 +4,7 @@
 import { formatKoreanPhone } from '@/lib/contract-form';
 import type { Slide } from '@/lib/pptx/deck';
 import { EMU_PER_PT, type Align, type Para } from '@/lib/pptx/xml';
+import { transmissionShort } from '@/lib/solar/rules';
 import type { GridView, SiteFacts } from '@/lib/solar/types';
 import type { Party } from './party';
 import type { Terms } from './products';
@@ -198,7 +199,7 @@ export const CHECK_RED = 'FF0000';
 
 /**
  * 이 용량(kw)이 붙을 수 있는가의 한 마디 — 모햇 한전선로 칸의 괄호 · 루모라 한전연계 칸의 둘째 줄. 셋(변전소 · 주변압기 · 배전선로) 중
- * 가장 작은 여유가 0 이면 보강 뒤, 용량보다 작으면 여유 부족, 지역 계통 사정이 있거나 이 번지의 기록이 아니면(옆 번지 · 같은 동)
+ * 가장 작은 여유가 0 이면 보강 뒤, 용량보다 작으면 여유 부족, 지역 계통 사정 · 송전망 여유 부족이 있거나 이 번지의 기록이 아니면(옆 번지 · 같은 동)
  * 한전 확인, 그 밖에는 접속 가능. 판정의 말(lib/solar/rules judgeGrid)을 제안서의 짧은 말로 옮겼다.
  */
 export function gridCondition(grid: GridView, kw: number): string {
@@ -208,6 +209,8 @@ export function gridCondition(grid: GridView, kw: number): string {
   if (spare <= 0) return row.layers.substation.spareKw! <= 0 || row.layers.transformer.spareKw! <= 0 ? '한전 보강 후 접속' : '선로 보강 후 접속';
   if (spare < kw) return '여유 부족 — 용량 협의';
   if (grid.region) return '계통 제약 지역 — 한전 확인';
+  // 그 변전소의 송전망(154kV) 여유가 0 이거나 모자라다 — 배전 여유가 있어도 접속은 한전에 묻는다(rules transmissionShort)
+  if (transmissionShort(row, kw)) return '송전망 여유 부족 — 한전 확인';
   if (grid.basis.kind !== 'own') return '접속 선로 한전 확인';
   return '접속 가능';
 }

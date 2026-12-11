@@ -62,6 +62,8 @@ describe('한전 응답', () => {
       substation: '장재',
       transformer: '1',
       feeder: '광덕',
+      // 변전소 코드 — 한전 사이버지점의 송전망 목록(pspwpmngno)과 같은 코드라 이것으로 송전망 여유를 찾는다(sources/kepco-cyber)
+      code: 'S528',
       spareKw: 12975,
       // 접수 + 여유 = 한도 — SolarCheck 표의 「접속 200,000 · 50,000 · 13,000」과 같다
       layers: {

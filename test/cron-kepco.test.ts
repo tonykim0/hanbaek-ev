@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const probe = vi.hoisted(() => vi.fn(async (): Promise<{ rows: number } | { error: unknown }> => ({ rows: 9 })));
 const record = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ changed: false, notified: 0 })));
+const probeCyber = vi.hoisted(() => vi.fn(async (): Promise<{ rows: number } | { error: unknown }> => ({ rows: 4 })));
 vi.mock('@/lib/solar/sources/kepco', () => ({ probeKepco: probe }));
+vi.mock('@/lib/solar/sources/kepco-cyber', () => ({ probeCyber }));
 vi.mock('@/lib/data/source-health', () => ({ recordSourceCheck: record }));
 
 import { GET } from '@/app/api/cron/kepco/route';
@@ -18,6 +20,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   probe.mockClear();
+  probeCyber.mockClear();
   record.mockClear();
 });
 
@@ -44,10 +47,26 @@ describe('크론 — 한전 여유용량 조회 확인', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const res = await get(`Bearer ${SECRET}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, up: true, detail: '9줄', changed: false, notified: 0 });
+    expect(await res.json()).toEqual({
+      ok: true, up: true, detail: '9줄', changed: false, notified: 0,
+      cyber: { up: true, detail: '4줄', changed: false, notified: 0 },
+    });
     expect(record.mock.calls[0]?.[0]).toBe('kepco');
     expect(record.mock.calls[0]?.[1]).toEqual({ ok: true, detail: '9줄' });
     expect(log.mock.calls[0]?.[0]).toBe('[kepco]');
+  });
+
+  it('한전 사이버지점도 「kepco-cyber」 줄로 따로 적는다 — 개방포털이 안 돼도 사이버지점은 될 수 있다', async () => {
+    vi.stubEnv('CRON_SECRET', SECRET);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    probe.mockResolvedValueOnce({ error: new Error('[한전] HTTP 503 Service Temporarily Unavailable') });
+    probeCyber.mockResolvedValueOnce({ error: new Error('[한전 사이버지점] 응답 없음 (10초)') });
+    record.mockResolvedValueOnce({ changed: false, notified: 0 }).mockResolvedValueOnce({ changed: true, notified: 3 });
+    const body = (await (await get(`Bearer ${SECRET}`)).json()) as { up: boolean; cyber: { up: boolean; detail: string; changed: boolean; notified: number } };
+    expect(body.up).toBe(false);
+    expect(body.cyber).toEqual({ up: false, detail: '응답 없음 (10초)', changed: true, notified: 3 });
+    expect(record.mock.calls.map((c) => c[0])).toEqual(['kepco', 'kepco-cyber']);
+    expect(log.mock.calls[1]?.slice(0, 2)).toEqual(['[kepco] 사이버지점', '안 됨']);
   });
 
   it('안 되면 그 까닭을 적는다 — 바뀌었으면 알린 수를 돌려준다 · 키는 까닭에 없다', async () => {

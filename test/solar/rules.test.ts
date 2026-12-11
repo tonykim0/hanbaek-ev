@@ -9,6 +9,7 @@ import {
   judgeSetback,
   judgeZones,
   landCategoryOf,
+  transmissionShort,
 } from '@/lib/solar/rules';
 import type { GridRow } from '@/lib/solar/types';
 
@@ -90,6 +91,29 @@ describe('judgeGrid', () => {
   });
   it('호남이라도 여유 0 이면 부적합 그대로', () => expect(judgeGrid(row(0, 0, 500), 100, '46').level).toBe('hard'));
   it('제주는 아직 계통관리변전소', () => expect(judgeGrid(row(500, 500, 500), 100, '50').why).toMatch(/^제주 — 계통관리변전소/));
+
+  // 송전망 여유(한전 사이버지점 · 154kV 연계 기준 MW) — 0 이거나 모자라면 배전 여유가 있어도 조건부, 막지는 않는다(2026-12-11 사용자 「조건부」)
+  const withT = (r: GridRow, t: GridRow['transmission']): GridRow => ({ ...r, code: 'X001', transmission: t });
+  it('송전망 여유 0MW 면 배전 여유가 있어도 조건부 — 22.9kV 연계는 한전 확인', () => {
+    expect(judgeGrid(withT(row(500, 500, 500), { mw: 0, year: '2025' }), 100, '44')).toEqual({
+      level: 'conditional',
+      why: '송전망 여유 0MW(154kV 연계 기준) — 22.9kV 연계 가능 여부는 한전 확인',
+    });
+  });
+  it('송전망 여유가 예상 용량보다 작으면 조건부 · 넉넉하면 적합 그대로', () => {
+    const j = judgeGrid(withT(row(5000, 5000, 5000), { mw: 1, year: '2025' }), 3000, '44');
+    expect(j.level).toBe('conditional');
+    expect(j.why).toBe('송전망 여유 1MW — 예상 3,000kW보다 작음 (154kV 연계 기준 · 한전 확인)');
+    expect(judgeGrid(withT(row(500, 500, 500), { mw: 230, year: '2025' }), 100, '44').level).toBe('ok');
+  });
+  it('송전망을 모르면(목록에 없음 · 묻지 않음) 배전으로만', () => {
+    expect(judgeGrid(withT(row(500, 500, 500), null), 100, '44').level).toBe('ok');
+    expect(transmissionShort(row(500, 500, 500), 100)).toBeNull();
+  });
+  it('배전이 막혔으면 그 말이 먼저(불가 그대로) · 지역 사정이 있으면 그 말이 먼저', () => {
+    expect(judgeGrid(withT(row(500, 500, 0), { mw: 0, year: '2025' }), 100, '44').level).toBe('hard');
+    expect(judgeGrid(withT(row(500, 500, 500), { mw: 0, year: '2025' }), 100, '12').why).toMatch(/2027년 1월/);
+  });
 });
 
 describe('bottleneckOf', () => {

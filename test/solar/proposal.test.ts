@@ -145,6 +145,12 @@ describe('모햇 부지 검토 — 공적 자료 · 한전 여유용량', () => 
     expect(gridCondition(view(row(3_597), { kind: 'dong', dong: '산척면 영덕리' }), 500)).toBe('접속 선로 한전 확인');
     expect(gridCondition(view(row(3_597), { kind: 'own' }, '호남 접수 제한'), 500)).toBe('계통 제약 지역 — 한전 확인');
     expect(gridCondition(view(row(null)), 500)).toBe('한전 확인 필요');
+    // 송전망(154kV) 여유가 0 이면 배전 여유가 있어도 한전 확인 — 배전이 막힌 말 · 지역 사정이 먼저(2026-12-11)
+    const t0 = { ...row(3_597), code: 'X001', transmission: { mw: 0, year: '2025' } };
+    expect(gridCondition(view(t0), 500)).toBe('송전망 여유 부족 — 한전 확인');
+    expect(gridCondition(view({ ...t0, transmission: { mw: 230, year: '2025' } }), 500)).toBe('접속 가능');
+    expect(gridCondition(view({ ...row(300), transmission: { mw: 0, year: '2025' } }), 500)).toBe('여유 부족 — 용량 협의');
+    expect(gridCondition(view(t0, { kind: 'own' }, '호남 접수 제한'), 500)).toBe('계통 제약 지역 — 한전 확인');
   });
   it('한전 표 — 단계마다 접속기준 · 접수 · 여유(MW) · 출처와 어느 번지의 기록인지', () => {
     expect(gridTableRows(view(row(3_597)))).toEqual([
@@ -155,6 +161,12 @@ describe('모햇 부지 검토 — 공적 자료 · 한전 여유용량', () => 
     expect(gridNotes(view(row(3_597), { kind: 'dong', dong: '산척면 영덕리' }), '2026-11-09')).toEqual([
       '단위 MW · 한전 배전선로 여유용량 공개 자료(2026-11-09 조회)',
       '산척면 영덕리 선로 1개 중 여유가 가장 큰 선로 — 접속 선로는 한전 확인',
+    ]);
+    // 송전망 여유를 알면 한 줄 더(모르면 적지 않는다)
+    expect(gridNotes(view({ ...row(3_597), code: 'X001', transmission: { mw: 265, year: '2025' } }), '2026-12-11')).toEqual([
+      '단위 MW · 한전 배전선로 여유용량 공개 자료(2026-12-11 조회)',
+      '이 번지의 한전 기록',
+      '송전망(154kV) 여유 265MW · 2025년 자료',
     ]);
   });
   it('한전 표를 못 지으면 「한전 확인 필요」 칸 밑의 까닭 — 조회를 못 받았는가 · 이 부지의 기록이 없는가(지역 사정은 같이)', () => {

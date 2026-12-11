@@ -10,6 +10,9 @@ import { judge } from './verdict';
  */
 
 const SRC_KEPCO = { name: '한전 전력데이터 개방포털 · 분산전원연계 정보' };
+/** 개방포털이 안 돼 배전 · 송전망을 다 한전 사이버지점에서(lib/solar/sources/kepco-cyber) */
+const SRC_CYBER = { name: '한전 사이버지점 · 배전망 · 송전망 접속정보', url: 'https://cyber.kepco.co.kr' };
+const SRC_BOTH = { name: '한전 전력데이터 개방포털 · 분산전원연계 정보 / 한전 사이버지점 · 송전망 여유용량' };
 
 /** 한전에 물었다가 실패한 사유(lib/solar/sources/kepco · http 의 SourceError 와 키 없음) — 「필지번호 없음」처럼 묻지도 않은 것과 가른다 */
 const KEPCO_FAILED = /^\[한전\]/;
@@ -20,7 +23,11 @@ const KEPCO_DOWN = /응답 없음|fetch failed/;
 export const enough = (r: GridRow, capacityKw: number | null) => r.spareKw !== null && r.spareKw >= Math.max(capacityKw ?? 1, 1);
 
 /** 한 지번에 선로가 여럿 나오면 가장 여유 있는 선로로 본다(접속은 선로 하나에 한다) */
-export function gridViewOf(result: Pick<GridResult, 'rows' | 'via'>, capacityKw: number | null, sido: string | null): GridView {
+export function gridViewOf(
+  result: Pick<GridResult, 'rows' | 'via' | 'source' | 'openError' | 'transmissionError'>,
+  capacityKw: number | null,
+  sido: string | null,
+): GridView {
   const { rows, via } = result;
   let best: number | null = null;
   for (let i = 0; i < rows.length; i++) {
@@ -28,6 +35,8 @@ export function gridViewOf(result: Pick<GridResult, 'rows' | 'via'>, capacityKw:
     if (v !== null && (best === null || v > rows[best].spareKw!)) best = i;
   }
   return {
+    ...(result.source ? { source: result.source, ...(result.openError ? { openError: result.openError } : {}) } : {}),
+    ...(result.transmissionError ? { transmissionError: result.transmissionError } : {}),
     rows,
     best,
     basis:
@@ -85,9 +94,33 @@ export function gridCheckOf(view: GridView | null, error: string | null, sido: s
     title: '계통 연계',
     status: j.level,
     summary: view && rows.length === 0 ? '한전 기록 없음 — 이 번지·둘레 150m·같은 동 모두' : j.why,
-    facts: error ? [{ label: '한전 자료', value: error }] : [],
-    source: SRC_KEPCO,
+    facts: [
+      ...(error ? [{ label: '한전 자료', value: error }] : []),
+      ...(view?.source === 'cyber' ? [{ label: '한전 자료', value: cyberNote(view.openError) }] : []),
+      ...transmissionFacts(view, best === null ? null : rows[best]),
+    ],
+    source: view?.source === 'cyber' ? SRC_CYBER : view && rows.some((r) => r.transmission !== undefined) ? SRC_BOTH : SRC_KEPCO,
   };
+}
+
+/** 개방포털이 안 돼 사이버지점에서 받았다는 한 줄 — 까닭의 머리 「[한전] 」은 뗀다 */
+function cyberNote(openError: string | undefined): string {
+  const why = openError?.replace(/^\[[^\]]*\]\s*/, '');
+  return `개방포털 안 됨${why ? `(${why.slice(0, 60)})` : ''} — 한전 사이버지점에서 받음`;
+}
+
+/**
+ * 송전망 여유의 사실 한 줄 — 판정에 쓴 줄의 변전소. 0 이거나 모자라면 판정의 말(rules transmissionShort)이 이미 결론 줄에 선다.
+ * 물었는데 그 시군구 목록에 그 변전소가 없으면 그렇다고, 못 받았으면 그 까닭.
+ */
+function transmissionFacts(view: GridView | null, row: GridRow | null): { label: string; value: string }[] {
+  if (!view || !row) return [];
+  const label = '송전망 여유';
+  if (view.transmissionError) return [{ label, value: `못 받음 — ${view.transmissionError.replace(/^\[[^\]]*\]\s*/, '').slice(0, 80)}` }];
+  const t = row.transmission;
+  if (t === undefined) return [];
+  if (t === null) return [{ label, value: `${row.substation} 변전소 — 이 시군구 송전망 자료에 없음` }];
+  return [{ label, value: `${row.substation} 변전소 ${t.mw.toLocaleString()}MW (154kV 연계 기준 · ${t.year}년 자료)` }];
 }
 
 export function permitCheckOf(capacityKw: number | null, sido: string | null): Check | null {

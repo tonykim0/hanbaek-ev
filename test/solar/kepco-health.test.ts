@@ -3,7 +3,7 @@
  * (한백 2026-12-07 「한전 503은 매일 다시 시도해보고, 일단 확인 필요로 표시해두자」). 기록 · 알림은 test/db/source-health 가 본다.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { healthOf, KEPCO_PROBE, kepcoNotice } from '@/lib/solar/kepco-health';
+import { cyberNotice, healthOf, KEPCO_PROBE, kepcoNotice } from '@/lib/solar/kepco-health';
 import { probeKepco } from '@/lib/solar/sources/kepco';
 import { SourceError } from '@/lib/solar/sources/http';
 
@@ -50,7 +50,24 @@ describe('kepcoNotice — 상태가 바뀌었을 때의 알림', () => {
     expect(n.kind).toBe('kepcoDown');
     expect(n.title).toBe('조회 안 됨');
     expect(n.body).toContain('(HTTP 503)');
+    expect(n.body).toContain('한전 사이버지점에서 받고');
     expect(n.body).toContain('「한전 확인 필요」');
+  });
+});
+
+describe('cyberNotice — 한전 사이버지점(화면을 긁는 길)이 바뀌었을 때', () => {
+  const since = new Date('2026-12-11T00:00:00+09:00');
+  it('끊기면 「사이버지점 조회 안 됨」 — 송전망 여유가 빠진다는 것과 고칠 자리', () => {
+    const n = cyberNotice({ ok: false, detail: 'JSON 아님' }, since, new Date('2026-12-12T07:30:00+09:00'));
+    expect([n.kind, n.title]).toEqual(['kepcoDown', '사이버지점 조회 안 됨']);
+    expect(n.body).toContain('(JSON 아님)');
+    expect(n.body).toContain('송전망 여유가 빠지고');
+    expect(n.body).toContain('sources/kepco-cyber');
+  });
+  it('돌아오면 「사이버지점 다시 조회됨」 — 며칠 안 됐는지', () => {
+    const n = cyberNotice({ ok: true, detail: '4줄' }, since, new Date('2026-12-14T07:30:00+09:00'));
+    expect([n.kind, n.title]).toEqual(['kepcoUp', '사이버지점 다시 조회됨']);
+    expect(n.body.startsWith('12월 11일부터 3일 동안')).toBe(true);
   });
 });
 

@@ -70,6 +70,24 @@ export function kepcoNotice(now: Health, prevSince: Date, at: Date): KepcoNotice
   return {
     kind: 'kepcoDown',
     title: '조회 안 됨',
-    body: `한전 여유용량이 조회되지 않습니다(${now.detail}). 그동안 모햇 · 루모라 지붕임대 제안서의 한전 칸은 「한전 확인 필요」로 나가고, 매일 아침 다시 확인합니다.`,
+    body: `한전 개방포털에서 여유용량이 조회되지 않습니다(${now.detail}). 그동안 부지 검토의 계통 자료는 한전 사이버지점에서 받고, 그것도 안 되면 모햇 · 루모라 지붕임대 제안서의 한전 칸은 「한전 확인 필요」로 나갑니다. 매일 아침 다시 확인합니다.`,
+  };
+}
+
+/**
+ * 한전 사이버지점(sources/kepco-cyber — 웹 화면의 JSP)이 바뀌었을 때의 알림. 송전망 여유는 거기에만 있고, 개방포털이 안 될 때의 배전 여유도
+ * 거기서 받는다. 화면을 긁는 길이라 한전이 화면을 바꾸면 소리 없이 깨진다 — 그래서 크론이 같이 본다(2026-12-11).
+ */
+export function cyberNotice(now: Health, prevSince: Date, at: Date): KepcoNotice {
+  if (now.ok) {
+    const from = dayOf(prevSince);
+    const days = daysSince(from, at);
+    const since = days === 0 ? '오늘 잠시' : `${monthDay(from)}부터 ${days}일 동안`;
+    return { kind: 'kepcoUp', title: '사이버지점 다시 조회됨', body: `${since} 안 되던 한전 사이버지점 조회(송전망 여유 · 배전 여유)가 됩니다.` };
+  }
+  return {
+    kind: 'kepcoDown',
+    title: '사이버지점 조회 안 됨',
+    body: `한전 사이버지점에서 계통 자료가 조회되지 않습니다(${now.detail}). 부지 검토에 송전망 여유가 빠지고, 개방포털도 안 되면 배전 여유도 못 받습니다. 한전이 화면을 바꿨으면 받는 코드(sources/kepco-cyber)를 고쳐야 합니다.`,
   };
 }
