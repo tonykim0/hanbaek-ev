@@ -3,7 +3,14 @@
  *
  * 전기차 현장 상세의 「진행현황 및 메모」(lib/data/pg-store addNote · editNote · deleteNote)와 같은 규칙이고, 표만 따로다(solar_site_notes —
  * 전기차 저장소에 넣지 않는다, lib/data/solar-sites 머리말). 어느 칸에도 안 들어가는 사정 — 관리인이 실사를 미뤘다, 지붕 방수 공사 뒤에 하자고
- * 한다 — 을 한백과 그 현장의 협력사가 한 줄기로 남긴다. 상담 메모(solar_sites.memo)는 접수 때의 한 칸이고 이것과 따로다.
+ * 한다 — 을 한백과 그 현장의 협력사가 한 줄기로 남긴다. ★상담 메모 · 상담 첨부파일도 여기다★(2026-12-11 사용자 「상담메모는 없어도될거같고
+ * 첨부파일 넣는것도 진행현황 및 메모에 넣을 수 있도록」 — 상담 접수의 메모는 첫 글이 되고(lib/data/solar-sites create), 그때 고른 파일은
+ * 그 글에 붙는다(addFiles) · 그전 것은 migrations/0154 가 옮겼다).
+ *
+ * ★글에 파일이 붙는다★(files — 자리 없는 SiteFile) — 브라우저가 Blob 의 solar-sites/{현장}/ 에 바로 올리고(토큰은 ./upload 라우트 · 남길 수 있는
+ * 사람에게만), 남길 때 그 주소를 보낸다. 라우트가 우리 저장소에서 다시 찾아 주소 · 크기를 적는다(현장 파일과 같은 길). 파일만 남기는 글은
+ * 글이 비어도 된다. 파일을 빼는 것은 글을 고치는 것과 같다 — 자기 쪽 글만. 글이 비고 파일도 다 빠지면 그 글을 지운다. 글을 지우면 파일도
+ * Blob 에서 걷는다(라우트가 기록을 지운 뒤에).
  *
  *   보기     그 현장을 보는 사람 모두 — 한백의 눈(관리자 · 열람 전용) · 담당 협력사 · 실사 협력사(solar-sites sees)
  *   남기기   그중 쓰는 사람 — 한백 관리자와 태양광 참여를 켠 협력사(열람 전용은 쓰기 껍데기가 먼저 막는다). 쓴 쪽은 소속(「한백」 · 협력사 이름)
@@ -25,20 +32,19 @@ import { notifications, solarSiteNotes, solarSites } from '@/lib/db/schema';
 import { stampOf, today } from '@/lib/date';
 import { NOTE_MAX } from '@/types/project';
 import type { Actor } from '@/lib/auth/types';
-import type { SiteNote } from '@/lib/solar/sites';
+import { NOTE_FILES_MAX, siteFilePrefix, siteNoteAuthorOf, type SiteFile, type SiteNote } from '@/lib/solar/sites';
 import { cleanDue, type SiteNow } from '@/lib/solar/site-now';
 import { participates, sees, SITE_NOT_FOUND } from './solar-sites';
 import { fanOutSiteNote } from './store/notifications';
 
-/** 글의 쓴 쪽 — 한백 관리자는 「한백」, 협력사는 소속 이름(전기차 noteAuthorOf 와 같다) */
-export const siteNoteAuthorOf = (actor: Pick<Actor, 'role' | 'org'>): string => (actor.role === 'admin' ? '한백' : actor.org ?? '협력사');
+export { siteNoteAuthorOf };
 
 const NOT_MINE = { edit: '남이 남긴 기록은 고칠 수 없습니다.', remove: '남이 남긴 기록은 지울 수 없습니다.' } as const;
 
-/** 남길 글 — 앞뒤 빈칸을 걷고, 비었거나 길면 막는다(전기차 글과 같은 한도) */
-function cleanBody(raw: unknown): string {
+/** 남길 글 — 앞뒤 빈칸을 걷고, 길면 막는다(전기차 글과 같은 한도). 파일이 붙는 글은 비어도 된다 */
+function cleanBody(raw: unknown, hasFiles = false): string {
   const body = typeof raw === 'string' ? raw.trim() : '';
-  if (!body) throw new Error('내용을 입력해주세요.');
+  if (!body && !hasFiles) throw new Error('내용을 입력하거나 파일을 붙여 주세요.');
   if (body.length > NOTE_MAX) throw new Error(`한 번에 ${NOTE_MAX.toLocaleString('ko-KR')}자까지 남길 수 있습니다.`);
   return body;
 }
@@ -56,6 +62,17 @@ async function writableSite(siteId: string, actor: Actor) {
 }
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+/** 붙일 파일 — 그 현장 자리의 것만 · 한 글에 NOTE_FILES_MAX 장까지(주소 · 크기는 라우트가 우리 저장소에서 찾은 값이다) */
+function cleanFiles(siteId: string, files: readonly SiteFile[], already = 0): SiteFile[] {
+  for (const f of files) {
+    if (!new URL(f.url).pathname.replace(/^\//, '').startsWith(siteFilePrefix(siteId))) throw new Error('파일 자리가 이 현장이 아닙니다.');
+  }
+  if (already + files.length > NOTE_FILES_MAX) throw new Error(`글 하나에 파일은 ${NOTE_FILES_MAX}개까지입니다.`);
+  return files.map(({ url, name, size, at, by }) => ({ url, name, size, at, by }));
+}
+
+const fileNames = (files: readonly SiteFile[]): string => files.map((f) => f.name).join(' · ');
 
 /** 감사 기록의 한 줄 — 글 앞부분과 확인할 날 */
 const nowText = (n: { body: string; due: string | null } | null): string | null =>
@@ -115,7 +132,7 @@ export const solarNoteStore = {
     const rows = await getDb().select().from(solarSiteNotes).where(eq(solarSiteNotes.siteId, siteId)).orderBy(desc(solarSiteNotes.at));
     return rows.map((r) => ({
       id: r.id, author: r.author, body: r.body, at: stampOf(r.at), editedAt: r.editedAt ? stampOf(r.editedAt) : null,
-      pinned: r.pinnedAt !== null, due: r.pinnedAt !== null ? r.due : null,
+      pinned: r.pinnedAt !== null, due: r.pinnedAt !== null ? r.due : null, files: r.files ?? [],
     }));
   },
 
@@ -142,17 +159,32 @@ export const solarNoteStore = {
     return [...new Set(rows.flatMap((r) => (r.noteId ? [r.noteId] : [])))];
   },
 
+  /** 파일을 올려도 되는가 — 올리기 토큰을 내주기 전에(남길 수 있는 사람 · 그 현장) */
+  async assertPostable(siteId: string, actor: Actor): Promise<void> {
+    if (!hasDatabase()) throw new Error('태양광 현장 저장소(DB)가 연결되지 않았습니다.');
+    await writableSite(siteId, actor);
+  },
+
   /**
    * 남기기 — 글과 알림을 한 트랜잭션에. 새 글의 id 를 돌려준다. now 면 그 글이 지금 상황이 된다(앞의 것은 내려간다 · 확인할 날은 골라도
-   * 되고 비워도 된다)
+   * 되고 비워도 된다). files 는 라우트가 우리 저장소에서 찾은 파일이다 — 있으면 글이 비어도 된다
    */
-  async add(siteId: string, raw: unknown, actor: Actor, opts: { now?: boolean; due?: unknown } = {}): Promise<string> {
-    const body = cleanBody(raw);
+  async add(
+    siteId: string,
+    raw: unknown,
+    actor: Actor,
+    opts: { now?: boolean; due?: unknown; files?: readonly SiteFile[] } = {},
+  ): Promise<string> {
+    const files = cleanFiles(siteId, opts.files ?? []);
+    const body = cleanBody(raw, files.length > 0);
     const due = opts.now ? cleanDue(opts.due, today()) : null;
     const site = await writableSite(siteId, actor);
     const id = crypto.randomUUID();
     await getDb().transaction(async (tx) => {
-      await tx.insert(solarSiteNotes).values({ id, siteId, author: siteNoteAuthorOf(actor), body });
+      await tx.insert(solarSiteNotes).values({ id, siteId, author: siteNoteAuthorOf(actor), body, files });
+      if (files.length) {
+        await writeAudit(tx, { projectId: null, actor, action: `태양광 ${siteId}`, field: '진행현황 파일 올림', newValue: fileNames(files) });
+      }
       if (opts.now) await pinIn(tx, siteId, id, due, actor);
       // ★그 현장을 같이 쓰는 사람 모두에게★ — 한백 관리자 · 담당 · 실사 협력사, 쓴 사람만 빼고(lib/notify siteNoteAudience)
       await fanOutSiteNote(tx, { noteId: id, siteId, actorId: actor.id, org: site.org, surveyOrg: site.surveyOrg });
@@ -170,24 +202,70 @@ export const solarNoteStore = {
     await getDb().transaction((tx) => pinIn(tx, siteId, noteId, due, actor));
   },
 
-  /** 고치기 — 자기 쪽 글만. 같은 내용이면 고친 흔적을 남기지 않는다 */
+  /** 고치기 — 자기 쪽 글만. 같은 내용이면 고친 흔적을 남기지 않는다. 파일이 붙은 글은 글을 비워도 된다 */
   async edit(siteId: string, noteId: string, raw: unknown, actor: Actor): Promise<void> {
-    const body = cleanBody(raw);
     const note = await ownNote(siteId, noteId, actor, 'edit');
+    const body = cleanBody(raw, (note.files ?? []).length > 0);
     if (note.body === body) return;
     await getDb().update(solarSiteNotes).set({ body, editedAt: new Date() }).where(eq(solarSiteNotes.id, noteId));
   },
 
-  /** 지우기 — 자기 쪽 글만. 지운 글은 감사 기록에 통째로 남고, 그 글의 알림은 같이 지워진다(solar_note_id cascade) */
-  async remove(siteId: string, noteId: string, actor: Actor): Promise<void> {
+  /**
+   * 내 글에 파일을 더 붙인다 — 부지 검토의 상담 접수가 첫 글(메모)을 남긴 뒤 고른 파일을 올려 붙인다. 같은 주소는 한 번만. 자기 쪽 글만.
+   * ★줄을 잠그고 더한다★ — 두 장이 동시에 와도 한쪽이 사라지지 않는다
+   */
+  async addFiles(siteId: string, noteId: string, files: readonly SiteFile[], actor: Actor): Promise<void> {
+    await ownNote(siteId, noteId, actor, 'edit');
+    await getDb().transaction(async (tx) => {
+      const [row] = await tx.select({ files: solarSiteNotes.files }).from(solarSiteNotes).where(eq(solarSiteNotes.id, noteId)).for('update');
+      if (!row) throw new Error('없는 기록입니다.');
+      const had = row.files ?? [];
+      const fresh = cleanFiles(siteId, files.filter((f) => !had.some((h) => h.url === f.url)), had.length);
+      if (fresh.length === 0) return;
+      await tx.update(solarSiteNotes).set({ files: [...had, ...fresh] }).where(eq(solarSiteNotes.id, noteId));
+      await writeAudit(tx, { projectId: null, actor, action: `태양광 ${siteId}`, field: '진행현황 파일 올림', newValue: fileNames(fresh) });
+    });
+  },
+
+  /**
+   * 글에서 파일 한 장 빼기 — 자기 쪽 글만. 뺀 파일을 돌려준다(라우트가 기록을 고친 뒤 Blob 을 걷는다). 글이 비고 파일도 다 빠지면 그 글을
+   * 지운다(빈 줄이 남지 않게 — 감사 기록은 파일 뺌 한 줄).
+   */
+  async dropFile(siteId: string, noteId: string, url: string, actor: Actor): Promise<SiteFile> {
+    await ownNote(siteId, noteId, actor, 'edit');
+    return getDb().transaction(async (tx) => {
+      const [row] = await tx
+        .select({ files: solarSiteNotes.files, body: solarSiteNotes.body })
+        .from(solarSiteNotes)
+        .where(eq(solarSiteNotes.id, noteId))
+        .for('update');
+      const gone = (row?.files ?? []).find((f) => f.url === url);
+      if (!row || !gone) throw new Error('그 파일이 이 글에 없습니다.');
+      const left = row.files.filter((f) => f.url !== url);
+      if (left.length === 0 && !row.body) await tx.delete(solarSiteNotes).where(eq(solarSiteNotes.id, noteId));
+      else await tx.update(solarSiteNotes).set({ files: left }).where(eq(solarSiteNotes.id, noteId));
+      await writeAudit(tx, { projectId: null, actor, action: `태양광 ${siteId}`, field: '진행현황 파일 뺌', oldValue: gone.name });
+      return gone;
+    });
+  },
+
+  /**
+   * 지우기 — 자기 쪽 글만. 지운 글은 감사 기록에 통째로 남고, 그 글의 알림은 같이 지워진다(solar_note_id cascade). 붙은 파일의 주소를
+   * 돌려준다(라우트가 기록을 지운 뒤에 Blob 을 걷는다)
+   */
+  async remove(siteId: string, noteId: string, actor: Actor): Promise<string[]> {
     const note = await ownNote(siteId, noteId, actor, 'remove');
+    const files = note.files ?? [];
     await getDb().transaction(async (tx) => {
       await tx.delete(solarSiteNotes).where(eq(solarSiteNotes.id, noteId));
       await writeAudit(tx, {
         projectId: null, actor, action: `태양광 ${siteId}`,
         // 언제 남긴 글이었나 — 지운 뒤에는 이 줄이 그 사실의 유일한 자리다
-        field: `진행현황 삭제 · ${stampOf(note.at)} 글`, oldValue: note.body, newValue: null,
+        field: `진행현황 삭제 · ${stampOf(note.at)} 글`,
+        oldValue: [note.body, files.length > 0 && `파일 ${fileNames(files)}`].filter(Boolean).join('\n'),
+        newValue: null,
       });
     });
+    return files.map((f) => f.url);
   },
 };

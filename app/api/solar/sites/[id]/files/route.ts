@@ -4,8 +4,9 @@
  *   POST ?step=token { pathname, slot }    올리기 토큰 — 자리는 solar-sites/{현장}/ 아래만
  *   POST { blobUrl, filename, slot }       올린 결과를 현장에 붙인다 — 주소는 우리 저장소에서 다시 찾은 것을 쓴다
  *
- * slot 은 파일의 자리(lib/solar/progress FileSlot — 상담 첨부 · 실사보고서 · 계약서 · 시공 서류, 2026-12-07). 실사보고서는 실사 협력사가,
- * 나머지는 담당 협력사가 올리고 뺀다(한백 관리자는 다). 빠지면 상담 첨부다.
+ * slot 은 파일의 자리(lib/solar/progress FileSlot — 실사보고서 · 계약 서류 · 시공 서류, 2026-12-07). 실사보고서는 실사 협력사가,
+ * 나머지는 담당 협력사가 올리고 뺀다(한백 관리자는 다). ★상담 첨부(자리 없음 · 'consult')는 더 받지 않는다★(2026-12-11 — 진행현황 글에
+ * 붙인다, ../notes · 그전 것은 migrations/0154 가 글로 옮겼다). 빼기는 자리를 가리지 않는다.
  *   DELETE { url }                         한 장 빼기 — 기록을 먼저 빼고 Blob 을 걷는다
  *
  * 전기차 서류 칸(app/api/projects/[id]/documents/[kind]/file)과 같은 길이다 — 서버를 거쳐 올리면 서버리스 본문 한도(4.5MB)에
@@ -60,6 +61,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
   const body = (await request.json().catch(() => null)) as { pathname?: string; blobUrl?: string; filename?: string; slot?: string } | null;
   if (!body) return NextResponse.json({ error: '요청을 읽을 수 없습니다.' }, { status: 400 });
   const slot = fileSlotOf(body.slot);
+  // 상담 첨부파일은 진행현황 글에 붙인다(2026-12-11 · ../notes) — 이 자리는 실사보고서 · 계약 서류 · 시공 서류만 받는다
+  if (slot === 'consult') return NextResponse.json({ error: '첨부파일은 진행현황 및 메모에 붙여 주세요.' }, { status: 400 });
 
   // ── 1단계: 토큰 ────────────────────────────────────────────────
   if (new URL(request.url).searchParams.get('step') === 'token') {
@@ -102,8 +105,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
   try {
     const { already } = await solarSiteStore.attachFile(
       params.id,
-      // 상담 첨부는 자리를 안 적는다 — 옛 파일과 같은 모양(자리 없음 = 상담 첨부)
-      { url: found.url, name, size: found.size, at: new Date().toISOString(), by: actor.id, ...(slot === 'consult' ? {} : { slot }) },
+      { url: found.url, name, size: found.size, at: new Date().toISOString(), by: actor.id, slot },
       actor,
     );
     return NextResponse.json({ ok: true, already });

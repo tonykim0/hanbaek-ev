@@ -14,13 +14,21 @@
  * 현장마다 하나라 새로 올리면 앞의 것은 목록으로 돌아간다(고정 목록처럼 쌓여 낡지 않게). 확인할 날은 골라도 되고 비워도 된다 — 지나면
  * 빨간 「지남」. 올리고 내리는 것은 남길 수 있는 사람 모두다(남의 글도). 판정 · 저장은 lib/solar/site-now · lib/data/solar-site-notes.
  *
+ * ★파일 붙이기(attach — 태양광 현장만, 2026-12-11 사용자 「첨부파일 넣는것도 진행현황 및 메모에 넣을 수 있도록」)★ — 입력칸 밑의 「파일
+ * 첨부」로 고른 장을 「남기기」 때 올려 그 글에 붙인다. 파일이 있으면 글은 비워도 된다. 붙은 장은 글 밑에 줄로 서고(사진 · PDF · txt 는 미리보기),
+ * 자기 쪽 글의 장은 뺀다(되묻는다 — 저장소에서도 지워진다). 글이 비고 마지막 장을 빼면 그 글이 없어진다(저장소가 지운다).
+ *
  * 자기가 쓴 것은 고치고(고친 흔적이 남는다) 지운다(한백 지시 2026-08-30) — 남의 글은 둘 다 못 한다. 잘못 눌러 남긴 줄과 딴 현장에 적은
  * 글은 고치기로는 지울 수 없었다(빈 내용은 저장이 막힌다). 지운 글은 감사기록에 통째로 남는다 — 화면에서 사라지는 것과 없던 일이 되는
  * 것은 다르다. 사람 이름은 안 적는다 — 회사마다 계정이 하나라 이름이 늘 같다. 대신 어느 쪽이 썼는지 남긴다.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAction } from '@/lib/use-action';
-import { Btn, EditValue, Empty, Err, FIELD, GroupHead, Tag, TEXT } from '@/components/ui';
+import { Btn, Confirm, EditValue, Empty, Err, FIELD, GroupHead, Tag, TEXT } from '@/components/ui';
+import FileViewer, { downloadHref } from '@/components/FileViewer';
+import FileRow from '@/components/solar/FileRow';
+import { sizeLabel } from '@/lib/file-kind';
+import { uploadEach } from '@/lib/upload-each';
 import { DatePicker } from '@/components/DatePicker';
 import { dayLabel } from '@/components/site-survey/bits';
 import { NOTIFICATIONS_CHANGED } from '@/lib/notify-events';
@@ -37,7 +45,27 @@ export interface ThreadNote {
   at: string;
   /** 고친 시각 — null 이면 처음 쓴 그대로 */
   editedAt: string | null;
+  /** 붙은 파일 — 태양광 현장의 글만(2026-12-11). 전기차 글에는 없다 */
+  files?: ThreadFile[];
 }
+
+/** 글에 붙은 파일 한 장 */
+export interface ThreadFile {
+  url: string;
+  name: string;
+  size: number;
+  /** 붙인 때(ISO) */
+  at: string;
+}
+
+/** 파일 한 장을 올린다 — 실패하면 「파일명 — 까닭」을 던진다. 올린 자리를 남기기의 몸(files)에 싣는다 */
+export type NoteUploader = (file: File, onPct: (pct: number) => void) => Promise<Uploaded>;
+
+/** 글 하나에 붙이는 장 수 — 서버(lib/solar/sites NOTE_FILES_MAX)와 같다 */
+const FILES_MAX = 20;
+
+type Uploaded = { blobUrl: string; filename: string };
+type Picked = { file: File; up?: Uploaded };
 
 /** 지금 상황 — 맨 위의 글 하나와 그것을 바꾸는 주소 */
 export interface ThreadNow {
@@ -48,7 +76,7 @@ export interface ThreadNow {
 }
 
 export function NoteThread({
-  endpoint, extra, readScope, notes, author, canPost, fresh = [], unread = false, placeholder, now, compact = false,
+  endpoint, extra, readScope, notes, author, canPost, fresh = [], unread = false, placeholder, now, compact = false, attach,
 }: {
   /** 글 주소 — POST { body, ...extra } 남기기 · PATCH { noteId, body } 고치기 · DELETE { noteId } 지우기 */
   endpoint: string;
@@ -82,15 +110,22 @@ export function NoteThread({
    * 밑의 주석). 전기차 탭은 안 준다.
    */
   compact?: boolean;
+  /** 파일 붙이기 — 주면 입력칸 밑에 「파일 첨부」가 선다(태양광 현장). 전기차는 안 준다 */
+  attach?: NoteUploader;
 }) {
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const [body, setBody] = useState('');
+  /** 남길 때 실을 장 — 고른 차례대로. up 은 이미 올라간 자리(글을 못 남겨 다시 누를 때 다시 올리지 않는다) */
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   /** 이 글을 지금 상황으로 남기나 · 그 확인할 날 */
   const [asNow, setAsNow] = useState(false);
   const [due, setDue] = useState<string | null>(null);
   /** compact 일 때 펴져 있나 — 칸에 초점이 있거나 적은 글 · 고른 것이 있으면 편다 */
   const [focused, setFocused] = useState(false);
-  const expanded = !compact || focused || !!body || asNow;
+  const expanded = !compact || focused || !!body || asNow || picked.length > 0;
+  const ready = !!body.trim() || picked.length > 0;
   const isHanbaek = author === '한백';
   /* 처음 연 때의 새 글 — 읽음을 찍은 뒤에도 이 화면에서는 표시를 지킨다(지금 상황인 글도) */
   const [freshHere] = useState(
@@ -110,14 +145,38 @@ export function NoteThread({
   }, [freshHere, unread, readKey]);
 
   async function save() {
-    if (!body.trim()) return;
+    if (!ready || uploading) return;
+    setError(null);
+    // 고른 장을 먼저 올린다 — 못 올린 장이 하나라도 있으면 남기지 않는다(올라간 장은 기억해 두고, 다시 누르면 못 올린 장만 올린다)
+    let items = picked;
+    if (attach && items.some((p) => !p.up)) {
+      const ups = new Map<File, Uploaded>();
+      const { failed } = await uploadEach(
+        items.filter((p) => !p.up).map((p) => p.file),
+        async (file, onPct) => {
+          const up = await attach(file, onPct);
+          ups.set(file, up);
+          return up;
+        },
+        (i, n, pct) => setUploading(`올리는 중 ${i + 1}/${n} · ${pct}%`),
+      );
+      setUploading(null);
+      items = items.map((p) => (p.up ? p : { ...p, up: ups.get(p.file) }));
+      setPicked(items);
+      if (failed.length) {
+        setError(failed.join(' · '));
+        return;
+      }
+    }
+    const files = items.flatMap((p) => (p.up ? [p.up] : []));
     const ok = await run({
       url: endpoint,
-      body: { ...extra, body, ...(asNow ? { now: true, due } : {}) },
+      body: { ...extra, body, ...(files.length ? { files } : {}), ...(asNow ? { now: true, due } : {}) },
       fail: '남기지 못했습니다.',
     });
     if (ok) {
       setBody('');
+      setPicked([]);
       setAsNow(false);
       setDue(null);
       setFocused(false);
@@ -175,6 +234,26 @@ export function NoteThread({
             aria-label="진행현황 및 메모 남기기"
             className={`${FIELD} resize-y leading-relaxed`}
           />
+          {/* 실을 장 — 고른 차례대로. 빼기는 남기기 전까지만(올린 뒤에는 글의 장으로 뺀다) */}
+          {picked.length > 0 && (
+            <ul aria-label="붙일 파일" className="mt-1.5 flex flex-wrap gap-1.5">
+              {picked.map((p, i) => (
+                <li key={`${p.file.name}-${i}`} className="inline-flex max-w-full items-center gap-1.5 rounded-tag border border-slate-200 bg-slate-50 py-0.5 pl-2 pr-1">
+                  <span className={`min-w-0 truncate ${TEXT.body}`}>{p.file.name}</span>
+                  <span className={`shrink-0 tabular-nums ${TEXT.meta}`}>{sizeLabel(p.file.size)}</span>
+                  <button
+                    type="button"
+                    aria-label={`${p.file.name} 빼기`}
+                    disabled={busy || !!uploading}
+                    onClick={() => setPicked((x) => x.filter((_, j) => j !== i))}
+                    className="shrink-0 rounded-ctl px-1 text-small font-bold text-slate-500 hover:bg-slate-200 hover:text-slate-800 disabled:cursor-not-allowed"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {/* 밑의 줄을 누를 때 칸의 초점을 뺏지 않는다 — Safari 는 체크 칸 · 단추를 눌러도 초점을 주지 않아, 빈 칸이 접히며 누른 것이 사라졌다 */}
           <div
             className={`mt-1.5 flex-wrap items-center gap-2 ${expanded ? 'flex' : 'hidden'}`}
@@ -193,8 +272,31 @@ export function NoteThread({
               </label>
             )}
             {now && asNow && <DatePicker ariaLabel="확인할 날" value={due} onChange={setDue} empty="확인할 날" size="sm" />}
-            <Btn size="sm" disabled={!body.trim()} busy={busy} busyLabel="남기는 중…" onClick={save}>
-              남기기
+            {attach && (
+              <>
+                <Btn
+                  size="sm"
+                  kind="side"
+                  disabled={picked.length >= FILES_MAX || busy || !!uploading}
+                  onClick={() => picker.current?.click()}
+                >
+                  {picked.length >= FILES_MAX ? `파일 ${FILES_MAX}개 — 더 못 붙임` : '파일 첨부'}
+                </Btn>
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const list = [...(e.target.files ?? [])];
+                    e.target.value = ''; // 같은 파일을 다시 골라도 바뀜으로 잡히게
+                    setPicked((x) => [...x, ...list.map((file) => ({ file }))].slice(0, FILES_MAX));
+                  }}
+                />
+              </>
+            )}
+            <Btn size="sm" disabled={!ready} busy={busy || !!uploading} busyLabel={uploading ?? '남기는 중…'} onClick={save}>
+              {picked.length ? `남기기 · 파일 ${picked.length}개` : '남기기'}
             </Btn>
             {/*
               * 누구 이름으로 남는지 — 버튼 옆에 둔다. 위에 따로 줄을 만들 값이 아니다.
@@ -202,7 +304,7 @@ export function NoteThread({
               * 없는데도 누가 남기는지를 말하고 있어서, 칸이 비어 보이지 않게만 한다.
               * 협력사 이름표는 사업 색 채움 짝(fill · on-fill)이다 — 태양광 귤색 위 흰 글자는 안 읽힌다.
               */}
-            {body.trim() && (
+            {ready && (
               <span
                 className={`rounded-tag px-1.5 py-0.5 text-tiny leading-tight font-black ${
                   isHanbaek ? 'bg-slate-900 text-white' : 'bg-brand-fill text-brand-on-fill'
@@ -264,12 +366,19 @@ function NoteItem({
   /** 삭제는 한 번 더 묻는다 — 되돌릴 수 없다 */
   const [asking, setAsking] = useState(false);
   const [body, setBody] = useState(note.body);
+  const files = note.files ?? [];
+  const [viewing, setViewing] = useState<ThreadFile | null>(null);
+  /** 뺄 장 — 되묻는다(저장소에서도 지워진다) */
+  const [dropping, setDropping] = useState<ThreadFile | null>(null);
+  const drop = useAction();
 
   const byHanbaek = note.author === '한백';
   const mine = note.author === author;
+  // 파일이 붙은 글은 글을 비워도 된다
+  const savable = !!body.trim() || files.length > 0;
 
   async function save() {
-    if (!body.trim()) return;
+    if (!savable) return;
     const ok = await run({
       url: endpoint,
       method: 'PATCH',
@@ -379,7 +488,7 @@ function NoteItem({
             className={`${FIELD} resize-y leading-relaxed`}
           />
           <div className="flex items-center gap-1.5">
-            <Btn size="sm" disabled={!body.trim()} busy={busy} busyLabel="고치는 중…" onClick={save}>
+            <Btn size="sm" disabled={!savable} busy={busy} busyLabel="고치는 중…" onClick={save}>
               저장
             </Btn>
             <Btn
@@ -394,10 +503,49 @@ function NoteItem({
           </div>
         </div>
       ) : (
-        <p className="mt-1 whitespace-pre-wrap break-keep text-base leading-relaxed text-slate-700">
-          {note.body}
-        </p>
+        note.body && (
+          <p className="mt-1 whitespace-pre-wrap break-keep text-base leading-relaxed text-slate-700">
+            {note.body}
+          </p>
+        )
       )}
+      {files.length > 0 && (
+        <ul aria-label="붙은 파일" className="mt-1">
+          {files.map((f) => (
+            <FileRow
+              key={f.url}
+              file={f}
+              at={f.at}
+              download={downloadHref(f)}
+              onView={() => setViewing(f)}
+              onRemove={mine ? () => setDropping(f) : undefined}
+            />
+          ))}
+        </ul>
+      )}
+      {viewing && <FileViewer file={viewing} onClose={() => setViewing(null)} />}
+      <Confirm
+        open={dropping !== null}
+        title="파일을 뺄까요?"
+        detail={
+          dropping
+            ? `${dropping.name} 이(가) 이 글에서 빠지고 저장소에서도 지워집니다.${!note.body && files.length === 1 ? ' 글이 비어 있어 이 글도 없어집니다.' : ''}`
+            : undefined
+        }
+        confirmLabel="빼기"
+        busy={drop.busy}
+        busyLabel="빼는 중…"
+        error={drop.error}
+        onConfirm={async () => {
+          if (!dropping) return;
+          const ok = await drop.run({ url: endpoint, method: 'DELETE', body: { noteId: note.id, file: dropping.url }, fail: '빼지 못했습니다.' });
+          if (ok) setDropping(null);
+        }}
+        onCancel={() => {
+          setDropping(null);
+          drop.setError(null);
+        }}
+      />
       {pinned && !editing && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={TEXT.label}>확인할 날</span>

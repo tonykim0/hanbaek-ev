@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { useRef, useState, type FormEvent } from 'react';
 import { Btn, Choice, Empty, Err, FIELD, GroupHead, TEXT } from '@/components/ui';
 import { sizeLabel } from '@/lib/file-kind';
-import { uploadSiteFile } from '@/lib/solar/site-upload';
+import { uploadNoteFile, type NoteUpload } from '@/lib/solar/site-upload';
 import { SITE_LIMITS, type SiteKind, type SiteReview } from '@/lib/solar/sites';
 import { uploadEach } from '@/lib/upload-each';
+import { NOTE_MAX } from '@/types/project';
 import PlatformPick, { type PlatformValue } from './PlatformPick';
 
 /** 넣은 결과 — 새 현장이거나, 같은 부지가 이미 진행 중이라 그 현장. unsent 는 못 올린(이미 진행 중이면 안 올린) 첨부파일 수 */
@@ -17,10 +18,13 @@ export type Added = { id: string; existing: boolean; unsent: number };
  * 실사관리 머리의 「상담 접수」가 따로 폼(/solar/sites/new)을 열었고, 이 자리는 12-07 「실사관리에 넣기」로 현장명 · 플랫폼만 받았다).
  * 검토한 주소 · 설치 형태와 그때의 판정 · 용량 · 계통(SiteReview)을 들고 실사관리의 첫 칸 「상담」에 세운다 — 주소 · 설치 형태는
  * 검토한 그대로라 칸이 없다(고치려면 다시 검토하거나 상세의 「수정」).
- * 받는 것은 접수 폼의 나머지 칸 그대로다: 현장명(건물명 · 도로명으로 미리 찬다) · 진행 플랫폼 · 고객 담당자 · 연락처 · 상담 메모 ·
+ * 받는 것은 접수 폼의 나머지 칸 그대로다: 현장명(건물명 · 도로명으로 미리 찬다) · 진행 플랫폼 · 고객 담당자 · 연락처 · 메모 ·
  * 첨부파일(2026-11-03 「상담접수할 때 파일도」) — 현장명 말고는 비워도 된다. 한백 관리자면 담당 협력사(협력사는 제 소속 — 저장소가 정한다).
- * 예상 용량은 그때의 설치 가능 용량으로 저장소가 채운다(2026-12-07 「상담 때 예상 용량도 적음」 — 상세 「수정」에서 고친다).
- * 첨부파일은 현장이 생긴 뒤 한 장씩 올린다(자리가 현장 번호 아래다) — 못 올린 장이 있으면 넣은 뒤의 고리가 상세로 그 수를 들고 간다(?unsent=).
+ * 예상 용량은 그때의 설치 가능 용량으로 저장소가 채운다(2026-12-07 「상담 때 예상 용량도 적음」 — 상세 ① 의 값을 눌러 고친다).
+ * ★메모 · 첨부파일은 진행현황 및 메모의 첫 글이 된다★(2026-12-11 사용자 「상담메모는 없어도될거같고 첨부파일 넣는것도 진행현황 및 메모에」 —
+ * 현장에 따로 남던 상담 메모 칸 · 상담 첨부파일 자리는 걷었다). 메모는 접수와 같은 트랜잭션에서 첫 글로 서고(알림도 같이), 파일은 현장이 생긴 뒤
+ * 한 장씩 올려(자리가 현장 번호 아래다) 그 글에 붙인다 — 메모가 없으면 파일만 붙은 글 하나. 못 올린 장이 있으면 넣은 뒤의 고리가 그 수를 말한다
+ * (상세의 진행현황에서 다시 붙인다).
  * 같은 부지가 이미 진행 중이면 새로 넣지 않고 그 현장으로 잇는다(lib/data/solar-sites create — 넣는 사람이 볼 수 있는 현장만 견준다).
  * 그때 적은 칸 · 고른 파일은 그 현장에 얹지 않는다(남의 상담을 덮지 않게) — 파일 수는 안 올린 수로 알린다.
  */
@@ -66,6 +70,24 @@ export default function QuickAdd({
           ? '현장명 미입력 — 접수 불가'
           : null;
 
+  /** 현장이 생긴 뒤 — 고른 장을 올려 첫 글(메모)에 붙인다. 메모가 없으면 파일만 붙은 글 하나. 못 붙인 장 수를 돌려준다 */
+  async function attach(id: string, noteId: string | null): Promise<number> {
+    if (!picked.length) return 0;
+    const { ok, failed } = await uploadEach<File, NoteUpload>(
+      picked,
+      (f, onPct) => uploadNoteFile(id, f, onPct),
+      (i, n, pct) => setBusyLabel(`첨부파일 올리는 중 ${i + 1}/${n} · ${pct}%`),
+    );
+    if (!ok.length) return failed.length;
+    const url = `/api/solar/sites/${encodeURIComponent(id)}/notes`;
+    const res = await fetch(url, {
+      method: noteId ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(noteId ? { noteId, addFiles: ok } : { body: '', files: ok }),
+    }).catch(() => null);
+    return res?.ok ? failed.length : picked.length;
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (blocked || busy) return;
@@ -77,16 +99,14 @@ export default function QuickAdd({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, address, kind, review, customer, phone, memo, ...platform, ...(picksOrg ? { org } : {}) }),
       });
-      const got = (await res.json().catch(() => ({}))) as { id?: string; existing?: boolean; error?: string };
+      const got = (await res.json().catch(() => ({}))) as { id?: string; noteId?: string | null; existing?: boolean; error?: string };
       if (!res.ok || !got.id) {
         setError(got.error ?? '접수하지 못했습니다.');
         return;
       }
       const id = got.id;
       const existing = got.existing === true;
-      const unsent = existing
-        ? picked.length
-        : (await uploadEach(picked, (f, onPct) => uploadSiteFile(id, f, onPct), (i, n, pct) => setBusyLabel(`첨부파일 올리는 중 ${i + 1}/${n} · ${pct}%`))).failed.length;
+      const unsent = existing ? picked.length : await attach(id, got.noteId ?? null);
       onDone({ id, existing, unsent });
     } catch {
       setError('네트워크 오류입니다. 다시 시도해주세요.');
@@ -139,8 +159,14 @@ export default function QuickAdd({
         </label>
       </div>
       <label className="grid gap-1.5">
-        <span className={TEXT.label}>상담 메모</span>
-        <textarea className={`${FIELD} min-h-[5rem]`} value={memo} maxLength={SITE_LIMITS.memo} onChange={(e) => setMemo(e.target.value)} />
+        <span className={TEXT.label}>메모</span>
+        <textarea
+          className={`${FIELD} min-h-[5rem]`}
+          value={memo}
+          maxLength={NOTE_MAX}
+          placeholder="예) 관리인 통화 — 지붕 방수 공사 끝난 뒤에 실사 원함"
+          onChange={(e) => setMemo(e.target.value)}
+        />
       </label>
       <div role="group" aria-label="첨부파일" className="grid gap-1.5">
         <span className={TEXT.label}>첨부파일</span>
@@ -191,13 +217,13 @@ export default function QuickAdd({
 
 /**
  * 넣은 뒤 그 자리 — 새 현장이든 이미 진행 중이던 현장이든 그 현장 상세로 잇는다(화면 규칙 9: 누른 뒤 무엇이 되었는지).
- * 못 올린 첨부파일이 있으면 그 수를 상세로 들고 간다 — 상세의 첨부파일 구역이 다시 올리라고 짚는다(SiteFiles unsent).
+ * 못 올린(이미 진행 중이면 안 올린) 첨부파일 수를 같이 말한다 — 상세의 진행현황에서 다시 붙인다.
  */
 export function AddedLink({ added }: { added: Added }) {
   const files = added.unsent > 0 ? ` · 첨부파일 ${added.unsent}개 ${added.existing ? '안 올림' : '못 올림'}` : '';
   return (
     <Link
-      href={`/solar/sites/${added.id}${added.unsent > 0 ? `?unsent=${added.unsent}` : ''}`}
+      href={`/solar/sites/${added.id}`}
       className="text-small font-bold text-brand-800 underline decoration-brand-300 underline-offset-2"
     >
       {added.existing ? `이미 진행 중인 부지 — ${added.id}${files} 보기 →` : `${added.id} 상담 접수함${files} — 보기 →`}

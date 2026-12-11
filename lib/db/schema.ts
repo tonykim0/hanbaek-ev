@@ -63,6 +63,7 @@ export const solarSites = pgTable('solar_sites', {
   kind: text('kind').notNull(),              // roof | ground
   customer: text('customer'),
   phone: text('phone'),
+  /** 상담 메모 — ★2026-12-11 부터 안 읽는다★(진행현황 및 메모의 첫 글로 옮겼다 · migrations/0154). 칸만 남았다 */
   memo: text('memo'),
   org: text('org'),
   createdBy: text('created_by').notNull(),
@@ -119,6 +120,8 @@ export const solarSiteNotes = pgTable('solar_site_notes', {
   pinnedAt: timestamp('pinned_at', { withTimezone: true }),
   /** 지금 상황의 확인할 날(YYYY-MM-DD) — 비워도 된다. 내리면 같이 지운다 */
   due: text('due'),
+  /** 글에 붙인 파일 — SiteFile[](자리 없음 · migrations/0154). Blob 은 현장 파일과 같은 solar-sites/{현장}/ 아래 */
+  files: jsonb('files').$type<SiteFile[]>().notNull().default([]),
 }, (t) => ({
   bySite: index('solar_site_notes_site_idx').on(t.siteId, t.at),
   // 현장마다 지금 상황 하나 — 부분 유일 색인 solar_site_notes_now_idx 는 migrations/0152 에만 있다(드리즐은 이 표를 만들지 않는다)

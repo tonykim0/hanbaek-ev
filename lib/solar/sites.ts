@@ -6,7 +6,9 @@
  * 단계(실사관리 · 계약관리 · 시공관리의 칸)는 lib/solar/progress 다 — 진행 칸(SiteProgress)에서 셈한다(2026-12-07).
  */
 import { canWrite, type Role } from '@/lib/roles';
+import { NOTE_MAX } from '@/types/project';
 import { cleanKw, PROPOSAL_PRODUCTS, type FileSlot, type SiteProgress } from './progress';
+import type { CheckStatus } from './types';
 
 export type SiteKind = 'roof' | 'ground';
 export const SITE_KINDS: readonly SiteKind[] = ['roof', 'ground'];
@@ -29,9 +31,21 @@ export type SiteFile = {
   slot?: FileSlot;
 };
 
+/** 부지 검토의 검토 항목 한 줄 — 이름 · 상태 · 결론 한 줄 · 사실(lib/solar/types Check 에서 근거 · 출처를 뺀 것) */
+export type ReviewCheck = {
+  key: string;
+  title: string;
+  status: CheckStatus;
+  summary: string;
+  facts: { label: string; value: string }[];
+};
+
 /**
  * 부지 검토에서 바로 넣었을 때 그때의 모습 (2026-12-07 한백 「부지검토에 올린 곳들을 현장관리에 바로 넣을 수 있도록」) — 검토는
  * DB 에 안 남으므로(AI 지붕만 하루 남는다) 넣을 때 화면에 보이던 판정 · 용량 · 계통 한 줄을 적어 둔다. 상세가 「부지 검토」 칸에 그린다.
+ * ★검토 항목도 같이 적는다★(2026-12-11 사용자 「부지검토에 있는 내용도 상담 접수하면 같이 들어갈 수 있게」 — checks: 검토 화면의 항목마다
+ * 이름 · 상태 · 결론 · 사실). 그전에 넣은 현장은 빈 목록이다(판정 · 용량 · 계통 한 줄만). 현장 상세의 「다시 검토 →」에서 「SL-… 에 반영」하면
+ * 지금 검토로 바뀐다.
  */
 export type SiteReview = {
   /** 판정 이름(적합 · 조건부 …) — lib/solar/verdict LEVEL_LABEL 의 글 */
@@ -44,6 +58,8 @@ export type SiteReview = {
   areaM2: number | null;
   /** 계통 칸의 한 줄 */
   grid: string | null;
+  /** 검토 항목 — 해당없음은 뺀다. 2026-12-11 전에 넣은 현장은 빈 목록 */
+  checks: ReviewCheck[];
   /** 검토한 시각(ISO) */
   checkedAt: string;
 };
@@ -54,6 +70,32 @@ const short = (v: unknown): string | null => {
   return t ? t.slice(0, REVIEW_TEXT_MAX) : null;
 };
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e7 ? Math.round(v * 10) / 10 : null);
+const CHECK_STATUSES: readonly CheckStatus[] = ['ok', 'conditional', 'hard', 'banned', 'unknown'];
+/** 한 검토에 싣는 항목 · 항목마다의 사실 — 지금 검토 항목은 열몇 개다(넉넉히 · 줄이 커지지 않게) */
+const REVIEW_CHECKS_MAX = 30;
+const REVIEW_FACTS_MAX = 12;
+
+function cleanChecks(raw: unknown): ReviewCheck[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .flatMap((x): ReviewCheck[] => {
+      if (!x || typeof x !== 'object') return [];
+      const c = x as Record<string, unknown>;
+      const key = short(c.key);
+      const title = short(c.title);
+      const status = CHECK_STATUSES.find((st) => st === c.status);
+      if (!key || !title || !status) return [];
+      const facts = Array.isArray(c.facts)
+        ? c.facts.flatMap((f) => {
+            const label = f && typeof f === 'object' ? short((f as Record<string, unknown>).label) : null;
+            const value = f && typeof f === 'object' ? short((f as Record<string, unknown>).value) : null;
+            return label && value ? [{ label, value }] : [];
+          })
+        : [];
+      return [{ key, title, status, summary: short(c.summary) ?? '', facts: facts.slice(0, REVIEW_FACTS_MAX) }];
+    })
+    .slice(0, REVIEW_CHECKS_MAX);
+}
 
 /** 받은 검토 모습을 다듬는다 — 모양이 틀리면 null(검토 없이 넣는다 · 넣기를 막지 않는다) */
 export function cleanReview(raw: unknown): SiteReview | null {
@@ -69,6 +111,7 @@ export function cleanReview(raw: unknown): SiteReview | null {
     basis: short(r.basis),
     areaM2: num(r.areaM2),
     grid: short(r.grid),
+    checks: cleanChecks(r.checks),
     checkedAt,
   };
 }
@@ -104,7 +147,18 @@ export type SiteNote = {
   pinned: boolean;
   /** 지금 상황의 확인할 날 (YYYY-MM-DD) */
   due: string | null;
+  /**
+   * 글에 붙인 파일 — 사진 · 고지서 · 도면(2026-12-11 사용자 「첨부파일 넣는것도 진행현황 및 메모에 넣을 수 있도록」 · migrations/0154).
+   * 자리(slot)는 없다 — 상담 때의 첨부파일이 여기로 왔다. 실사보고서 · 계약 서류 · 시공 서류는 그대로 현장의 자리(SolarSite.files)다
+   */
+  files: SiteFile[];
 };
+
+/** 글의 쓴 쪽 — 한백 관리자는 「한백」, 협력사는 소속 이름(전기차 noteAuthorOf 와 같다 · 진행현황 저장소 · 상담 접수의 첫 글이 같이 쓴다) */
+export const siteNoteAuthorOf = (actor: { role: Role; org: string | null }): string => (actor.role === 'admin' ? '한백' : actor.org ?? '협력사');
+
+/** 글 하나에 붙이는 파일 수 — 한 번에 고르는 장수(접수 때 고른 첨부파일도 첫 글 하나에 붙는다) */
+export const NOTE_FILES_MAX = 20;
 
 export type SolarSite = SiteProgress & {
   /** SL-2026-001 — 지운 현장의 번호를 다시 쓰지 않는다(시퀀스) */
@@ -113,10 +167,12 @@ export type SolarSite = SiteProgress & {
   name: string;
   address: string;
   kind: SiteKind;
-  /** 고객 담당자 · 연락처 · 상담 메모 — 비어 있을 수 있다 */
+  /**
+   * 고객 담당자 · 연락처 — 비어 있을 수 있다. ★상담 메모는 없다★(2026-12-11 사용자 「상담메모는 없어도될거같고」 — 진행현황 및 메모의
+   * 첫 글이 됐다 · migrations/0154 가 옮겼다 · solar_sites.memo 칸은 남았고 아무도 안 읽는다)
+   */
   customer: string | null;
   phone: string | null;
-  memo: string | null;
   /**
    * 담당 협력사 — 협력사가 접수하면 그 계정의 소속, 한백이 접수하면 고른 태양광 참여 협력사(한백 지시 2026-11-03 「한백 직접은
    * 없어」 · 11-04 「한백도 접수하게해줘」). null 은 그 지시 전에 한백이 「한백 직접」으로 받은 것뿐이다 — 한백이 고쳐 채운다.
@@ -143,7 +199,6 @@ export type SiteInput = {
   kind: SiteKind;
   customer: string | null;
   phone: string | null;
-  memo: string | null;
   /** 진행 플랫폼 — 사업자 · 상품 한 쌍(둘 다 있거나 둘 다 없다 · platformOf) */
   partner: string | null;
   product: string | null;
@@ -151,7 +206,18 @@ export type SiteInput = {
 };
 
 /** 칸마다 받는 길이 — 화면의 maxLength 와 저장소의 검사가 같은 수를 본다 */
-export const SITE_LIMITS = { name: 80, address: 200, customer: 40, phone: 40, memo: 2000 } as const;
+export const SITE_LIMITS = { name: 80, address: 200, customer: 40, phone: 40 } as const;
+
+/**
+ * 상담 접수 때 적는 메모 — 현장 칸이 아니라 진행현황 및 메모의 첫 글이 된다(2026-12-11 · lib/data/solar-sites create). 글 한도는
+ * 진행현황과 같다(NOTE_MAX). 비우면 null(첫 글 없음 — 첨부파일만 골랐으면 그 글은 글 없이 파일만 단다)
+ */
+export function intakeMemoOf(raw: unknown): string | null {
+  const t = textOf(raw);
+  if (!t) return null;
+  if (t.length > NOTE_MAX) throw new Error(`메모는 ${NOTE_MAX.toLocaleString('ko-KR')}자까지입니다.`);
+  return t;
+}
 
 const textOf = (v: unknown): string => (typeof v === 'string' ? v.normalize('NFC').trim() : '');
 const optional = (v: unknown, max: number, what: string): string | null => {
@@ -200,7 +266,6 @@ export function cleanSiteInput(raw: unknown): SiteInput {
     kind,
     customer: optional(r.customer, SITE_LIMITS.customer, '고객 담당자'),
     phone: optional(r.phone, SITE_LIMITS.phone, '연락처'),
-    memo: optional(r.memo, SITE_LIMITS.memo, '상담 메모'),
     ...platformOf(r.partner, r.product),
     expectedKw: expectedKwOf(r.expectedKw),
   };
@@ -213,7 +278,6 @@ export type SiteDraft = {
   kind: SiteKind | null;
   customer: string;
   phone: string;
-  memo: string;
   /** 담당 협력사 — 한백의 폼에서만 고른다(협력사는 제 소속으로 굳는다) */
   org: string | null;
   /** 진행 플랫폼 — 안 골랐으면 둘 다 null */
@@ -240,7 +304,6 @@ export const draftOf = (s: Partial<SolarSite> = {}): SiteDraft => ({
   kind: s.kind ?? null,
   customer: s.customer ?? '',
   phone: s.phone ?? '',
-  memo: s.memo ?? '',
   org: s.org ?? null,
   partner: s.partner ?? null,
   product: s.product ?? null,

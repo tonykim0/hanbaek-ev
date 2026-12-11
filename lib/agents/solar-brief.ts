@@ -18,17 +18,22 @@ export interface SolarScopeData {
   today: string;
   /** 상담 접수한 태양광 현장 — 최근 접수부터(저장소의 순서) */
   sites: SolarSite[];
+  /**
+   * 현장마다의 「지금 상황」 글(진행현황 맨 위 · lib/data/solar-site-notes nows) — 상담 메모가 진행현황의 첫 글이 된 뒤(2026-12-11) 현장 한 줄에
+   * 싣는 사정은 이것이다. 없는 현장은 빠진다
+   */
+  nows?: Record<string, { body: string }>;
 }
 
 /** 한 번에 싣는 현장 — 넘으면 최근 것부터 이만큼과 남은 수 */
 export const SOLAR_SITE_LIMIT = 120;
-/** 상담 메모는 앞부분만 — 긴 메모가 자료를 덮지 않게 */
-const MEMO_CHARS = 80;
+/** 지금 상황은 앞부분만 — 긴 글이 자료를 덮지 않게 */
+const NOW_CHARS = 80;
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-function siteLine(s: SolarSite): string {
-  const memo = s.memo ? oneLine(s.memo) : '';
+function siteLine(s: SolarSite, nowBody: string | undefined): string {
+  const now = nowBody ? oneLine(nowBody) : '';
   return [
     `- ${s.id} ${s.name}`,
     s.address,
@@ -45,7 +50,7 @@ function siteLine(s: SolarSite): string {
           : []),
     `접수 ${dayOf(new Date(s.createdAt))}`,
     `파일 ${s.files.length}`,
-    ...(memo ? [`메모 ${memo.length > MEMO_CHARS ? `${memo.slice(0, MEMO_CHARS)}…` : memo}`] : []),
+    ...(now ? [`지금 상황 ${now.length > NOW_CHARS ? `${now.slice(0, NOW_CHARS)}…` : now}`] : []),
   ].join(' | ');
 }
 
@@ -84,8 +89,8 @@ function sitesBrief(data: SolarScopeData, company: string | null): string {
     `현장의 사업자(진행 플랫폼)는 상담 때 담당 협력사가 고르고 제안이 이어받는다 — 이 목록은 전체 현장이다. 사업자가 ${company ?? '이 사업자'}인 `
       + '줄이 이 사업자의 현장이고, 「플랫폼 미정」 현장은 아직 사업자가 없다(대화 · 업무 정의 · 넘긴 파일로 안다 — 모르면 어느 현장인지 묻는다). '
       + '용량은 계약 → 실사 → 예상(상담 때 적은 값) 중 가장 뒤에 정해진 것이다.',
-    '번호 | 현장 | 주소 | 형태 | 담당 협력사 | 단계 | 사업자 · 상품 | 용량 | 접수일 | 파일 수 | 상담 메모',
-    ...(shown.length ? shown.map(siteLine) : ['- 없음']),
+    '번호 | 현장 | 주소 | 형태 | 담당 협력사 | 단계 | 사업자 · 상품 | 용량 | 접수일 | 파일 수 | 지금 상황(진행현황 맨 위 글)',
+    ...(shown.length ? shown.map((s) => siteLine(s, data.nows?.[s.id]?.body)) : ['- 없음']),
     ...(rest > 0 ? [`… 그 밖에 ${rest}곳(오래된 접수)`] : []),
   ].join('\n');
 }

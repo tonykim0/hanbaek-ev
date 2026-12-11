@@ -314,3 +314,79 @@ describe('지금 상황 — 현장마다 하나 (2026-12-10 · migrations/0152)'
     expect(await pinned(id)).toHaveLength(1);
   });
 });
+
+describe('파일 — 글에 붙인다 (2026-12-11 「첨부파일 넣는것도 진행현황 및 메모에」 · migrations/0154)', () => {
+  const fileOf = (id: string, n: number) => ({
+    url: `https://x.private.blob.vercel-storage.com/solar-sites/${id}/n${n}.pdf`,
+    name: `고지서${n}.pdf`,
+    size: 1000 * n,
+    at: new Date().toISOString(),
+    by: 'ecoelec',
+  });
+
+  it('파일만 붙인 글도 남는다 · 글도 파일도 없으면 400 · 남의 자리 주소는 400 · 다른 현장 자리는 저장소가 막는다', async () => {
+    const id = await site();
+    const eco = actorOf(USERS.ecoelec);
+    await solarNoteStore.add(id, '', eco, { files: [fileOf(id, 1)] });
+    const note = await newest(id);
+    expect(note).toMatchObject({ author: '에코일렉', body: '', files: [expect.objectContaining({ name: '고지서1.pdf', size: 1000 })] });
+    // 알림 줄은 붙은 파일로 말한다(글이 비었으니)
+    const [n] = (await getRepository().listNotifications(me(USERS.admin), 200, 'solar')).filter((x) => x.siteId === id);
+    expect(n?.body).toBe('첨부파일 1개 · 고지서1.pdf');
+
+    await signIn(USERS.ecoelec);
+    expect((await call(POST, { body: { body: '  ' }, params: { id } })).status).toBe(400);
+    expect((await call(POST, { body: { body: '', files: [{ blobUrl: 'https://evil.example.com/solar-sites/x.pdf', filename: 'x.pdf' }] }, params: { id } })).status).toBe(400);
+    expect((await call(POST, { body: { body: '', files: [{ blobUrl: `https://x.private.blob.vercel-storage.com/solar-sites/SL-1999-001/a.pdf`, filename: 'a.pdf' }] }, params: { id } })).status).toBe(400);
+    expect((await call(POST, { body: { body: '', files: 'a.pdf' }, params: { id } })).status).toBe(400);
+    await expect(solarNoteStore.add(id, '다른 현장 자리', eco, { files: [fileOf('SL-1999-001', 2)] })).rejects.toThrow('이 현장이 아닙니다');
+  });
+
+  it('내 글에 더 붙이고(같은 주소는 한 번) · 한 장씩 빼고 · 남의 글은 못 한다 · 글이 비고 마지막 장을 빼면 글이 없어진다', async () => {
+    const id = await site('네이비인프라');
+    const eco = actorOf(USERS.ecoelec);
+    await solarNoteStore.add(id, `메모 ${RUN}`, eco);
+    const note = await newest(id);
+    await Promise.all([solarNoteStore.addFiles(id, note.id, [fileOf(id, 1)], eco), solarNoteStore.addFiles(id, note.id, [fileOf(id, 2)], eco)]);
+    await solarNoteStore.addFiles(id, note.id, [fileOf(id, 1)], eco);
+    expect((await newest(id)).files.map((f) => f.name).sort()).toEqual(['고지서1.pdf', '고지서2.pdf']);
+    await expect(solarNoteStore.addFiles(id, note.id, [fileOf(id, 3)], actorOf(USERS.navy))).rejects.toThrow();
+    await expect(solarNoteStore.dropFile(id, note.id, fileOf(id, 1).url, actorOf(USERS.navy))).rejects.toThrow();
+
+    // 빼기 — 라우트가 기록을 고친 뒤 Blob 을 걷는다(가짜 주소라 걷기는 조용히 넘어간다)
+    await signIn(USERS.ecoelec);
+    expect((await call(DELETE, { method: 'DELETE', body: { noteId: note.id, file: fileOf(id, 1).url }, params: { id } })).status).toBe(200);
+    expect((await newest(id)).files.map((f) => f.name)).toEqual(['고지서2.pdf']);
+    expect((await call(DELETE, { method: 'DELETE', body: { noteId: note.id, file: fileOf(id, 1).url }, params: { id } })).status).toBe(422);
+    // 글이 있으면 마지막 장을 빼도 글은 남는다
+    await solarNoteStore.dropFile(id, note.id, fileOf(id, 2).url, eco);
+    expect(await newest(id)).toMatchObject({ id: note.id, files: [] });
+
+    // 파일만 붙은 글 — 마지막 장을 빼면 글이 없어진다(빈 줄이 남지 않게)
+    await solarNoteStore.add(id, '', eco, { files: [fileOf(id, 4)] });
+    const bare = await newest(id);
+    await solarNoteStore.dropFile(id, bare.id, fileOf(id, 4).url, eco);
+    expect((await solarNoteStore.list(id)).map((x) => x.id)).not.toContain(bare.id);
+
+    const logs = await getDb().select().from(auditLog).where(eq(auditLog.action, `태양광 ${id}`));
+    expect(logs.filter((l) => l.field === '진행현황 파일 올림').length).toBe(3);
+    expect(logs.filter((l) => l.field === '진행현황 파일 뺌').map((l) => l.oldValue).sort()).toEqual(['고지서1.pdf', '고지서2.pdf', '고지서4.pdf']);
+  });
+
+  it('파일이 붙은 글은 글을 비워 고쳐도 된다 · 글을 지우면 붙은 파일 주소를 돌려준다 · 현장을 지우면 글의 파일도 걷는다', async () => {
+    const id = await site();
+    const eco = actorOf(USERS.ecoelec);
+    await solarNoteStore.add(id, `사진 두 장 ${RUN}`, eco, { files: [fileOf(id, 1), fileOf(id, 2)] });
+    const note = await newest(id);
+    await solarNoteStore.edit(id, note.id, '  ', eco);
+    expect((await newest(id)).body).toBe('');
+    expect(await solarNoteStore.remove(id, note.id, eco)).toEqual([fileOf(id, 1).url, fileOf(id, 2).url]);
+    const del = await getDb().select().from(auditLog).where(and(eq(auditLog.action, `태양광 ${id}`), like(auditLog.field, '진행현황 삭제%')));
+    expect(del[0]?.oldValue).toBe('파일 고지서1.pdf · 고지서2.pdf');
+
+    await solarNoteStore.add(id, '', eco, { files: [fileOf(id, 3)] });
+    const { solarSiteStore } = await import('@/lib/data/solar-sites');
+    expect(await solarSiteStore.remove(id, actorOf(USERS.admin))).toEqual([fileOf(id, 3).url]);
+    made.splice(made.indexOf(id), 1);
+  });
+});

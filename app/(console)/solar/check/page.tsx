@@ -10,14 +10,29 @@
  * 걷었고 실사관리 머리의 「상담 접수」가 이 화면으로 온다).
  */
 import Checker from '@/components/solar/Checker';
+import type { ReviewTarget } from '@/components/solar/ReportView';
 import { getSessionUser } from '@/lib/auth/session';
+import type { SessionPayload } from '@/lib/auth/types';
 import { solarSiteStore } from '@/lib/data/solar-sites';
-import { isHanbaek } from '@/lib/roles';
+import { canWrite, isHanbaek } from '@/lib/roles';
+import { sidesOf } from '@/lib/solar/progress';
 import { canRegisterSite } from '@/lib/solar/sites';
 import type { Mode } from '@/lib/solar/types';
 import { firstParam } from '@/lib/search-param';
 
 export const metadata = { title: '태양광 부지 검토' };
+
+/**
+ * 현장 상세의 「다시 검토 →」가 데려온 현장(?site=SL-…) — 그 현장의 상담 값을 고치는 사람(한백 관리자 · 참여 중인 담당 협력사 — 현장 상세의
+ * canEdit 과 같은 판정)에게만 반영 대상으로 넘긴다. 아니면 평소처럼 상담 접수다(저장소가 한 번 더 본다).
+ */
+async function targetOf(id: string, session: SessionPayload | null): Promise<ReviewTarget | null> {
+  if (!session || !/^SL-\d{4}-\d+$/.test(id)) return null;
+  const site = await solarSiteStore.get(id, session);
+  if (!site) return null;
+  const active = session.role === 'admin' || (canWrite(session.role) && session.solar === true);
+  return active && sidesOf(session, site).owner ? { id: site.id, address: site.address, kind: site.kind } : null;
+}
 
 /** ?q=&mode= — 현장 상세의 「부지 검토」가 주소 · 설치 형태를 들고 온다. 그 검색창에 넣고 바로 돈다 */
 export default async function SolarCheckPage({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
@@ -27,6 +42,7 @@ export default async function SolarCheckPage({ searchParams }: { searchParams: R
   const canRegister = !!session && canRegisterSite(session);
   // 한백 관리자가 넣을 때 고르는 담당 협력사 — 협력사는 제 소속이 담당이라 칸이 없다
   const orgs = canRegister && session?.role === 'admin' ? await solarSiteStore.partnerOrgs() : undefined;
+  const target = await targetOf(firstParam(searchParams.site).trim(), session);
   return (
     <div className="max-w-4xl">
       <h1 className="mb-5 text-h1 font-black text-slate-900">부지 검토</h1>
@@ -39,6 +55,7 @@ export default async function SolarCheckPage({ searchParams }: { searchParams: R
         orgs={orgs}
         // 제안서는 「제안서 생성」에서만 짓는다 — 여기는 그리로 가는 고리뿐. 사업자 자료(템플릿)라 한백만(타이런트 업무협약서 3조)
         canPropose={!!session && isHanbaek(session.role)}
+        target={target}
       />
     </div>
   );

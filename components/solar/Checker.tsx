@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Btn, Err, FIELD, SectionHead, Tag } from '@/components/ui';
 import { siteQueryOf } from '@/lib/solar/parcels';
 import type { Mode, Suggestion } from '@/lib/solar/types';
-import ReportView from './ReportView';
+import ReportView, { type ReviewTarget } from './ReportView';
 import { useSiteReport } from './useSiteReport';
 import { PANEL, TEXT } from './ui';
 
@@ -37,6 +37,7 @@ export default function Checker({
   canRegister = false,
   orgs,
   canPropose = false,
+  target = null,
 }: {
   mapKey: string | null;
   /** 들고 온 주소 — 그 갈래의 검색창에 넣고 한 번 돈다(현장 상세의 「부지 검토」) */
@@ -50,6 +51,8 @@ export default function Checker({
    * (한백 2026-11-08 「부지검토와 제안서 생성기능이 너무 겹치는데 따로따로 구분해줘」 — 그전에는 결과 밑에 제안서 칸이 통째로 섰다)
    */
   canPropose?: boolean;
+  /** 현장 상세의 「다시 검토 →」가 데려온 현장 — 같은 부지를 검토하면 결과에 「SL-… 에 반영」이 선다 */
+  target?: ReviewTarget | null;
 }) {
   const { report, busy, error, run, reload } = useSiteReport(initial);
   const [sync, setSync] = useState<{ mode: Mode; q: string } | null>(null);
@@ -89,6 +92,7 @@ export default function Checker({
           canPropose={canPropose}
           busy={busy !== null}
           onParcels={(q) => reparcel(report.mode, q)}
+          target={target}
         />
       )}
     </div>

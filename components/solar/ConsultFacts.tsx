@@ -6,7 +6,6 @@ import { Btn, Choice, Clear, EditValue, Empty, Err, FIELD_BASE, TEXT } from '@/c
 import { platformLock } from '@/lib/solar/progress';
 import { expectedKwOf, SITE_KIND_LABEL, SITE_KINDS, SITE_LIMITS, type SolarSite } from '@/lib/solar/sites';
 import { useAction } from '@/lib/use-action';
-import { Row } from './facts';
 import PlatformPick, { PICK_LABEL } from './PlatformPick';
 import { kwLabel, platformLabel } from './progress-bits';
 
@@ -175,27 +174,6 @@ function HeadFact({ label, wide = false, children }: { label: string; wide?: boo
   );
 }
 
-/** ①의 상담 메모 — 접수 때 적은 여러 줄 글이라 ①에 남는다(머리말의 사실 칸이 아니다) */
-export function ConsultMemo({ site, canEdit }: { site: SolarSite; canEdit: boolean }) {
-  return (
-    <Row label="상담 메모" flow={!!site.memo}>
-      <EditCell label="상담 메모" editable={canEdit} shown={site.memo} empty={<Empty kind="wait" />}>
-        {(p) => (
-          <TextEditor
-            {...p}
-            label="상담 메모"
-            initial={site.memo ?? ''}
-            multiline
-            maxLength={SITE_LIMITS.memo}
-            siteId={site.id}
-            body={(v) => ({ memo: v })}
-          />
-        )}
-      </EditCell>
-    </Row>
-  );
-}
-
 /**
  * 현장명 — 머리말의 제목을 눌러 고친다(①의 값 줄에는 없다 — 제목이 그 값이다). 못 고치는 사람에게는 그냥 제목이다.
  */
@@ -334,7 +312,7 @@ const Cancel = ({ onClick, busy }: { onClick: () => void; busy: boolean }) => (
   </Clear>
 );
 
-/** 글 한 칸 — 한 줄(Enter 저장) · 여러 줄(상담 메모). 비우면 지운다(필수 칸은 단추가 막는다) */
+/** 글 한 칸 — 한 줄(Enter 저장). 비우면 지운다(필수 칸은 단추가 막는다) */
 function TextEditor({
   label,
   initial,
@@ -342,7 +320,6 @@ function TextEditor({
   hold,
   siteId,
   body,
-  multiline = false,
   required = false,
   narrow = false,
   inline = false,
@@ -356,7 +333,6 @@ function TextEditor({
   siteId: string;
   /** 보낼 몸 — v 가 null 이면 비우기 */
   body: (v: string | null) => Body;
-  multiline?: boolean;
   required?: boolean;
   /** 숫자 칸 — 좁게 */
   narrow?: boolean;
@@ -378,16 +354,7 @@ function TextEditor({
     if (!dirty) return close();
     if (await send(body(v.trim() || null))) close();
   };
-  const field = multiline ? (
-    <textarea
-      aria-label={label}
-      className={`${FIELD_BASE} min-h-[6rem] w-full max-w-xl leading-relaxed`}
-      value={v}
-      maxLength={maxLength}
-      autoFocus
-      onChange={(e) => setV(e.target.value)}
-    />
-  ) : (
+  const field = (
     <span className="inline-flex items-center gap-1.5">
       <input
         aria-label={label}
@@ -416,12 +383,7 @@ function TextEditor({
       <Err>{error}</Err>
     </span>
   );
-  return multiline ? (
-    <div className="grid w-full gap-1.5 py-1">
-      {field}
-      <div>{buttons}</div>
-    </div>
-  ) : (
+  return (
     <div className={`flex flex-wrap items-center gap-1.5 sm:-my-1 ${inline ? '' : 'w-full'}`}>
       {field}
       {buttons}

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import FileViewer, { downloadHref } from '@/components/FileViewer';
-import { Btn, Confirm, Err, GroupHead, Note } from '@/components/ui';
+import { Btn, Confirm, Err, GroupHead } from '@/components/ui';
 import { FILE_SLOT_LABEL, fileSlotOf, type FileSlot } from '@/lib/solar/progress';
 import { uploadSiteFile } from '@/lib/solar/site-upload';
 import type { SiteFile } from '@/lib/solar/sites';
@@ -25,25 +25,22 @@ const eulReul = (w: string): string => {
  * 창에서 「새 탭」 · 「받기」로 이어 간다. 올리기는 묶음 머리의 단추(여러 장을 한 번에), 빼기는 줄의 반대쪽 끝이고 되묻는다
  * (화면 규칙 8 · Blob 에서도 지워져 되돌릴 수 없다). 열람 전용 · 남의 현장에는 올리기 · 빼기가 없다.
  *
- * ★자리가 넷이다★(2026-12-07 실사 · 계약 · 시공 — lib/solar/progress FileSlot): 상담 첨부 · 실사보고서 · 계약서 · 시공 서류. 현장의 파일은
- * 한 목록(solar_sites.files)이고 자리마다 이 부품 하나가 제 자리의 장만 그린다 — 자리 없는 옛 파일은 상담 첨부다. 올리고 빼는 쪽은
- * 자리마다 다르다(실사보고서는 실사 협력사 · 나머지는 담당 협력사 · 한백 관리자는 다) — 부르는 쪽이 canEdit 으로 넘긴다.
- *
- * @param unsent 접수 때 못 올린 장 수 — 부지 검토의 상담 접수(QuickAdd)가 현장을 만든 뒤 파일을 올리다 실패하면 여기로 데려와 알린다(상담 첨부만)
+ * ★자리가 셋이다★(2026-12-07 실사 · 계약 · 시공 — lib/solar/progress FileSlot): 실사보고서 · 계약 서류 · 시공 서류. 현장의 파일은
+ * 한 목록(solar_sites.files)이고 자리마다 이 부품 하나가 제 자리의 장만 그린다. 올리고 빼는 쪽은 자리마다 다르다(실사보고서는 실사 협력사 ·
+ * 나머지는 담당 협력사 · 한백 관리자는 다) — 부르는 쪽이 canEdit 으로 넘긴다. ★상담 첨부파일은 여기 없다★(2026-12-11 — 진행현황 및 메모의
+ * 글에 붙는다, components/NoteThread · migrations/0154).
  */
 export default function SiteFiles({
   siteId,
   files: all,
   canEdit,
-  unsent = 0,
-  slot = 'consult',
+  slot,
 }: {
   siteId: string;
   /** 현장의 파일 전부 — 이 자리의 것만 그린다 */
   files: SiteFile[];
   canEdit: boolean;
-  unsent?: number;
-  slot?: FileSlot;
+  slot: Exclude<FileSlot, 'consult'>;
 }) {
   const files = all.filter((f) => fileSlotOf(f.slot) === slot);
   const title = FILE_SLOT_LABEL[slot];
@@ -94,7 +91,6 @@ export default function SiteFiles({
           }}
         />
       )}
-      {slot === 'consult' && unsent > 0 && <Note className="mt-2">접수 때 첨부파일 {unsent}개를 못 올렸습니다 — 「올리기」로 다시 올려 주세요.</Note>}
       {files.length > 0 && (
         <ul className="mt-2">
           {files.map((f) => (

@@ -52,6 +52,9 @@ const STATUS: Record<CheckStatus, { label: string; tone: Tone }> = {
   skip: { label: '해당없음', tone: 'mute' },
 };
 
+/** 검토 항목 상태의 이름 · 색 — 현장 상세의 부지 검토 모습이 꼬리표로 쓴다(components/solar/SiteDetail) */
+export const checkStatusOf = (status: CheckStatus): { label: string; tone: Tone } => STATUS[status];
+
 /** 검토 항목의 상태 — 동글면 상태다(누르지 않는다) */
 export function StatusPill({ status }: { status: CheckStatus }) {
   const s = STATUS[status];

@@ -255,6 +255,10 @@ export async function retractReview(tx: TxLike, input: {
   await tx.delete(notifications).where(and(...conds));
 }
 
+/** 파일만 붙인 글의 알림 줄 — 「첨부파일 2개 · 고지서.pdf 외」 */
+const filesLine = (files: readonly { name: string }[] | null): string =>
+  files?.length ? `첨부파일 ${files.length}개 · ${files[0].name}${files.length > 1 ? ' 외' : ''}` : '';
+
 const KINDS: NotificationKind[] = ['note', 'reject', 'ask', 'notice', 'approval', 'approvalCancel', 'queue', 'agent', 'remind', 'kepcoUp', 'kepcoDown', 'siteNote'];
 
 export const notificationStore: Pick<
@@ -273,7 +277,7 @@ export const notificationStore: Pick<
         msgAuthor: noticeMessages.author, msgBody: noticeMessages.body,
         agentId: notifications.agentId, agentName: agents.name,
         siteId: notifications.solarSiteId, siteName: solarSites.name,
-        siteNoteAuthor: solarSiteNotes.author, siteNoteBody: solarSiteNotes.body,
+        siteNoteAuthor: solarSiteNotes.author, siteNoteBody: solarSiteNotes.body, siteNoteFiles: solarSiteNotes.files,
       })
       .from(notifications)
       .leftJoin(projects, eq(projects.id, notifications.projectId))
@@ -308,7 +312,8 @@ export const notificationStore: Pick<
         // 바깥 자료의 상태는 매일 아침의 자동 확인 · 태양광 현장의 글은 그 글을 쓴 쪽(글이 정본이다)
         author: kind === 'note' ? r.noteAuthor ?? '' : kind === 'siteNote' ? r.siteNoteAuthor ?? '' : kind === 'notice' ? r.msgAuthor ?? ''
           : kind === 'agent' || kind === 'remind' ? 'AI 담당' : isSourceNotice(kind) ? '자동 확인' : '한백',
-        body: (kind === 'note' ? r.noteBody : kind === 'siteNote' ? r.siteNoteBody : kind === 'notice' ? r.msgBody : r.ownBody) ?? '',
+        // 파일만 붙인 태양광 글(2026-12-11)은 글이 비어 있다 — 붙인 파일로 말한다
+        body: (kind === 'note' ? r.noteBody : kind === 'siteNote' ? r.siteNoteBody || filesLine(r.siteNoteFiles) : kind === 'notice' ? r.msgBody : r.ownBody) ?? '',
         at: stampOf(r.createdAt),
         read: r.readAt !== null,
       };

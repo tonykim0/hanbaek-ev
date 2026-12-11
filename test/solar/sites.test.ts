@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { PROPOSAL_PRODUCTS } from '@/lib/solar/progress';
-import { canRegisterSite, cleanSiteInput, draftOf, expectedKwOf, platformOf, siteIdOf, SITE_LIMITS } from '@/lib/solar/sites';
+import { NOTE_MAX } from '@/types/project';
+import {
+  canRegisterSite, cleanReview, cleanSiteInput, draftOf, expectedKwOf, intakeMemoOf, platformOf, siteIdOf, siteNoteAuthorOf, SITE_LIMITS,
+} from '@/lib/solar/sites';
 
 const ok = { name: '  에코텍이엔지 동충주공장 ', address: '충북 충주시 산척면 동충주산단4길 17', kind: 'roof' };
 
 describe('상담 접수 — 받은 값 다듬기 (화면 · 저장소가 같은 규칙)', () => {
-  it('앞뒤 빈칸을 걷고, 비운 칸은 null 이다', () => {
-    expect(cleanSiteInput({ ...ok, customer: ' ', phone: '', memo: undefined })).toEqual({
+  it('앞뒤 빈칸을 걷고, 비운 칸은 null 이다 — 메모는 현장 칸이 아니다(진행현황의 첫 글 · 2026-12-11)', () => {
+    expect(cleanSiteInput({ ...ok, customer: ' ', phone: '', memo: '현장 칸에 안 든다' })).toEqual({
       name: '에코텍이엔지 동충주공장',
       address: '충북 충주시 산척면 동충주산단4길 17',
       kind: 'roof',
       customer: null,
       phone: null,
-      memo: null,
       partner: null,
       product: null,
       expectedKw: null,
@@ -28,7 +30,20 @@ describe('상담 접수 — 받은 값 다듬기 (화면 · 저장소가 같은 
 
   it('길이 한도를 넘으면 막는다', () => {
     expect(() => cleanSiteInput({ ...ok, name: 'ㄱ'.repeat(SITE_LIMITS.name + 1) })).toThrow('현장명');
-    expect(() => cleanSiteInput({ ...ok, memo: 'ㄱ'.repeat(SITE_LIMITS.memo + 1) })).toThrow('상담 메모');
+  });
+
+  it('상담 접수의 메모 — 진행현황 글과 같은 한도, 비우면 첫 글이 없다', () => {
+    expect(intakeMemoOf('  관리인 통화 — 실사 원함 ')).toBe('관리인 통화 — 실사 원함');
+    expect(intakeMemoOf('   ')).toBeNull();
+    expect(intakeMemoOf(undefined)).toBeNull();
+    expect(intakeMemoOf('ㄱ'.repeat(NOTE_MAX))).toHaveLength(NOTE_MAX);
+    expect(() => intakeMemoOf('ㄱ'.repeat(NOTE_MAX + 1))).toThrow('메모');
+  });
+
+  it('글의 쓴 쪽 — 한백 관리자는 「한백」, 협력사는 소속', () => {
+    expect(siteNoteAuthorOf({ role: 'admin', org: null })).toBe('한백');
+    expect(siteNoteAuthorOf({ role: 'cons', org: '에코일렉' })).toBe('에코일렉');
+    expect(siteNoteAuthorOf({ role: 'sales', org: null })).toBe('협력사');
   });
 
   it('연락처는 숫자 모양을 강제하지 않는다 — 내선 · 말이 붙는다', () => {
@@ -92,5 +107,40 @@ describe('누가 상담 접수를 하나 (2026-11-04 「한백도 접수하게�
   it('폼의 담당 협력사 — 고르기 전에는 null, 현장에서 오면 그 소속', () => {
     expect(draftOf().org).toBeNull();
     expect(draftOf({ org: '에코일렉' }).org).toBe('에코일렉');
+  });
+});
+
+describe('부지 검토의 모습 — 검토 항목까지 (2026-12-11 「부지검토에 있는 내용도 상담 접수하면 같이」)', () => {
+  const base = { verdict: '조건부', because: ['계통'], capacityKw: 98.4, basis: 'AI 배치', areaM2: 812, grid: '여유 1.2MW', checkedAt: '2026-12-11T01:00:00.000Z' };
+
+  it('그전 모습(항목 없음)도 받는다 — 빈 목록', () => {
+    expect(cleanReview(base)).toEqual({ ...base, checks: [] });
+  });
+
+  it('검토 항목은 이름 · 상태 · 결론 · 사실만 싣는다 — 해당없음 · 모르는 상태 · 모양이 틀린 줄은 뺀다', () => {
+    const r = cleanReview({
+      ...base,
+      checks: [
+        { key: 'grid', title: '계통 여유', status: 'conditional', summary: '선로 여유 부족', law: '전기사업법', facts: [{ label: '변전소', value: '가나' }, { label: '', value: 'x' }] },
+        { key: 'zoning', title: '용도지역', status: 'skip', summary: '해당없음' },
+        { key: 'odd', title: '이상한 상태', status: 'maybe', summary: '' },
+        { key: 'slope', title: '경사', status: 'ok' },
+        'not-an-object',
+      ],
+    });
+    expect(r?.checks).toEqual([
+      { key: 'grid', title: '계통 여유', status: 'conditional', summary: '선로 여유 부족', facts: [{ label: '변전소', value: '가나' }] },
+      { key: 'slope', title: '경사', status: 'ok', summary: '', facts: [] },
+    ]);
+  });
+
+  it('검토 항목 · 사실은 상한까지만 — 줄이 커지지 않게', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      key: `k${i}`, title: `항목 ${i}`, status: 'ok', summary: '통과',
+      facts: Array.from({ length: 20 }, (__, j) => ({ label: `칸 ${j}`, value: '값' })),
+    }));
+    const r = cleanReview({ ...base, checks: many })!;
+    expect(r.checks).toHaveLength(30);
+    expect(r.checks[0].facts).toHaveLength(12);
   });
 });

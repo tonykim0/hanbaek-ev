@@ -5,17 +5,18 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Btn, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
-import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, fileSlotOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
+import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
 import { flagsOf } from '@/lib/solar/checklist';
 import type { SiteNote, SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
-import { ConsultMemo, SiteFacts, SiteName } from './ConsultFacts';
-import { Facts, Row } from './facts';
+import { uploadNoteFile } from '@/lib/solar/site-upload';
+import { SiteFacts, SiteName } from './ConsultFacts';
+import { FACT_FLOW, Facts, Row } from './facts';
 import Fold from './Fold';
 import { jumpToRow } from './jump';
 import { FoldSummary, kwLabel, reviewTone, StageBadge, whoOf } from './progress-bits';
+import { checkStatusOf } from './ui';
 import SiteChecklist from './SiteChecklist';
-import SiteFiles from './SiteFiles';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
 
 /**
@@ -32,9 +33,10 @@ import SiteProgress, { type ProgressCan } from './SiteProgress';
  * 진행 플랫폼 · 예상 용량은 상담 때 적는 사실이다(2026-12-07). 플랫폼은 제안이 이어받으므로 ③의 제안 줄은 날짜만 적는다.
  * 부지 검토로 가는 길은 부지 검토 묶음 머리의 「다시 검토 →」(없으면 그 줄의 「검토하기 →」)이고 주소 · 설치 형태를 들고 간다(/solar/check?q=&mode=).
  * ★맨 위는 「진행현황 및 메모」다★(2026-12-08 한백 「현장누르면 진행현황과 메모를 따로 적을 수 있는 곳을 만들어」) — 어느 칸에도 안 들어가는
- * 사정을 한백과 그 현장의 협력사가 한 줄기로 남긴다(전기차 현장 상세와 같은 NoteThread · 저장소 lib/data/solar-site-notes). ①의 「상담 메모」는
- * 접수 때의 한 칸이라 그대로 두고, 이것은 그 뒤로 이어지는 기록이다. 단계마다 가르지 않는다 — 현장 하나에 한 줄기. 입력칸은 한 줄로 접혀 있다가
- * 누르면 펴진다(compact — 글이 없는 현장에서도 판이 190px 이라 할 일이 그만큼 밀렸다).
+ * 사정을 한백과 그 현장의 협력사가 한 줄기로 남긴다(전기차 현장 상세와 같은 NoteThread · 저장소 lib/data/solar-site-notes). 단계마다 가르지
+ * 않는다 — 현장 하나에 한 줄기. 입력칸은 한 줄로 접혀 있다가 누르면 펴진다(compact — 글이 없는 현장에서도 판이 190px 이라 할 일이 그만큼 밀렸다).
+ * ★상담 메모 · 상담 첨부파일도 여기다★(2026-12-11 사용자 「상담메모는 없어도될거같고 첨부파일 넣는것도 진행현황 및 메모에」 — ①에 따로 있던 두 칸은
+ * 걷었다 · migrations/0154 가 있던 것을 현장마다 첫 글로 옮겼다): 접수 때의 메모가 첫 글이 되고, 파일은 글에 붙인다(NoteThread attach).
  */
 export default function SiteDetail({
   site,
@@ -44,7 +46,6 @@ export default function SiteDetail({
   mine,
   orgs,
   createdByName,
-  unsent = 0,
   notes,
   noteAuthor,
   canPost,
@@ -63,8 +64,6 @@ export default function SiteDetail({
   orgs?: readonly string[];
   /** 접수한 사람 — 계정 이름(없으면 로그인 ID) */
   createdByName: string;
-  /** 접수 때 못 올린 파일 수(부지 검토의 상담 접수가 ?unsent= 로 데려온다) */
-  unsent?: number;
   /** 진행현황 및 메모 — 최신이 위 */
   notes: SiteNote[];
   /** 지금 남기면 붙을 이름 — 한백 관리자는 「한백」, 협력사는 소속(서버가 적는 값과 같다) */
@@ -103,8 +102,8 @@ export default function SiteDetail({
     }
   }
 
-  const review = `/solar/check?${new URLSearchParams({ q: site.address, mode: site.kind })}`;
-  const consultFiles = site.files.filter((f) => fileSlotOf(f.slot) === 'consult').length;
+  // 현장 번호를 들고 간다 — 같은 부지를 검토하면 결과에 「SL-… 에 반영」이 선다(상담 값을 고치는 사람에게만 · check page)
+  const review = `/solar/check?${new URLSearchParams({ q: site.address, mode: site.kind, site: site.id })}`;
 
   return (
     <div className="max-w-4xl">
@@ -164,6 +163,7 @@ export default function SiteDetail({
               unread={fresh.length > 0}
               placeholder="예) 관리인 통화 — 지붕 방수 공사 끝난 뒤에 실사 원함"
               compact
+              attach={canPost ? (file, onPct) => uploadNoteFile(site.id, file, onPct) : undefined}
             />
           </div>
         </section>
@@ -175,28 +175,25 @@ export default function SiteDetail({
           done={done.consult}
           summary={
             <FoldSummary
-              parts={[site.review && `부지 검토 ${site.review.verdict}`, `첨부파일 ${consultFiles}건`]}
+              parts={[site.review && `부지 검토 ${site.review.verdict}`]}
               flags={flagsOf(site.checklist, site.kind, 'consult')}
             />
           }
         >
           <div className="mt-3">
-            <Facts>
-              <ConsultMemo site={site} canEdit={canEdit} />
-              {/* 부지 검토를 거치지 않은 현장(옛 접수 · API) — 그 자리에서 검토하러 간다 */}
-              {!site.review && (
+            {site.review ? (
+              <ReviewSnapshot site={site} href={review} />
+            ) : (
+              // 부지 검토를 거치지 않은 현장(옛 접수 · API) — 그 자리에서 검토하러 간다(같은 부지면 결과에서 이 현장에 반영한다)
+              <Facts>
                 <Row label="부지 검토">
                   <span>
                     <Empty kind="wait" />
                     <ReviewLink href={review}>검토하기 →</ReviewLink>
                   </span>
                 </Row>
-              )}
-            </Facts>
-            {site.review && <ReviewSnapshot site={site} href={review} />}
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <SiteFiles siteId={site.id} files={site.files} canEdit={can.files.consult} unsent={unsent} />
-            </div>
+              </Facts>
+            )}
             <div className="mt-4 border-t border-slate-100 pt-4">
               <SiteChecklist site={site} group="consult" canEdit={can.check.consult} />
             </div>
@@ -233,14 +230,19 @@ function ReviewLink({ href, children }: { href: string; children: React.ReactNod
   );
 }
 
+const factLine = (facts: readonly { label: string; value: string }[]): string => facts.map((f) => `${f.label} ${f.value}`).join(' · ');
+
 /**
- * 부지 검토에서 넣은 현장 — 그때의 판정 · 용량 · 계통 한 줄(lib/solar/sites SiteReview). 검토는 DB 에 안 남아 넣을 때 적어 둔 것이다 —
- * 지금 다시 보려면 머리의 「다시 검토 →」가 그 주소로 다시 돈다.
+ * 부지 검토에서 넣은 현장 — 그때의 판정 · 용량 · 검토 항목(lib/solar/sites SiteReview). 검토는 DB 에 안 남아 넣을 때(또는 「SL-… 에 반영」할 때)
+ * 적어 둔 것이다 — 지금 다시 보려면 머리의 「다시 검토 →」가 그 주소로 다시 돈다.
+ * ★검토 항목★(2026-12-11 사용자 「부지검토에 있는 내용도 상담 접수하면 같이」) — 항목마다 결론 한 줄과 그 사실(건축면적 · 용도지역 · 선로 …).
+ * 상태는 걸리는 것만 꼬리표다(조건부 · 미달 · 불가 · 확인 못함) — 체크리스트의 답과 같은 꼴(대부분 통과라 짚을 것이 덜 튄다). 그전에 넣은 현장은
+ * 항목이 없어 계통 한 줄만 선다.
  */
 function ReviewSnapshot({ site, href }: { site: SolarSite; href: string }) {
   const r = site.review!;
   return (
-    <div className="mt-4 border-t border-slate-100 pt-4">
+    <div>
       <GroupHead title="부지 검토" meta={`${dayOf(new Date(r.checkedAt))} 검토`}>
         <ReviewLink href={href}>다시 검토 →</ReviewLink>
       </GroupHead>
@@ -260,9 +262,33 @@ function ReviewSnapshot({ site, href }: { site: SolarSite; href: string }) {
               </span>
             )}
           </Row>
-          <Row label="계통" flow>
-            {r.grid ?? <Empty kind="wait" />}
-          </Row>
+          {r.checks.length === 0 ? (
+            <Row label="계통" flow>
+              {r.grid ?? <Empty kind="wait" />}
+            </Row>
+          ) : (
+            r.checks.map((c) => {
+              const st = c.status === 'ok' ? null : checkStatusOf(c.status);
+              return (
+                <Row key={c.key} label={c.title}>
+                  <div className={FACT_FLOW}>
+                    <span className="break-keep">
+                      {c.summary || <Empty kind="wait" />}
+                      {st && (
+                        <span className="ml-2 align-middle">
+                          <Tag tone={st.tone}>{st.label}</Tag>
+                        </span>
+                      )}
+                    </span>
+                    {/* 사실은 두 줄까지 — 용도지역처럼 걸린 지역 · 지구가 많으면 결론보다 길어진다. 다 보려면 손을 얹는다(검토 화면에는 다 선다) */}
+                    {c.facts.length > 0 && (
+                      <p title={factLine(c.facts)} className={`mt-0.5 line-clamp-2 break-keep ${TEXT.meta}`}>{factLine(c.facts)}</p>
+                    )}
+                  </div>
+                </Row>
+              );
+            })
+          )}
         </Facts>
       </div>
     </div>

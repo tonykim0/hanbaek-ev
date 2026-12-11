@@ -6,6 +6,7 @@
  */
 import { getRepository } from '@/lib/data';
 import { solarSiteStore } from '@/lib/data/solar-sites';
+import { solarNoteStore } from '@/lib/data/solar-site-notes';
 import { loadPartnerLines } from '@/lib/partner-lines';
 import { batchesOf, batchKey } from '@/lib/payout-board';
 import { receivableTodos } from '@/lib/todo-receivables';
@@ -77,7 +78,8 @@ export async function loadAgentBrief(agent: Agent, actor: Actor): Promise<{ toda
  * 지급이 없어 이것뿐이다(lib/agents/solar-brief).
  */
 export async function loadSolarScope(actor: Actor): Promise<SolarScopeData> {
-  return { today: today(), sites: await solarSiteStore.list(actor) };
+  const sites = await solarSiteStore.list(actor);
+  return { today: today(), sites, nows: await solarNoteStore.nows(sites.map((s) => s.id)) };
 }
 
 /**

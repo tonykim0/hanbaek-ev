@@ -1,11 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { Badge, Btn, BtnLink } from '@/components/ui';
+import { Badge, Btn, BtnLink, Err } from '@/components/ui';
 import { AREA_PER_KW, LAYOUT, MODULE, TILT_DEG } from '@/lib/solar/assumptions';
 import { withCapacity } from '@/lib/solar/capacity-checks';
 import { areaLabel, estimateCapacity, roofBasisOf, roofBasisParts } from '@/lib/solar/estimate';
-import type { SiteReview } from '@/lib/solar/sites';
+import type { SiteKind, SiteReview } from '@/lib/solar/sites';
 import type { Check, CheckStatus, Estimate, GridView, Level, Report, Verdict } from '@/lib/solar/types';
 import { LEVEL_LABEL } from '@/lib/solar/verdict';
 import { siteQueryOf, traceKeyOf } from '@/lib/solar/parcels';
@@ -43,9 +44,15 @@ export default function ReportView({
   canPropose = false,
   busy = false,
   onParcels,
+  target = null,
 }: {
   report: Report;
   mapKey: string | null;
+  /**
+   * 현장 상세의 「다시 검토 →」가 데려온 현장(?site=) — 같은 부지 · 같은 형태를 검토하면 「상담 접수」 대신 「SL-… 에 반영」이 선다(2026-12-11).
+   * 그 현장의 상담 값을 고치는 사람에게만 온다(page 가 가린다 · 저장소가 한 번 더 본다)
+   */
+  target?: ReviewTarget | null;
   /** 결과에 「상담 접수」를 세우는가 — 상담 접수를 하는 계정(한백 관리자 · 태양광 참여 협력사) */
   canRegister?: boolean;
   /** 한백 관리자에게만 — 넣을 때 고를 담당 협력사(태양광 참여 협력사의 소속) */
@@ -131,6 +138,7 @@ export default function ReportView({
         canPropose={canPropose && report.mode === 'roof'}
         busy={busy}
         onParcels={onParcels}
+        target={target}
       />
 
       {/* 검토마다 새로 그린다 — 앞 결과의 도형이 남지 않게 */}
@@ -181,6 +189,7 @@ function Summary({
   canPropose,
   busy,
   onParcels,
+  target,
 }: {
   report: Report;
   verdict: Verdict;
@@ -195,10 +204,13 @@ function Summary({
   canPropose: boolean;
   busy: boolean;
   onParcels?: (q: string) => Promise<string | null>;
+  target: ReviewTarget | null;
 }) {
   const { place } = report;
   // 다음 화면으로 들고 가는 주소 — 여러 필지면 지번을 늘어놓은 한 줄(lib/solar/parcels — 받는 쪽이 다시 필지마다 나눈다)
   const address = siteQueryOf(place);
+  // 데려온 현장과 같은 부지 · 같은 형태를 검토했나 — 아니면(다른 주소를 찾았거나 필지를 더했다) 평소처럼 상담 접수다
+  const forTarget = target && target.kind === report.mode && [address, place.query].some((a) => sameAddress(a, target.address)) ? target : null;
   const tone = LEVEL_TONE[verdict.level];
   // 자료를 못 받아 조건부가 된 판정은 「확인 못한 것」 — 사유가 다르다
   const head = verdict.level === 'conditional' && verdict.because.every((c) => c.status === 'unknown') ? '확인 못한 것' : BECAUSE[verdict.level];
@@ -213,6 +225,10 @@ function Summary({
     basis: estimate ? basis : null,
     areaM2: estimate ? Math.round(estimate.usableArea) : null,
     grid: checks.find((c) => c.key === 'grid')?.summary ?? null,
+    // 검토 항목도 그대로(2026-12-11 「부지검토에 있는 내용도 상담 접수하면 같이」) — 근거 법령 · 출처는 뺀다(다시 검토하면 보인다)
+    checks: checks
+      .filter((c) => c.status !== 'skip')
+      .map((c) => ({ key: c.key, title: c.title, status: c.status, summary: c.summary, facts: c.facts ?? [] })),
     checkedAt: report.checkedAt,
   };
 
@@ -228,11 +244,17 @@ function Summary({
          * 다음 걸음 — 검토한 부지를 그대로 상담 접수(실사관리의 첫 칸) · 제안서 생성으로. 상담 접수는 이 자리에서만 한다(2026-12-09
          * 한백 「상담접수 하는 것도 부지검토로 넘겨서」 — 따로 있던 접수 폼은 걷었다). 접수한 뒤에는 그 현장으로 가는 고리가 단추 자리에 선다.
          */}
-        {(canRegister || canPropose) && (
+        {(canRegister || canPropose || forTarget) && (
           <div className="flex flex-wrap items-center gap-2">
+            {forTarget && <ApplyReview siteId={forTarget.id} review={review} />}
             {canRegister &&
+              !forTarget &&
               (added ? (
-                <AddedLink added={added} />
+                <>
+                  <AddedLink added={added} />
+                  {/* 이미 진행 중인 부지 — 그 현장에 지금 검토를 반영할 수 있다(손이 없으면 저장소가 그 까닭으로 막는다) */}
+                  {added.existing && <ApplyReview siteId={added.id} review={review} />}
+                </>
               ) : (
                 !adding && (
                   <Btn kind="side" size="sm" onClick={() => setAdding(true)}>
@@ -338,6 +360,62 @@ function Summary({
         </details>
       )}
     </div>
+  );
+}
+
+/** 부지 검토를 반영할 현장 — 번호 · 주소 · 설치 형태 */
+export type ReviewTarget = { id: string; address: string; kind: SiteKind };
+
+/** 주소 한 줄을 견준다 — 빈칸 · 쉼표 둘레만 다른 것은 같은 주소 */
+const sameAddress = (a: string, b: string): boolean => {
+  const n = (s: string) => s.normalize('NFC').replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim();
+  return n(a) === n(b);
+};
+
+/**
+ * 부지 검토 반영 — 지금 보이는 검토(판정 · 용량 · 계통 · 검토 항목 · 공적 자료)를 그 현장에 적는다. 예상 용량도 이 검토의 설치 가능 용량으로
+ * 바뀐다(보드 카드의 용량 — 2026-12-11 「부지검토하면서 나오는 설치가능용량이 실사관리에 떠야하는데」). 반영한 뒤에는 그 현장으로 가는 고리가
+ * 단추 자리에 선다(화면 규칙 9). 지도에서 지붕을 고르면 용량이 바뀌므로 누르는 순간의 값을 보낸다.
+ */
+function ApplyReview({ siteId, review }: { siteId: string; review: SiteReview }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (done) {
+    return (
+      <Link href={`/solar/sites/${siteId}`} className="text-small font-bold text-brand-800 underline decoration-brand-300 underline-offset-2">
+        {siteId} 에 반영함 — 보기 →
+      </Link>
+    );
+  }
+  async function apply() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/solar/sites/${encodeURIComponent(siteId)}/review`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review }),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(b.error ?? '반영하지 못했습니다.');
+        return;
+      }
+      setDone(true);
+    } catch {
+      setError('네트워크 오류입니다. 다시 시도해주세요.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Btn kind="side" size="sm" busy={busy} busyLabel="반영 중…" onClick={() => void apply()}>
+        {siteId} 에 반영{review.capacityKw ? ` · ${review.capacityKw.toLocaleString('ko-KR')}kW` : ''}
+      </Btn>
+      <Err>{error}</Err>
+    </>
   );
 }
 

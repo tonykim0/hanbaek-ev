@@ -27,7 +27,6 @@ function site(n: number, over: Partial<SolarSite> = {}): SolarSite {
     kind: 'roof',
     customer: '김고객',
     phone: '010-0000-0000',
-    memo: null,
     org: '에코일렉',
     createdBy: 'u1',
     createdAt: '2026-11-03T01:00:00.000Z',
@@ -46,10 +45,12 @@ describe('태양광 담당이 읽는 자료', () => {
   const data: SolarScopeData = {
     today: TODAY,
     sites: [
-      site(3, { kind: 'ground', org: '보승이앤씨', memo: '지상형 부지 — 진입로 확인 필요' }),
+      site(3, { kind: 'ground', org: '보승이앤씨' }),
       site(2, { createdAt: '2026-10-20T03:00:00.000Z' }),
       site(1, { org: null, createdAt: '2026-09-30T16:00:00.000Z' }), // 한국 시각 10-01 01:00 — 10월로 센다
     ],
+    // 상담 메모는 진행현황의 첫 글이 됐다(2026-12-11) — 현장 한 줄에는 지금 상황(진행현황 맨 위 글)을 싣는다
+    nows: { 'SL-2026-003': { body: '지상형 부지 — 진입로 확인 필요' } },
   };
 
   it('사업자 담당은 전체 현장을 받되, 진행 플랫폼이 미정인 현장은 아직 사업자가 없다고 듣는다', () => {
@@ -57,7 +58,7 @@ describe('태양광 담당이 읽는 자료', () => {
     expect(text).toContain('[태양광 현장 — 2026-11-04 콘솔 기준 · 상담 접수한 현장 전체 3곳]');
     expect(text).toContain('현장의 사업자(진행 플랫폼)는 상담 때 담당 협력사가 고르고 제안이 이어받는다');
     expect(text).toContain('사업자가 에이치에너지인 줄이 이 사업자의 현장이고');
-    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 | 플랫폼 미정 | 접수 2026-11-03 | 파일 0 | 메모 지상형 부지 — 진입로 확인 필요');
+    expect(text).toContain('- SL-2026-003 현장 3 | 경기 화성시 3 | 지상형 | 담당 협력사 보승이앤씨 | 단계 상담 | 플랫폼 미정 | 접수 2026-11-03 | 파일 0 | 지금 상황 지상형 부지 — 진입로 확인 필요');
     expect(text).toContain('담당 협력사 미지정');
     /* 연락처는 싣지 않는다 — 에이전트가 쓸 일이 없다 */
     expect(text).not.toContain('010-0000-0000');

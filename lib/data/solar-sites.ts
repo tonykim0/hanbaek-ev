@@ -22,7 +22,7 @@
 import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
-import { solarSites, users } from '@/lib/db/schema';
+import { solarSiteNotes, solarSites, users } from '@/lib/db/schema';
 import { isHanbaek } from '@/lib/roles';
 import { today } from '@/lib/date';
 import type { Actor, Viewer } from '@/lib/auth/types';
@@ -44,7 +44,20 @@ import {
   type SurveyResult,
 } from '@/lib/solar/progress';
 import { answerText, CHECK_ITEMS, CHECK_SIDE, checkInputOf, checkPatch } from '@/lib/solar/checklist';
-import { cleanReview, cleanSiteInput, siteFilePrefix, siteIdOf, type SiteFile, type SiteInput, type SiteKind, type SolarSite } from '@/lib/solar/sites';
+import {
+  cleanReview,
+  cleanSiteInput,
+  intakeMemoOf,
+  siteFilePrefix,
+  siteIdOf,
+  siteNoteAuthorOf,
+  type SiteFile,
+  type SiteInput,
+  type SiteKind,
+  type SiteReview,
+  type SolarSite,
+} from '@/lib/solar/sites';
+import { fanOutSiteNote } from './store/notifications';
 
 /** 남의 현장 · 없는 현장 — 같은 말로 답한다 */
 export const SITE_NOT_FOUND = '그 현장을 찾지 못했습니다.';
@@ -58,13 +71,13 @@ const siteOf = (r: Row): SolarSite => ({
   kind: r.kind as SiteKind,
   customer: r.customer,
   phone: r.phone,
-  memo: r.memo,
   org: r.org,
   createdBy: r.createdBy,
   createdAt: r.createdAt.toISOString(),
   updatedAt: r.updatedAt ? r.updatedAt.toISOString() : null,
   files: r.files ?? [],
-  review: r.review ?? null,
+  // 2026-12-11 전에 적은 검토 모습에는 검토 항목이 없다
+  review: r.review ? { ...r.review, checks: r.review.checks ?? [] } : null,
   expectedKw: r.expectedKw,
   surveyOrg: r.surveyOrg,
   surveyDate: r.surveyDate,
@@ -131,10 +144,13 @@ async function editable(id: string, actor: Actor, side: 'owner' | 'surveyor' = '
 
 /** 감사 기록의 칸 이름 — 진행 플랫폼(사업자 · 상품)은 한 쌍이라 따로 한 줄(platformText) */
 const FIELD_NAME: Record<Exclude<keyof SiteInput, 'partner' | 'product'>, string> = {
-  name: '현장명', address: '주소', kind: '설치 형태', customer: '고객 담당자', phone: '연락처', memo: '상담 메모', expectedKw: '예상 용량',
+  name: '현장명', address: '주소', kind: '설치 형태', customer: '고객 담당자', phone: '연락처', expectedKw: '예상 용량',
 };
 const fieldText = (v: string | number | null): string | null => (v === null ? null : String(v));
 const platformText = (s: Pick<SiteInput, 'partner' | 'product'>): string | null => (s.partner ? `${s.partner} · ${s.product}` : null);
+/** 감사 기록의 부지 검토 한 줄 — 판정 · 용량 */
+const reviewText = (r: SiteReview | null): string | null =>
+  r ? [r.verdict, r.capacityKw !== null && `${r.capacityKw}kW`].filter(Boolean).join(' · ') : null;
 
 /** 협력사 구분 — 한백(관리자 · 열람 전용)은 담당이 될 수 없다 */
 const PARTNER_ROLES = ['salesCons', 'cons', 'sales'] as const;
@@ -188,14 +204,18 @@ export const solarSiteStore = {
   /**
    * 상담 접수 — 태양광 참여 협력사는 제 소속이 담당(보낸 org 는 안 본다), 한백 관리자는 보낸 org 가 태양광 참여 협력사여야 한다.
    * 번호는 시퀀스에서 받는다(지운 번호를 다시 쓰지 않는다).
+   * ★메모(memo)는 현장 칸이 아니라 진행현황 및 메모의 첫 글이다★(2026-12-11 사용자 「상담메모는 없어도될거같고」) — 같은 트랜잭션에서 남기고
+   * 그 현장을 같이 쓰는 사람에게 알린다(진행현황 글과 같은 길 · 전기차 접수의 「메모」와 같다). 그 글의 id 를 돌려준다(noteId) — 부지 검토의
+   * 상담 접수가 고른 첨부파일을 그 글에 붙인다(solar-site-notes addFiles).
    */
-  async create(raw: unknown, actor: Actor): Promise<SolarSite> {
+  async create(raw: unknown, actor: Actor): Promise<{ site: SolarSite; noteId: string | null }> {
     if (!hasDatabase()) throw new Error(NO_DB);
     if (!(await participates(actor))) throw new Error('태양광에 참여하는 계정만 접수할 수 있습니다.');
     const input = cleanSiteInput(raw);
     const org = actor.role === 'admin' ? await assignableOrg((raw as { org?: unknown } | null)?.org) : actor.org;
     if (!org) throw new Error('소속이 없는 계정은 접수할 수 없습니다.');
     const review = cleanReview((raw as { review?: unknown } | null)?.review);
+    const memo = intakeMemoOf((raw as { memo?: unknown } | null)?.memo);
     // 예상 용량을 안 적었으면 부지 검토의 설치 가능 용량으로 — 부지 검토의 「상담 접수」는 그 용량을 들고 온다(0 은 없는 것)
     const expectedKw = input.expectedKw ?? (review?.capacityKw || null);
 
@@ -236,14 +256,49 @@ export const solarSiteStore = {
           actor.role === 'admin' && `담당 ${org}`,
         ].filter(Boolean).join(' · '),
       });
-      return siteOf(row);
+      let noteId: string | null = null;
+      if (memo) {
+        noteId = crypto.randomUUID();
+        await tx.insert(solarSiteNotes).values({ id: noteId, siteId: id, author: siteNoteAuthorOf(actor), body: memo });
+        await fanOutSiteNote(tx, { noteId, siteId: id, actorId: actor.id, org, surveyOrg: null });
+      }
+      return { site: siteOf(row), noteId };
+    });
+  },
+
+  /**
+   * 부지 검토 반영 — 그 현장에 지금 검토(판정 · 용량 · 계통 · 검토 항목 · 공적 자료)를 적는다(2026-12-11 사용자 「부지검토하면서 나오는
+   * 설치가능용량이 실사관리에 떠야하는데 안뜨는듯」 — 부지 검토 없이 들어온 옛 현장은 예상 용량이 비어 보드 카드에 용량이 없었고,
+   * 현장 상세의 「검토하기 →」로 검토해도 현장에 돌아올 길이 없었다). 손은 상담 값을 고치는 쪽(한백 관리자 · 담당 협력사 — editable).
+   * ★예상 용량도 그 검토의 설치 가능 용량으로 바꾼다★ — 반영은 사람이 고른 일이고 단추가 그 용량을 말한다(앞 값은 감사 기록에).
+   * 용량을 못 낸 검토(0 · 없음)는 예상 용량을 그대로 둔다.
+   */
+  async setReview(id: string, raw: unknown, actor: Actor): Promise<void> {
+    if (!hasDatabase()) throw new Error(NO_DB);
+    const review = cleanReview(raw);
+    if (!review) throw new Error('반영할 부지 검토가 없습니다 — 다시 검토해 주세요.');
+    await editable(id, actor);
+    const db = getDb();
+    await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(solarSites).where(eq(solarSites.id, id)).for('update');
+      const before = siteOf(row);
+      const expectedKw = review.capacityKw ? review.capacityKw : before.expectedKw;
+      await tx.update(solarSites).set({ review, expectedKw, updatedAt: new Date() }).where(eq(solarSites.id, id));
+      await writeAudit(tx, {
+        projectId: null, actor, action: `태양광 ${id}`, field: '부지 검토 반영', oldValue: reviewText(before.review), newValue: reviewText(review),
+      });
+      if (expectedKw !== before.expectedKw) {
+        await writeAudit(tx, {
+          projectId: null, actor, action: `태양광 ${id}`, field: FIELD_NAME.expectedKw, oldValue: fieldText(before.expectedKw), newValue: fieldText(expectedKw),
+        });
+      }
     });
   },
 
   /**
    * 고치기 — 보낸 칸만. 담당 협력사는 한백 관리자만 바꾼다(한백이 고른 담당을 되돌릴 길 · 「한백 직접」으로 남은 옛 현장을 채울 길).
    * 협력사가 보낸 org 는 막는다 — 제 현장을 남에게 넘기거나 비우는 길이 된다.
-   * 진행 플랫폼은 보냈을 때만 본다 — 안 보낸 고치기(메모 한 줄)가 목록에서 빠진 옛 상품 때문에 막히지 않게. 제안 뒤에는 바꾸지 못한다.
+   * 진행 플랫폼은 보냈을 때만 본다 — 안 보낸 고치기(연락처 한 줄)가 목록에서 빠진 옛 상품 때문에 막히지 않게. 제안 뒤에는 바꾸지 못한다.
    */
   async update(id: string, raw: unknown, actor: Actor): Promise<void> {
     if (!hasDatabase()) throw new Error(NO_DB);
@@ -288,11 +343,14 @@ export const solarSiteStore = {
       throw new Error('실사 협력사가 배정된 현장은 한백만 지웁니다.');
     }
     const db = getDb();
-    await db.transaction(async (tx) => {
+    // 진행현황 글에 붙은 파일도 같이 걷는다 — 글은 현장과 같이 지워진다(cascade)
+    const noteFiles = await db.transaction(async (tx) => {
+      const notes = await tx.select({ files: solarSiteNotes.files }).from(solarSiteNotes).where(eq(solarSiteNotes.siteId, id));
       await tx.delete(solarSites).where(eq(solarSites.id, id));
       await writeAudit(tx, { projectId: null, actor, action: `태양광 ${id}`, field: '삭제', oldValue: `${row.name} · ${row.address}` });
+      return notes.flatMap((n) => n.files ?? []);
     });
-    return (row.files ?? []).map((f) => f.url);
+    return [...(row.files ?? []), ...noteFiles].map((f) => f.url);
   },
 
   /** 그 자리에 올릴 수 있는가만 본다 — 올리기 토큰을 내주기 전에(토큰 발급은 기록을 안 남긴다) */

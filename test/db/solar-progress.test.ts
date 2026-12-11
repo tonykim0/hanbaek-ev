@@ -313,8 +313,8 @@ describe('진행 플랫폼 · 예상 용량 — 상담 때 적고 제안이 이�
       expect([r.status, String(r.json?.error)]).toEqual([422, expect.stringContaining('제안에서 고칩니다')]);
     }
     expect((await edit(USERS.ecoelec, id, { partner: Q.company, product: Q.label })).status).toBe(200);
-    expect((await edit(USERS.ecoelec, id, { memo: '제안 뒤 메모', expectedKw: '' })).status).toBe(200);
-    expect(await get(id)).toMatchObject({ memo: '제안 뒤 메모', expectedKw: null, partner: Q.company, product: Q.label });
+    expect((await edit(USERS.ecoelec, id, { customer: '제안 뒤 고객', expectedKw: '' })).status).toBe(200);
+    expect(await get(id)).toMatchObject({ customer: '제안 뒤 고객', expectedKw: null, partner: Q.company, product: Q.label });
 
     // 제안 무르기 — 제안일만 걷히고 플랫폼은 남는다 · 그러면 다시 상담 칸에서 고친다(비우기까지)
     expect((await step(USERS.admin, id, { action: 'propose', partner: null })).status).toBe(200);
