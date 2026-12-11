@@ -44,13 +44,19 @@ export const CHECK_GROUP_LABEL: Record<CheckGroup, string> = { consult: '상담 
 /** 그 묶음을 적는 쪽 — 상담은 담당 협력사, 실사는 실사 협력사(한백 관리자는 둘 다 — lib/solar/progress sidesOf) */
 export const CHECK_SIDE: Record<CheckGroup, 'owner' | 'surveyor'> = { consult: 'owner', survey: 'surveyor' };
 
-/** 답의 뜻 — ok 통과 · warn 봐야 함(노랑) · stop 걸림(빨강) · null 뜻 없음(임대인 구분처럼 고르는 값) */
+/** 답의 뜻 — ok 통과(초록) · warn 봐야 함(노랑) · stop 걸림(빨강) · null 뜻 없음(임대인 구분처럼 고르는 값) */
 export type CheckTone = 'ok' | 'warn' | 'stop' | null;
 export type CheckOption = {
   label: string;
   tone: CheckTone;
   /** 메모 칸 이름 — 있으면 이 답을 고를 때 메모가 필수다(「있음」이면 무엇이 있는지) */
   note?: string;
+  /**
+   * 걸리는 답(warn · stop)이면 무엇을 확인 · 협의할지 — 답 뒤에 「— 토지 소유자 동의 확인」으로 선다(2026-12-11 사용자 「사업자등록, 토지,
+   * 건물 소유자에서 확인필요라고 뜨는건 뭐야?」 — 그전 꼬리표는 「확인 필요」 · 「위험」뿐이라 무엇을 확인하라는지 안 읽혔다). 결론이 아니라
+   * 할 일이다 — 동의 · 결의의 범위(정족수)는 법무가 정해서 「필요」라 적지 않는다(머리 주석).
+   */
+  check?: string;
 };
 export type CheckItem = {
   key: string;
@@ -63,9 +69,10 @@ export type CheckItem = {
   kinds?: readonly SiteKind[];
 };
 
-const ok =(label: string, note?: string): CheckOption => ({ label, tone: 'ok', ...(note ? { note } : {}) });
-const warn = (label: string, note?: string): CheckOption => ({ label, tone: 'warn', ...(note ? { note } : {}) });
-const stop = (label: string, note?: string): CheckOption => ({ label, tone: 'stop', ...(note ? { note } : {}) });
+const ok = (label: string, note?: string): CheckOption => ({ label, tone: 'ok', ...(note ? { note } : {}) });
+/** 걸리는 답은 무엇을 확인할지(check)를 꼭 받는다 — 「확인 필요」만으로는 무엇을 하라는지 모른다 */
+const warn = (label: string, check: string, note?: string): CheckOption => ({ label, tone: 'warn', check, ...(note ? { note } : {}) });
+const stop = (label: string, check: string, note?: string): CheckOption => ({ label, tone: 'stop', check, ...(note ? { note } : {}) });
 const plain = (label: string): CheckOption => ({ label, tone: null });
 
 const ROOF: readonly SiteKind[] = ['roof'];
@@ -77,29 +84,29 @@ const ROOF: readonly SiteKind[] = ['roof'];
  */
 export const CHECK_ITEMS: readonly CheckItem[] = [
   // 상담 — 담당 협력사가 고객에게 묻는다
-  { key: 'lessorType', group: 'consult', label: '임대인 구분', short: '임대인', options: [plain('개인'), plain('개인사업자'), plain('법인'), warn('비영리법인')] },
+  { key: 'lessorType', group: 'consult', label: '임대인 구분', short: '임대인', options: [plain('개인'), plain('개인사업자'), plain('법인'), warn('비영리법인', '주무관청 허가 확인')] },
   // 지붕 임대료는 세금계산서로 오가는 일이 많다 — 개인이면 임대업 사업자등록을 할지 묻는다
-  { key: 'bizReg', group: 'consult', label: '사업자등록 (임대업)', short: '사업자등록', options: [ok('있음'), warn('등록 예정'), warn('안 함')] },
-  { key: 'sameOwner', group: 'consult', label: '토지 · 건물 소유자', short: '소유자', options: [ok('같음'), warn('다름'), warn('공동소유')] },
+  { key: 'bizReg', group: 'consult', label: '사업자등록 (임대업)', short: '사업자등록', options: [ok('있음'), warn('등록 예정', '계약 전 등록 확인'), warn('안 함', '임대료 세금계산서 못 받음 · 사업자 확인')] },
+  { key: 'sameOwner', group: 'consult', label: '토지 · 건물 소유자', short: '소유자', options: [ok('같음'), warn('다름', '토지 소유자 동의 확인'), warn('공동소유', '공유자 동의 확인')] },
   // 집합건물의 옥상은 공용부분 — 빌려주려면 관리단 결의가 필요하다(9번에서 확보했는지 본다)
-  { key: 'collective', group: 'consult', label: '집합건물', short: '집합건물', options: [ok('아님'), warn('집합건물')] },
-  { key: 'encumbrance', group: 'consult', label: '신탁 · 근저당 · 가압류 · 통임차인', short: '근저당 등', options: [ok('없음'), warn('있음', '무엇이 있는지')] },
-  { key: 'plan20', group: 'consult', label: '20년 안 매각 · 증축 · 재건축 계획', short: '매각 · 증축 계획', options: [ok('없음'), warn('있음', '어떤 계획인지')] },
+  { key: 'collective', group: 'consult', label: '집합건물', short: '집합건물', options: [ok('아님'), warn('집합건물', '관리단 결의 확인')] },
+  { key: 'encumbrance', group: 'consult', label: '신탁 · 근저당 · 가압류 · 통임차인', short: '근저당 등', options: [ok('없음'), warn('있음', '권리자(은행 · 수탁자 · 임차인) 동의 확인', '무엇이 있는지')] },
+  { key: 'plan20', group: 'consult', label: '20년 안 매각 · 증축 · 재건축 계획', short: '매각 · 증축 계획', options: [ok('없음'), warn('있음', '계약 기간 · 철거 조건 협의', '어떤 계획인지')] },
   // 보증은 사업자가 조회해야 아는 일이 많다 — 상담 때 모르면 비워 두고 제안 전까지 채운다
-  { key: 'guarantee', group: 'consult', label: '보증 가입', short: '보증', options: [ok('가능'), stop('불가'), plain('해당없음')] },
+  { key: 'guarantee', group: 'consult', label: '보증 가입', short: '보증', options: [ok('가능'), stop('불가', '보증 없이 진행되는지 사업자 확인'), plain('해당없음')] },
   // 서류 · 고객에게서 받는 다섯 — 현장에 안 가도 된다(2026-12-10 밤 실사에서 옮겼다 · 머리 주석). 등기부 · 건축물대장(위반건축물)은
   // 온라인으로 떼고, 의사결정 · 도면 · 화재보험은 고객에게 받는다
-  { key: 'registry', group: 'consult', label: '등기부 확인 (토지 · 건물)', short: '등기부', options: [ok('상담 답과 같음'), warn('다름', '무엇이 다른지')] },
+  { key: 'registry', group: 'consult', label: '등기부 확인 (토지 · 건물)', short: '등기부', options: [ok('상담 답과 같음'), warn('다름', '등기부대로 상담 답 다시 보기', '무엇이 다른지')] },
   {
     key: 'decision',
     group: 'consult',
     label: '의사결정 (이사회 · 관리단 · 주무관청)',
     short: '의사결정',
-    options: [ok('필요 없음'), ok('확보함', '무슨 결의 · 허가인지'), warn('진행 중', '무엇을 진행 중인지'), stop('어려움', '까닭')],
+    options: [ok('필요 없음'), ok('확보함', '무슨 결의 · 허가인지'), warn('진행 중', '계약 전 확보', '무엇을 진행 중인지'), stop('어려움', '진행 여부 판단', '까닭')],
   },
-  { key: 'illegal', group: 'consult', label: '위반건축물', short: '위반건축물', options: [ok('없음'), stop('있음', '무엇이 위반인지')] },
-  { key: 'drawing', group: 'consult', label: '도면', short: '도면', options: [ok('있음'), warn('없음')] },
-  { key: 'insurance', group: 'consult', label: '건물 화재보험', short: '화재보험', options: [ok('있음'), warn('없음')] },
+  { key: 'illegal', group: 'consult', label: '위반건축물', short: '위반건축물', options: [ok('없음'), stop('있음', '해소 여부 · 사업자 접수 가능 여부 확인', '무엇이 위반인지')] },
+  { key: 'drawing', group: 'consult', label: '도면', short: '도면', options: [ok('있음'), warn('없음', '실측으로 구조 검토')] },
+  { key: 'insurance', group: 'consult', label: '건물 화재보험', short: '화재보험', options: [ok('있음'), warn('없음', '가입 협의')] },
   // 실사 — 실사 협력사가 현장에서 본다(2026-12-11 사용자 「실사 체크리스트가 지붕밖에 없을려나 … 훨씬 더 많을거같은데」 → 일곱 개를
   // 골랐다 · 음영 · 진입 · 양중 · 추락 방지 · 민원은 고르지 않았다). 지붕 다섯은 지붕형에만, 전기 둘은 두 형태 다.
   // 지붕 재질이 고정 방식(앵커 · 클램프)과 공사비를 가른다 — 콘크리트 · V형 판넬은 흔한 방식이고, 징크 · C형 판넬은 방식을 따로 정하고,
@@ -110,12 +117,12 @@ export const CHECK_ITEMS: readonly CheckItem[] = [
     kinds: ROOF,
     label: '지붕 재질',
     short: '지붕 재질',
-    options: [plain('철근콘크리트'), plain('V형 판넬'), warn('징크 · C형 판넬'), warn('슬레이트'), warn('기타', '어떤 재질인지')],
+    options: [plain('철근콘크리트'), plain('V형 판넬'), warn('징크 · C형 판넬', '고정 방식 · 공사비 확인'), warn('슬레이트', '철거 · 교체 또는 안전 발판'), warn('기타', '고정 방식 확인', '어떤 재질인지')],
   },
-  { key: 'roof', group: 'survey', kinds: ROOF, label: '지붕 상태', short: '지붕', options: [ok('양호'), warn('보수 필요', '무엇을 보수할지')] },
+  { key: 'roof', group: 'survey', kinds: ROOF, label: '지붕 상태', short: '지붕', options: [ok('양호'), warn('보수 필요', '설치 전 보수 · 비용 부담 협의', '무엇을 보수할지')] },
   // 처짐 · 부식 · 균열이 보이면 구조 검토 · 보강으로 이어진다 — 판정은 구조 기술자가 한다(실사는 본 것을 적는다)
-  { key: 'structure', group: 'survey', kinds: ROOF, label: '구조 (처짐 · 부식 · 균열)', short: '구조 이상', options: [ok('없음'), warn('있음', '어디에 무엇이')] },
-  { key: 'leak', group: 'survey', kinds: ROOF, label: '누수 · 방수', short: '누수 흔적', options: [ok('없음'), warn('있음', '어디에')] },
+  { key: 'structure', group: 'survey', kinds: ROOF, label: '구조 (처짐 · 부식 · 균열)', short: '구조 이상', options: [ok('없음'), warn('있음', '구조 검토 · 보강', '어디에 무엇이')] },
+  { key: 'leak', group: 'survey', kinds: ROOF, label: '누수 · 방수', short: '누수 흔적', options: [ok('없음'), warn('있음', '설치 전 방수', '어디에')] },
   // AI 패널배치는 항공사진에서 지붕을 따서 지붕 위 설비를 다 못 뺀다 — 피해서 깔면 장수가 준다
   {
     key: 'rooftop',
@@ -123,7 +130,7 @@ export const CHECK_ITEMS: readonly CheckItem[] = [
     kinds: ROOF,
     label: '지붕 위 설비 (실외기 · 물탱크 등)',
     short: '지붕 위 설비',
-    options: [ok('없음'), plain('피해서 배치'), warn('이설 필요', '무엇을')],
+    options: [ok('없음'), plain('피해서 배치'), warn('이설 필요', '이설 · 비용 협의', '무엇을')],
   },
   // 연계할 전주가 없거나 땅속으로 끌어와야 하면 공사비 · 기간이 는다
   {
@@ -131,9 +138,9 @@ export const CHECK_ITEMS: readonly CheckItem[] = [
     group: 'survey',
     label: '한전 연계 (전주 · 인입)',
     short: '한전 연계',
-    options: [ok('가까운 전주 있음', '전주 번호 · 거리'), warn('전주 신설 필요', '어디서 · 거리'), warn('지중 인입 필요', '어디서 · 거리')],
+    options: [ok('가까운 전주 있음', '전주 번호 · 거리'), warn('전주 신설 필요', '공사비 · 기간 늘어남', '어디서 · 거리'), warn('지중 인입 필요', '공사비 · 기간 늘어남', '어디서 · 거리')],
   },
-  { key: 'elecSpace', group: 'survey', label: '전기 설비 자리 (인버터 · 계량기)', short: '전기 설비 자리', options: [ok('확보'), warn('협의 필요', '어디를')] },
+  { key: 'elecSpace', group: 'survey', label: '전기 설비 자리 (인버터 · 계량기)', short: '전기 설비 자리', options: [ok('확보'), warn('협의 필요', '자리 협의', '어디를')] },
 ];
 
 /** 답 하나 — 고른 선택지 · 메모 · 적은 계정(로그인 ID) · 날(YYYY-MM-DD) */

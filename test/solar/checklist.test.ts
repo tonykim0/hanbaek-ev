@@ -31,6 +31,14 @@ describe('항목', () => {
     expect(CHECK_SIDE).toEqual({ consult: 'owner', survey: 'surveyor' });
   });
 
+  it('걸리는 답(노랑 · 빨강)은 무엇을 확인할지를 갖고, 통과 · 판정 없는 답은 갖지 않는다 — 「확인 필요」만으로는 할 일을 모른다', () => {
+    for (const i of CHECK_ITEMS)
+      for (const o of i.options) {
+        const flagged = o.tone === 'warn' || o.tone === 'stop';
+        expect(!!o.check?.trim(), `${i.key} · ${o.label}`).toBe(flagged);
+      }
+  });
+
   it('지상형 열넷 — 지붕 다섯이 빠지고 번호는 그 현장에 서는 것만 센다', () => {
     expect(itemsOf('ground').length).toBe(14);
     expect(itemsOf('ground', 'consult').length).toBe(12);

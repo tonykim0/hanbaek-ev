@@ -169,6 +169,29 @@ export const IcSun = ({ className = INLINE }: IconProps) => (
   </Svg>
 );
 
+/**
+ * 체크리스트 답의 판정 셋(2026-12-11 사용자 「있음 없음 … 색깔로 구분해줘야할듯」 — 같은 「있음」이 도면에서는 통과, 근저당에서는 확인할 것이다).
+ * 모양이 셋 다 달라 색을 못 보는 사람도 가린다(체크 · 세모 · 동그라미 안 ×) — 뜻은 곁의 답 글자와 「— 무엇을 확인」이 말한다.
+ */
+export const IcCheck = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M20 6 9 17l-5-5" />
+  </Svg>
+);
+
+export const IcTriangleAlert = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01" />
+  </Svg>
+);
+
+export const IcCircleX = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="m15 9-6 6M9 9l6 6" />
+  </Svg>
+);
+
 /** /design 「아이콘」이 그린다 — 뜻과 함께 */
 export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['운영사', IcBuilding],
@@ -187,4 +210,7 @@ export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['태양광 용량', IcSun],
   ['지금 상황', IcMessage],
   ['펼치기 · 접기', IcChevronDown],
+  ['통과(체크리스트 답)', IcCheck],
+  ['확인할 것', IcTriangleAlert],
+  ['위험', IcCircleX],
 ];
