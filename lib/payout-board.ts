@@ -395,6 +395,55 @@ export function batchesOf(
   );
 }
 
+/** 지급처 한 곳이 받은 누적 — 구분마다 따로 센다 */
+export interface PaidTotal {
+  /** 지급처 — null 이면 받는 곳이 정해지지 않은 줄 */
+  org: string | null;
+  sales: number;
+  cons: number;
+  /** 원장 줄 수 */
+  count: number;
+}
+
+/**
+ * 지금까지 나간 돈 — 지급처마다 영업비 · 시공비를 따로 더한다 (한백 2026-12-12 「거래명세서에서 시공비 영업비 각각 누적별로
+ * 얼마나 나갔는지」).
+ *
+ * ★나간 것 = 지급일이 지난 원장 줄★ — 배치의 「지급완료」 · 「확정 누락」 자리와 같은 금(batchStateOf 의 past)이다. 확정 여부로
+ * 가르지 않는다: 운영에서 지급일이 지난 배치 66개 중 28개가 확정 없이 지나간 이관분이고(2026-12-12), 그 돈은 실제로 나갔다.
+ * 지급일 전(가확정 · 확정)은 아직 안 나간 돈이라 `upcoming` 으로 따로 준다. 회수 · 차감(음수 줄)은 그대로 더한다 — 원장 그대로다.
+ *
+ * 줄은 많이 받은 곳이 위다(같으면 이름 차례). 지급일 지난 줄이 하나도 없는 지급처는 세우지 않는다.
+ */
+export function paidTotalsOf(
+  history: Pick<PayoutRow, 'org' | 'kind' | 'amount' | 'paidAt'>[],
+  now: string = today()
+): { rows: PaidTotal[]; total: PaidTotal; upcoming: Omit<PaidTotal, 'org'> } {
+  const by = new Map<string, PaidTotal>();
+  const total: PaidTotal = { org: null, sales: 0, cons: 0, count: 0 };
+  const upcoming = { sales: 0, cons: 0, count: 0 };
+  const add = (t: { sales: number; cons: number; count: number }, kind: PayoutKind, amount: number) => {
+    if (kind === '영업비') t.sales += amount;
+    else t.cons += amount;
+    t.count += 1;
+  };
+  for (const r of history) {
+    if (r.paidAt >= now) {
+      add(upcoming, r.kind, r.amount);
+      continue;
+    }
+    const key = r.org ?? '';
+    const t = by.get(key) ?? { org: r.org, sales: 0, cons: 0, count: 0 };
+    add(t, r.kind, r.amount);
+    by.set(key, t);
+    add(total, r.kind, r.amount);
+  }
+  const rows = [...by.values()].sort(
+    (a, b) => (b.sales + b.cons) - (a.sales + a.cons) || (a.org ?? '').localeCompare(b.org ?? '', 'ko')
+  );
+  return { rows, total, upcoming };
+}
+
 /**
  * 이 배치에 세금계산서를 올리고 뺄 수 있는가 (한백 지시 2026-08-30).
  *

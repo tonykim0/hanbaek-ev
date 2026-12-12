@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { thisMonth as seoulMonth } from '@/lib/date';
 import PayChart, { type MonthBar } from '@/components/settlement/PayChart';
 import StatementsBoard from '@/components/settlement/StatementsBoard';
+import PaidTotals from '@/components/settlement/PaidTotals';
 
 export const metadata = { title: '협력사 거래명세서' };
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,8 @@ export const dynamic = 'force-dynamic';
  * 으로 불렀다(같은 값을 두 곳에 두지 않는다, 화면 규칙 5). 월별 그래프만 맨 위로 올린다:
  * 「달마다 얼마 나갔나(위) → 그 배치를 확정했나(아래)」가 한 화면의 한 흐름이 된다.
  * 줄 단위 명세(어느 현장 몫인가)는 명세서 장이 그대로 갖고 있다.
+ *
+ * ★그 위에 누적 지급★ (한백 2026-12-12) — 지금까지 나간 돈을 지급처마다 영업비 · 시공비로(components/settlement/PaidTotals).
  */
 export default async function StatementsPage() {
   const session = await getSessionUser();
@@ -86,6 +89,12 @@ export default async function StatementsPage() {
         지급이 한 건도 없으면 그래프를 세우지 않는다(2026-12-02 전체 UI 개선 #3) — 0원이 찍힌 열두 달이 서 있었다.
         「없음」은 밑의 배치 목록이 「0건」으로 말한다.
       */}
+      {/*
+        누적 지급이 맨 위다 — 모두 얼마 나갔나(지급처 × 영업비 · 시공비) → 달마다 → 배치 하나하나 (2026-12-12).
+        그래프처럼 지급이 한 건도 없으면 세우지 않는다.
+      */}
+      {history.length > 0 && <PaidTotals history={history} seesAll={seesAll} />}
+
       {series.length > 0 && <PayChart months={series} thisMonth={thisMonth} />}
 
       <StatementsBoard

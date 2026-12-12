@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  batchKey, batchStateOf, canAttachInvoice, isPayoutSubject, payDateChoices, payoutStepStateOf,
+  batchKey, batchStateOf, canAttachInvoice, isPayoutSubject, paidTotalsOf, payDateChoices, payoutStepStateOf,
   workGroupOf, workOf,
   type PayoutRowInput,
 } from '@/lib/payout-board';
@@ -24,6 +24,47 @@ describe('batchKey — 지급처 × 구분 × 지급일', () => {
 
   it('지급처가 없는 줄도 열쇠가 만들어진다 (빈 문자열로)', () => {
     expect(batchKey('2026-09-10', null, '영업비')).toBe('2026-09-10||영업비');
+  });
+});
+
+describe('paidTotalsOf — 지급처마다 영업비 · 시공비 누적 (지급일이 지난 줄만)', () => {
+  const NOW = '2026-12-12';
+  const r = (org: string | null, kind: '영업비' | '시공비', amount: number, paidAt: string) => ({ org, kind, amount, paidAt });
+
+  it('구분마다 따로 더하고, 많이 받은 곳이 위다', () => {
+    const { rows, total } = paidTotalsOf([
+      r('갑', '영업비', 1_000_000, '2026-11-10'),
+      r('을', '영업비', 3_000_000, '2026-11-10'),
+      r('갑', '시공비', 5_000_000, '2026-11-25'),
+      r('을', '시공비', 1_000_000, '2026-10-25'),
+    ], NOW);
+    expect(rows.map((x) => [x.org, x.sales, x.cons, x.count])).toEqual([
+      ['갑', 1_000_000, 5_000_000, 2],
+      ['을', 3_000_000, 1_000_000, 2],
+    ]);
+    expect([total.sales, total.cons, total.count]).toEqual([4_000_000, 6_000_000, 4]);
+  });
+
+  it('★지급일이 오늘이거나 뒤면 아직 안 나간 돈이다★ — 배치의 「지급완료」 금과 같다', () => {
+    const { rows, total, upcoming } = paidTotalsOf([
+      r('갑', '영업비', 1_000_000, '2026-12-11'),
+      r('갑', '영업비', 2_000_000, NOW),
+      r('을', '시공비', 3_000_000, '2026-12-25'),
+    ], NOW);
+    expect(batchStateOf({ paidAt: NOW, finalized: true })).toBe('확정');
+    expect(rows.map((x) => x.org)).toEqual(['갑']);
+    expect(total.sales).toBe(1_000_000);
+    expect(upcoming).toEqual({ sales: 2_000_000, cons: 3_000_000, count: 2 });
+  });
+
+  it('회수(음수 줄)는 그대로 빼고, 받는 곳 미지정도 한 줄로 선다', () => {
+    const { rows, total } = paidTotalsOf([
+      r('갑', '영업비', 1_000_000, '2026-11-10'),
+      r('갑', '영업비', -300_000, '2026-11-25'),
+      r(null, '시공비', 500_000, '2026-11-25'),
+    ], NOW);
+    expect(rows.map((x) => [x.org, x.sales, x.cons])).toEqual([['갑', 700_000, 0], [null, 0, 500_000]]);
+    expect(total.sales + total.cons).toBe(1_200_000);
   });
 });
 
