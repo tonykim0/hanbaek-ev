@@ -297,6 +297,9 @@ const SOLAR_GROUPS: Group[] = [
       { href: '/solar/proposals', label: '제안서 생성', short: '제안', hanbaekOnly: true },
       // 발전시간 · 3.6h 설계안 · 모듈 배치 · 매입 평가 — 한백 신재생사업처 기획서 v3.0(2026-12-14). 회사 설계 기준으로 재는 한백 안의 도구라 한백의 눈만
       { href: '/solar/yield', label: '발전시간 검토', short: '발전', note: '3.6h 설계안 · 배치 · 매입 평가', hanbaekOnly: true },
+      // 지도에서 부지 → 배치 · 음영 → 발전량 · 매출 → 투자비 · 운영비 → IRR(2026-12-15 「hanbaek-solar-map.zip 이것도 사이드바에 기능으로」 —
+      // 신재생사업처 사내 프로토타입). 단가 · 수익을 재는 한백 안의 셈이라 한백의 눈만
+      { href: '/solar/feasibility', label: '사업성 검토', short: '사업성', note: '배치 · 음영 · 투자비 · IRR', hanbaekOnly: true },
     ],
   },
   {

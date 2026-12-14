@@ -120,6 +120,7 @@ export async function features(
   data: string,
   filter: { geomFilter?: string; attrFilter?: string; buffer?: number },
   size = 1000,
+  page = 1,
 ): Promise<Feature[]> {
   const { key: k, domain } = vworldKey();
   const url = `https://api.vworld.kr/req/data?${qs({
@@ -131,7 +132,7 @@ export async function features(
     attrFilter: filter.attrFilter,
     buffer: filter.buffer,
     size,
-    page: 1,
+    page,
     crs: 'EPSG:4326',
     geometry: 'true',
     attribute: 'true',

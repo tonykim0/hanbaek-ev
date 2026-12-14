@@ -51,6 +51,7 @@ export const ADMIN_READABLE = ['/admin/partners'] as const;
 /** 한백의 눈만(관리자·열람 전용) — (admin) 라우트 그룹의 바깥 문과 같다 */
 // /solar/proposals — 태양광 제안서 생성(2026-11-07): 사업자 자료(틀)로 짓는다. 태양광 참여 협력사는 태양광 구역에 들어오지만 여기는 못 온다
 // /solar/yield — 태양광 발전시간(2026-12-14): 한백 신재생사업처 기획서의 회사 설계기준 · 매입 평가 도구
-export const HANBAEK_ONLY = ['/receivables', '/pricing', '/design', '/solar/proposals', '/solar/yield'] as const;
+// /solar/feasibility — 태양광 사업성 검토(2026-12-15): 투자비 · 운영비 단가와 IRR 을 재는 한백 안의 셈(신재생사업처 사내 프로토타입을 들였다)
+export const HANBAEK_ONLY = ['/receivables', '/pricing', '/design', '/solar/proposals', '/solar/yield', '/solar/feasibility'] as const;
 /** 쓰는 사람만 — 열람 전용은 못 들어간다 */
 export const WRITER_ONLY = ['/projects/new', '/site-surveys/new', '/contracts', '/settings'] as const;

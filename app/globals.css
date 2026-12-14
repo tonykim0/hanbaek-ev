@@ -136,6 +136,10 @@ body {
   body {
     background: #ffffff;
   }
+  /* 인쇄용 한 장(사업성 검토의 검토 보고서 — body 밑에 붙는다)이 떠 있으면 그 장만 나간다 */
+  body:has(> [data-print-only]) > :not([data-print-only]) {
+    display: none !important;
+  }
 }
 
 /*
