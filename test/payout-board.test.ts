@@ -4,7 +4,7 @@
  * ★상태 판정이 어긋나면 협력사가 옛 지급마다 계산서를 다시 발행하려 든다★ —
  * 「가확정」은 지급일 전에만 뜻이 있는 신호다.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   batchKey, batchStateOf, canAttachInvoice, isPayoutSubject, paidTotalsOf, payDateChoices, payoutStepStateOf,
   workGroupOf, workOf,
@@ -51,7 +51,14 @@ describe('paidTotalsOf — 지급처마다 영업비 · 시공비 누적 (지급
       r('갑', '영업비', 2_000_000, NOW),
       r('을', '시공비', 3_000_000, '2026-12-25'),
     ], NOW);
-    expect(batchStateOf({ paidAt: NOW, finalized: true })).toBe('확정');
+    // batchStateOf 는 실제 오늘로 가른다 — 시계를 NOW(한국 낮)에 세워 같은 날로 견준다(2026-12-14 날이 지나 「지급완료」로 빨개졌다)
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(`${NOW}T12:00:00+09:00`));
+      expect(batchStateOf({ paidAt: NOW, finalized: true })).toBe('확정');
+    } finally {
+      vi.useRealTimers();
+    }
     expect(rows.map((x) => x.org)).toEqual(['갑']);
     expect(total.sales).toBe(1_000_000);
     expect(upcoming).toEqual({ sales: 2_000_000, cons: 3_000_000, count: 2 });
