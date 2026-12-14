@@ -6,21 +6,19 @@ import { Badge, Btn, BtnLink, Err } from '@/components/ui';
 import { AREA_PER_KW, LAYOUT, MODULE, TILT_DEG } from '@/lib/solar/assumptions';
 import { withCapacity } from '@/lib/solar/capacity-checks';
 import { areaLabel, estimateCapacity, roofBasisOf, roofBasisParts } from '@/lib/solar/estimate';
-import type { SiteKind, SiteReview } from '@/lib/solar/sites';
-import type { Check, CheckStatus, Estimate, GridView, Level, Report, Verdict } from '@/lib/solar/types';
+import { REVIEW_V, type SiteReview } from '@/lib/solar/site-review';
+import type { SiteKind } from '@/lib/solar/sites';
+import type { Check, Estimate, GridView, Level, Report, Verdict } from '@/lib/solar/types';
 import { LEVEL_LABEL } from '@/lib/solar/verdict';
-import { siteQueryOf, traceKeyOf } from '@/lib/solar/parcels';
+import { sameSiteQuery, siteQueryOf, traceKeyOf } from '@/lib/solar/parcels';
 import GridDetail from './GridDetail';
 import SourceRetry from './SourceRetry';
 import ParcelBar from './ParcelBar';
 import QuickAdd, { AddedLink, type Added } from './QuickAdd';
 import SiteMap from './SiteMap';
-import { LEVEL_TONE, PANEL, StatusPill, TEXT } from './ui';
+import { FLAGGED, LEVEL_TONE, PANEL, StatusPill, TEXT } from './ui';
 import { useGroundBoxes } from './useGroundBoxes';
 import { useRoofPlan } from './useRoofPlan';
-
-/** 근거 법령을 보이는 상태 — 통과한 항목에 법 조문을 달면 「문제 있는 곳」처럼 읽힌다 */
-const FLAGGED = new Set<CheckStatus>(['conditional', 'hard', 'banned']);
 
 /** 판정 밑 한 줄의 머리 — 판정을 정한 항목이 무엇을 뜻하나 */
 const BECAUSE: Record<Level, string> = {
@@ -133,6 +131,7 @@ export default function ReportView({
         estimate={estimate}
         basis={basis}
         register={register}
+        grid={grid}
         canRegister={canRegister}
         orgs={orgs}
         canPropose={canPropose && report.mode === 'roof'}
@@ -184,6 +183,7 @@ function Summary({
   estimate,
   basis,
   register,
+  grid,
   canRegister,
   orgs,
   canPropose,
@@ -198,6 +198,8 @@ function Summary({
   basis: string;
   /** AI 지붕 배치로 용량을 정했을 때만 — 건축물대장 면적으로 센 용량(견줘 보는 값) */
   register: Estimate | null;
+  /** 계통 칸의 본문(지금 용량으로 다시 센 것) — 현장에 적어 두는 검토 모습에 싣는다 */
+  grid: GridView | null;
   canRegister: boolean;
   orgs?: readonly string[];
   /** 「이 부지로 제안서 만들기」 — 지붕형 · 한백의 눈 */
@@ -210,25 +212,36 @@ function Summary({
   // 다음 화면으로 들고 가는 주소 — 여러 필지면 지번을 늘어놓은 한 줄(lib/solar/parcels — 받는 쪽이 다시 필지마다 나눈다)
   const address = siteQueryOf(place);
   // 데려온 현장과 같은 부지 · 같은 형태를 검토했나 — 아니면(다른 주소를 찾았거나 필지를 더했다) 평소처럼 상담 접수다
-  const forTarget = target && target.kind === report.mode && [address, place.query].some((a) => sameAddress(a, target.address)) ? target : null;
+  const forTarget = target && target.kind === report.mode && [address, place.query].some((a) => sameSiteQuery(a, target.address)) ? target : null;
   const tone = LEVEL_TONE[verdict.level];
   // 자료를 못 받아 조건부가 된 판정은 「확인 못한 것」 — 사유가 다르다
   const head = verdict.level === 'conditional' && verdict.because.every((c) => c.status === 'unknown') ? '확인 못한 것' : BECAUSE[verdict.level];
   const judged = checks.filter((c) => c.status !== 'skip').length;
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<Added | null>(null);
-  // 넣을 때 들고 가는 검토 모습 — 화면에 보이는 그대로(지도에서 지붕 · 설치면적을 고르면 용량 · 판정이 따라 바뀐다)
+  // 견줘 보는 용량 칸의 이름 · 까닭 — 대장을 못 받았으면 「건물 윤곽 기준」(estimate roofBasisParts)
+  const registerName = roofBasisParts(report.roofArea);
+  const registerNote = [registerName.why, `건축면적 ${AREA_PER_KW.roof}㎡당 1kW`].filter(Boolean).join(' · ');
+  /*
+   * 넣을 때 들고 가는 검토 모습 — 화면에 보이는 그대로(지도에서 지붕 · 설치면적을 고르면 용량 · 판정이 따라 바뀐다). ★이 화면에 선 것을 다★
+   * (2026-12-14 사용자 「부지검토 내용이 너무 부실해 부지검토에 나온 내용을 다 알려줘」 — lib/solar/site-review v 2): 항목마다 근거 법령 · 사실
+   * 전부 · 해당없음 항목, 계통의 단계별 막대, 대장 기준 용량, 계산 가정, 필지. 지도만 안 싣는다(현장 상세의 「다시 검토 →」가 다시 그린다).
+   */
   const review: SiteReview = {
+    v: REVIEW_V,
     verdict: LEVEL_LABEL[verdict.level],
     because: verdict.because.map((c) => c.title),
     capacityKw: estimate?.capacityKw ?? null,
     basis: estimate ? basis : null,
     areaM2: estimate ? Math.round(estimate.usableArea) : null,
     grid: checks.find((c) => c.key === 'grid')?.summary ?? null,
-    // 검토 항목도 그대로(2026-12-11 「부지검토에 있는 내용도 상담 접수하면 같이」) — 근거 법령 · 출처는 뺀다(다시 검토하면 보인다)
-    checks: checks
-      .filter((c) => c.status !== 'skip')
-      .map((c) => ({ key: c.key, title: c.title, status: c.status, summary: c.summary, facts: c.facts ?? [] })),
+    checks: checks.map((c) => ({ key: c.key, title: c.title, status: c.status, summary: c.summary, facts: c.facts ?? [], ...(c.law ? { law: c.law } : {}) })),
+    parcels: siteQueryOf({ ...place, roadAddress: null }),
+    register: register
+      ? { label: registerName.name, capacityKw: register.capacityKw, areaM2: Math.round(register.usableArea), note: registerNote }
+      : null,
+    assumptions: estimate?.assumptions ?? [],
+    gridView: grid,
     checkedAt: report.checkedAt,
   };
 
@@ -336,12 +349,7 @@ function Summary({
           {/* 연 발전량은 걷었다(한백 2026-11-08 「부지검토랑 제안서 생성결과에 연 발전량은 필요없어」) — 견줘 보는 값이 곁에 선다 */}
           {/* 대장을 못 받았으면 이름이 「건물 윤곽 기준」이고 그 까닭이 밑 줄 앞에 선다(estimate roofBasisParts) */}
           {register && (
-            <Num
-              label={roofBasisParts(report.roofArea).name}
-              value={`${register.capacityKw.toLocaleString()} kW`}
-              roofArea={register.usableArea}
-              sub={[roofBasisParts(report.roofArea).why, `건축면적 ${AREA_PER_KW.roof}㎡당 1kW`].filter(Boolean).join(' · ')}
-            />
+            <Num label={registerName.name} value={`${register.capacityKw.toLocaleString()} kW`} roofArea={register.usableArea} sub={registerNote} />
           )}
         </dl>
       </div>
@@ -366,14 +374,8 @@ function Summary({
 /** 부지 검토를 반영할 현장 — 번호 · 주소 · 설치 형태 */
 export type ReviewTarget = { id: string; address: string; kind: SiteKind };
 
-/** 주소 한 줄을 견준다 — 빈칸 · 쉼표 둘레만 다른 것은 같은 주소 */
-const sameAddress = (a: string, b: string): boolean => {
-  const n = (s: string) => s.normalize('NFC').replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim();
-  return n(a) === n(b);
-};
-
 /**
- * 부지 검토 반영 — 지금 보이는 검토(판정 · 용량 · 계통 · 검토 항목 · 공적 자료)를 그 현장에 적는다. 예상 용량도 이 검토의 설치 가능 용량으로
+ * 부지 검토 반영 — 지금 보이는 검토(판정 · 용량 · 계통 표 · 검토 항목 — 지도 빼고 다)를 그 현장에 적는다. 예상 용량도 이 검토의 설치 가능 용량으로
  * 바뀐다(보드 카드의 용량 — 2026-12-11 「부지검토하면서 나오는 설치가능용량이 실사관리에 떠야하는데」). 반영한 뒤에는 그 현장으로 가는 고리가
  * 단추 자리에 선다(화면 규칙 9). 지도에서 지붕을 고르면 용량이 바뀌므로 누르는 순간의 값을 보낸다.
  */

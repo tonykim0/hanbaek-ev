@@ -15,6 +15,7 @@ import { solarSiteStore } from '@/lib/data/solar-sites';
 import { solarNoteStore } from '@/lib/data/solar-site-notes';
 import { pipelineOf } from '@/lib/solar/pipeline';
 import { BOARD_HREF, BOARD_LABEL, type Board } from '@/lib/solar/progress';
+import { lightReview } from '@/lib/solar/site-review';
 import { canRegisterSite } from '@/lib/solar/sites';
 import { PipelineStat } from './progress-bits';
 import SiteBoard from './SiteBoard';
@@ -55,7 +56,8 @@ export default async function BoardPage({ board, view = 'board' }: { board: Boar
       {shown === 'table' ? (
         <SiteTable rows={siteRowsOf(board, sites, nows, viewer)} label={`${BOARD_LABEL[board]} 현장`} />
       ) : (
-        <SiteBoard board={board} sites={sites} nows={nows} viewer={viewer} />
+        // 카드는 검토의 판정만 쓴다 — 검토 모습(항목 · 계통 표)은 현장마다 몇 KB 라 보드가 브라우저로 통째로 실어 보내지 않게 덜어 낸다
+        <SiteBoard board={board} sites={sites.map((s) => (s.review ? { ...s, review: lightReview(s.review) } : s))} nows={nows} viewer={viewer} />
       )}
     </div>
   );

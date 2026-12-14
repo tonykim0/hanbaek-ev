@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Btn, Confirm, Empty, GroupHead, PANEL, SectionHead, Tag, TEXT } from '@/components/ui';
+import { Btn, Confirm, Empty, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
 import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
 import { flagsOf } from '@/lib/solar/checklist';
@@ -11,11 +11,11 @@ import type { SiteNote, SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
 import { uploadNoteFile } from '@/lib/solar/site-upload';
 import { SiteFacts, SiteName } from './ConsultFacts';
-import { FACT_FLOW, Facts, Row } from './facts';
+import { Facts, Row } from './facts';
 import Fold from './Fold';
 import { jumpToRow } from './jump';
-import { FoldSummary, kwLabel, reviewTone, StageBadge, whoOf } from './progress-bits';
-import { checkStatusOf } from './ui';
+import { FoldSummary, StageBadge, whoOf } from './progress-bits';
+import ReviewSnapshot, { ReviewLink } from './ReviewSnapshot';
 import SiteChecklist from './SiteChecklist';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
 
@@ -217,80 +217,6 @@ export default function SiteDetail({
           setError(null);
         }}
       />
-    </div>
-  );
-}
-
-/** 부지 검토로 가는 고리 — 글자 고리(그전에는 ① 맨 밑의 큰 단추라 이 묶음과 떨어져 있었고, 화면에서 가장 큰 단추였다) */
-function ReviewLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="ml-2 text-small font-semibold text-brand-800 underline decoration-brand-300 underline-offset-2 hover:text-brand-900">
-      {children}
-    </Link>
-  );
-}
-
-const factLine = (facts: readonly { label: string; value: string }[]): string => facts.map((f) => `${f.label} ${f.value}`).join(' · ');
-
-/**
- * 부지 검토에서 넣은 현장 — 그때의 판정 · 용량 · 검토 항목(lib/solar/sites SiteReview). 검토는 DB 에 안 남아 넣을 때(또는 「SL-… 에 반영」할 때)
- * 적어 둔 것이다 — 지금 다시 보려면 머리의 「다시 검토 →」가 그 주소로 다시 돈다.
- * ★검토 항목★(2026-12-11 사용자 「부지검토에 있는 내용도 상담 접수하면 같이」) — 항목마다 결론 한 줄과 그 사실(건축면적 · 용도지역 · 선로 …).
- * 상태는 걸리는 것만 꼬리표다(조건부 · 미달 · 불가 · 확인 못함) — 체크리스트의 답과 같은 꼴(대부분 통과라 짚을 것이 덜 튄다). 그전에 넣은 현장은
- * 항목이 없어 계통 한 줄만 선다.
- */
-function ReviewSnapshot({ site, href }: { site: SolarSite; href: string }) {
-  const r = site.review!;
-  return (
-    <div>
-      <GroupHead title="부지 검토" meta={`${dayOf(new Date(r.checkedAt))} 검토`}>
-        <ReviewLink href={href}>다시 검토 →</ReviewLink>
-      </GroupHead>
-      <div className="mt-1">
-        <Facts>
-          <Row label="판정" flow>
-            <Tag size="value" tone={reviewTone(r.verdict)}>
-              {r.verdict}
-            </Tag>
-            {r.because.length > 0 && <span className="ml-2">{r.because.join(' · ')}</span>}
-          </Row>
-          <Row label="설치 가능 용량" flow>
-            {r.capacityKw !== null ? <b className="font-bold tabular-nums">{kwLabel(r.capacityKw)}</b> : <Empty kind="wait" />}
-            {(r.basis || r.areaM2 !== null) && (
-              <span className={`ml-2 ${TEXT.meta}`}>
-                {[r.basis, r.areaM2 !== null && `${r.areaM2.toLocaleString('ko-KR')}㎡`].filter(Boolean).join(' · ')}
-              </span>
-            )}
-          </Row>
-          {r.checks.length === 0 ? (
-            <Row label="계통" flow>
-              {r.grid ?? <Empty kind="wait" />}
-            </Row>
-          ) : (
-            r.checks.map((c) => {
-              const st = c.status === 'ok' ? null : checkStatusOf(c.status);
-              return (
-                <Row key={c.key} label={c.title}>
-                  <div className={FACT_FLOW}>
-                    <span className="break-keep">
-                      {c.summary || <Empty kind="wait" />}
-                      {st && (
-                        <span className="ml-2 align-middle">
-                          <Tag tone={st.tone}>{st.label}</Tag>
-                        </span>
-                      )}
-                    </span>
-                    {/* 사실은 두 줄까지 — 용도지역처럼 걸린 지역 · 지구가 많으면 결론보다 길어진다. 다 보려면 손을 얹는다(검토 화면에는 다 선다) */}
-                    {c.facts.length > 0 && (
-                      <p title={factLine(c.facts)} className={`mt-0.5 line-clamp-2 break-keep ${TEXT.meta}`}>{factLine(c.facts)}</p>
-                    )}
-                  </div>
-                </Row>
-              );
-            })
-          )}
-        </Facts>
-      </div>
     </div>
   );
 }

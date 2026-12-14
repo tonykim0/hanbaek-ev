@@ -8,7 +8,10 @@
 import { canWrite, type Role } from '@/lib/roles';
 import { NOTE_MAX } from '@/types/project';
 import { cleanKw, PROPOSAL_PRODUCTS, type FileSlot, type SiteProgress } from './progress';
-import type { CheckStatus } from './types';
+import type { SiteReview } from './site-review';
+
+/** 부지 검토의 모습은 ./site-review 다(2026-12-14 검토 화면에 선 것을 다 적으며 갈랐다) — 부르던 자리가 그대로 쓰게 여기서도 내보낸다 */
+export { cleanReview, type ReviewCheck, type SiteReview } from './site-review';
 
 export type SiteKind = 'roof' | 'ground';
 export const SITE_KINDS: readonly SiteKind[] = ['roof', 'ground'];
@@ -30,91 +33,6 @@ export type SiteFile = {
   /** 자리 — 상담 첨부 · 실사보고서 · 계약서 · 시공 서류(lib/solar/progress FileSlot). 없으면 상담 첨부(2026-12-07 전의 파일) */
   slot?: FileSlot;
 };
-
-/** 부지 검토의 검토 항목 한 줄 — 이름 · 상태 · 결론 한 줄 · 사실(lib/solar/types Check 에서 근거 · 출처를 뺀 것) */
-export type ReviewCheck = {
-  key: string;
-  title: string;
-  status: CheckStatus;
-  summary: string;
-  facts: { label: string; value: string }[];
-};
-
-/**
- * 부지 검토에서 바로 넣었을 때 그때의 모습 (2026-12-07 한백 「부지검토에 올린 곳들을 현장관리에 바로 넣을 수 있도록」) — 검토는
- * DB 에 안 남으므로(AI 지붕만 하루 남는다) 넣을 때 화면에 보이던 판정 · 용량 · 계통 한 줄을 적어 둔다. 상세가 「부지 검토」 칸에 그린다.
- * ★검토 항목도 같이 적는다★(2026-12-11 사용자 「부지검토에 있는 내용도 상담 접수하면 같이 들어갈 수 있게」 — checks: 검토 화면의 항목마다
- * 이름 · 상태 · 결론 · 사실). 그전에 넣은 현장은 빈 목록이다(판정 · 용량 · 계통 한 줄만). 현장 상세의 「다시 검토 →」에서 「SL-… 에 반영」하면
- * 지금 검토로 바뀐다.
- */
-export type SiteReview = {
-  /** 판정 이름(적합 · 조건부 …) — lib/solar/verdict LEVEL_LABEL 의 글 */
-  verdict: string;
-  /** 판정을 정한 항목 이름들 */
-  because: string[];
-  /** 설치 가능 용량 · 그 근거(AI 지붕 배치 · 건축물대장 면적 …) · 그 넓이(㎡) */
-  capacityKw: number | null;
-  basis: string | null;
-  areaM2: number | null;
-  /** 계통 칸의 한 줄 */
-  grid: string | null;
-  /** 검토 항목 — 해당없음은 뺀다. 2026-12-11 전에 넣은 현장은 빈 목록 */
-  checks: ReviewCheck[];
-  /** 검토한 시각(ISO) */
-  checkedAt: string;
-};
-
-const REVIEW_TEXT_MAX = 200;
-const short = (v: unknown): string | null => {
-  const t = typeof v === 'string' ? v.normalize('NFC').trim() : '';
-  return t ? t.slice(0, REVIEW_TEXT_MAX) : null;
-};
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e7 ? Math.round(v * 10) / 10 : null);
-const CHECK_STATUSES: readonly CheckStatus[] = ['ok', 'conditional', 'hard', 'banned', 'unknown'];
-/** 한 검토에 싣는 항목 · 항목마다의 사실 — 지금 검토 항목은 열몇 개다(넉넉히 · 줄이 커지지 않게) */
-const REVIEW_CHECKS_MAX = 30;
-const REVIEW_FACTS_MAX = 12;
-
-function cleanChecks(raw: unknown): ReviewCheck[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .flatMap((x): ReviewCheck[] => {
-      if (!x || typeof x !== 'object') return [];
-      const c = x as Record<string, unknown>;
-      const key = short(c.key);
-      const title = short(c.title);
-      const status = CHECK_STATUSES.find((st) => st === c.status);
-      if (!key || !title || !status) return [];
-      const facts = Array.isArray(c.facts)
-        ? c.facts.flatMap((f) => {
-            const label = f && typeof f === 'object' ? short((f as Record<string, unknown>).label) : null;
-            const value = f && typeof f === 'object' ? short((f as Record<string, unknown>).value) : null;
-            return label && value ? [{ label, value }] : [];
-          })
-        : [];
-      return [{ key, title, status, summary: short(c.summary) ?? '', facts: facts.slice(0, REVIEW_FACTS_MAX) }];
-    })
-    .slice(0, REVIEW_CHECKS_MAX);
-}
-
-/** 받은 검토 모습을 다듬는다 — 모양이 틀리면 null(검토 없이 넣는다 · 넣기를 막지 않는다) */
-export function cleanReview(raw: unknown): SiteReview | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
-  const verdict = short(r.verdict);
-  const checkedAt = typeof r.checkedAt === 'string' && !Number.isNaN(Date.parse(r.checkedAt)) ? new Date(r.checkedAt).toISOString() : null;
-  if (!verdict || !checkedAt) return null;
-  return {
-    verdict,
-    because: Array.isArray(r.because) ? r.because.map(short).filter((x): x is string => !!x).slice(0, 12) : [],
-    capacityKw: num(r.capacityKw),
-    basis: short(r.basis),
-    areaM2: num(r.areaM2),
-    grid: short(r.grid),
-    checks: cleanChecks(r.checks),
-    checkedAt,
-  };
-}
 
 /** 파일이 사는 자리 — Blob 의 solar-sites/{현장}/ 아래만 그 현장의 파일로 받는다 */
 export const siteFilePrefix = (siteId: string): string => `solar-sites/${siteId}/`;

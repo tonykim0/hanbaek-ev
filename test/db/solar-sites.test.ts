@@ -298,6 +298,29 @@ describe('부지 검토 반영 — 「SL-… 에 반영」 (2026-12-11 「부지
     expect((await solarSiteStore.get(id, viewerOf(USERS.admin)))?.expectedKw).toBe(98.4);
   });
 
+  it('검토 화면에 선 것을 다 적는다(v 2 — 2026-12-14 「부지검토에 나온 내용을 다」) — 해당없음 항목 · 근거 법령 · 계통 표 · 대장 기준 용량 · 가정 · 필지', async () => {
+    const id = String((await create(USERS.ecoelec)).json?.id);
+    const layer = { spareKw: 3_000, acceptedKw: 9_000, limitKw: 12_000 };
+    const full = {
+      ...review(98.4),
+      v: 2,
+      checks: [
+        { key: 'grid', title: '계통 연계', status: 'conditional', summary: '선로 여유 부족', law: '전기사업법', facts: [{ label: '변전소', value: '가나' }] },
+        { key: 'setback', title: '이격거리', status: 'skip', summary: '지붕형은 적용 제외', facts: [] },
+      ],
+      parcels: '가나동 12, 12-3',
+      register: { label: '건축물대장 면적 기준', capacityKw: 120, areaM2: 1_114, note: '건축면적 9㎡당 1kW' },
+      assumptions: [{ label: '용량', value: '지도 배치 — 모듈 300장' }],
+      gridView: {
+        rows: [{ substation: '가*', transformer: '1', feeder: '나다', spareKw: 3_000, layers: { substation: layer, transformer: layer, feeder: layer }, transmission: null }],
+        best: 0, basis: { kind: 'own' }, capacityKw: 98.4, region: null,
+      },
+    };
+    expect((await put(USERS.ecoelec, id, { review: full })).status).toBe(200);
+    const got = (await solarSiteStore.get(id, viewerOf(USERS.ecoelec)))?.review;
+    expect(got).toEqual({ ...full, checks: full.checks.map((c) => ({ ...c })), checkedAt: new Date(full.checkedAt).toISOString() });
+  });
+
   it('열람 전용은 403 · 못 보는 현장은 없다 · 모양이 틀린 검토는 400/422', async () => {
     const id = String((await create(USERS.ecoelec)).json?.id);
     expect((await put(USERS.viewer, id, { review: review(10) })).status).toBe(403);

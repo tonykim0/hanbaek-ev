@@ -78,6 +78,12 @@ export function siteQueryOf(place: Pick<Place, 'parcels' | 'roadAddress' | 'jibu
   return place.roadAddress ?? place.jibunAddress ?? place.query;
 }
 
+/** 주소 한 줄을 견준다 — 빈칸 · 쉼표 둘레만 다른 것은 같은 주소(부지 검토의 「SL-… 에 반영」 · 현장 상세의 검토한 필지가 같이 쓴다) */
+export function sameSiteQuery(a: string, b: string): boolean {
+  const n = (s: string) => s.normalize('NFC').replace(/\s*,\s*/g, ',').replace(/\s+/g, ' ').trim();
+  return n(a) === n(b);
+}
+
 /** AI 지붕 따기의 열쇠 — 필지번호를 차례대로 쉼표로(같은 부지는 넣은 차례와 상관없이 같은 열쇠 · 하루 저장도 이것으로 찾는다) */
 export function traceKeyOf(pnus: readonly (string | null)[]): string | null {
   const list = [...new Set(pnus.filter((p): p is string => !!p))].sort();

@@ -52,6 +52,9 @@ const STATUS: Record<CheckStatus, { label: string; tone: Tone }> = {
   skip: { label: '해당없음', tone: 'mute' },
 };
 
+/** 근거 법령을 보이는 상태 — 통과한 항목에 법 조문을 달면 「문제 있는 곳」처럼 읽힌다(검토 화면 · 현장 상세의 부지 검토가 같이 본다) */
+export const FLAGGED: ReadonlySet<CheckStatus> = new Set<CheckStatus>(['conditional', 'hard', 'banned']);
+
 /** 검토 항목 상태의 이름 · 색 — 현장 상세의 부지 검토 모습이 꼬리표로 쓴다(components/solar/SiteDetail) */
 export const checkStatusOf = (status: CheckStatus): { label: string; tone: Tone } => STATUS[status];
 
