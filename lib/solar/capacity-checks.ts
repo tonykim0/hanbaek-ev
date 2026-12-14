@@ -103,15 +103,19 @@ export function gridCheckOf(view: GridView | null, error: string | null, sido: s
   };
 }
 
-/** 개방포털이 안 돼 사이버지점에서 받았다는 한 줄 — 까닭의 머리 「[한전] 」은 뗀다 */
+/**
+ * 개방포털이 안 돼 사이버지점에서 받았다는 한 줄 — 어디서 받았나가 먼저, 개방포털의 까닭(머리 「[한전] 」은 뗀다)이 뒤.
+ * 까닭을 괄호에 넣던 꼴은 「개방포털 안 됨(응답 없음 (10초))」처럼 괄호가 겹쳐 2026-12-14 이 차례로 바꿨다.
+ */
 function cyberNote(openError: string | undefined): string {
-  const why = openError?.replace(/^\[[^\]]*\]\s*/, '');
-  return `개방포털 안 됨${why ? `(${why.slice(0, 60)})` : ''} — 한전 사이버지점에서 받음`;
+  const why = openError?.replace(/^\[[^\]]*\]\s*/, '').slice(0, 60);
+  return `한전 사이버지점에서 받음 — 개방포털 ${why || '안 됨'}`;
 }
 
 /**
  * 송전망 여유의 사실 한 줄 — 판정에 쓴 줄의 변전소. 0 이거나 모자라면 판정의 말(rules transmissionShort)이 이미 결론 줄에 선다.
- * 물었는데 그 시군구 목록에 그 변전소가 없으면 그렇다고, 못 받았으면 그 까닭.
+ * 물었는데 그 변전소가 없으면 그렇다고, 못 받았으면 그 까닭. 「없음」은 그 시군구만이 아니라 같은 시도의 목록을 다 찾은 뒤다
+ * (sources/kepco-cyber withTransmission) — 2026-12-14 까지 「이 시군구 송전망 자료에 없음」이라 적어 찾은 범위를 좁게 말했다.
  */
 function transmissionFacts(view: GridView | null, row: GridRow | null): { label: string; value: string }[] {
   if (!view || !row) return [];
@@ -119,7 +123,7 @@ function transmissionFacts(view: GridView | null, row: GridRow | null): { label:
   if (view.transmissionError) return [{ label, value: `못 받음 — ${view.transmissionError.replace(/^\[[^\]]*\]\s*/, '').slice(0, 80)}` }];
   const t = row.transmission;
   if (t === undefined) return [];
-  if (t === null) return [{ label, value: `${row.substation} 변전소 — 이 시군구 송전망 자료에 없음` }];
+  if (t === null) return [{ label, value: `${row.substation} 변전소 — 같은 시도의 한전 송전망 자료에 없음` }];
   return [{ label, value: `${row.substation} 변전소 ${t.mw.toLocaleString()}MW (154kV 연계 기준 · ${t.year}년 자료)` }];
 }
 

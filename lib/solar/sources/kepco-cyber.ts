@@ -230,7 +230,9 @@ const SCAN_BATCH = 4;
 /**
  * 줄마다 그 변전소의 송전망 여유를 붙인다 — 그 시군구 목록(transmissionCodes)에서 찾고, 없으면 같은 시도의 다른 시군구를 SCAN_BATCH 곳씩
  * 찾는다(목록은 변전소가 선 시군구에 나온다 — 천안 동남구 풍세면 남관리의 S528 은 동남구 목록에 없었다, 2026-12-11). 다 찾으면 멈춘다.
- * 끝내 없으면 null(다른 시도의 변전소일 수 있다). 코드가 없는 줄은 묻지 않는다(undefined 그대로).
+ * 끝내 없으면 null — 이웃 시도의 변전소이거나 한전 목록에 아예 없는 변전소다(2026-12-14 전국 258개 시군구의 2025년 목록을 다 찾아도
+ * 없는 변전소가 배전 자료에 나왔다 — 군산의 E541 「내*****」 · 사용자가 본 「비***」). 이웃 시도까지는 찾지 않는다 — 목록에 없는 변전소면
+ * 수십 번을 더 묻고도 없다. 코드가 없는 줄은 묻지 않는다(undefined 그대로).
  */
 export async function withTransmission(rows: GridRow[], sido: string, sigungu: string, now: Date = new Date()): Promise<GridRow[]> {
   const want = new Set(rows.flatMap((r) => (r.code ? [r.code] : [])));

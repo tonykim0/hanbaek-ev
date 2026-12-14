@@ -179,7 +179,8 @@ export function bottleneckOf(row: GridRow): GridLayerKey | null {
 const kw = (v: number) => `${v.toLocaleString()}kW`;
 
 /**
- * 한전 여유용량 → 판정. 변전소·주변압기·배전선로 셋 중 가장 작은 여유가 그 땅의 여유다.
+ * 한전 여유용량 → 판정. 변전소·주변압기·배전선로 셋 중 가장 작은 여유가 그 땅의 여유고, 「적합」이면 그 단계를 「… 기준」으로 적는다
+ * (「가장 빠듯한 … 기준」 · 막대의 「가장 빠듯」 꼬리표는 2026-12-14 사용자 「가장 빠듯 하다는 표식은 지워줘」로 걷었다 — 여유가 넉넉한데 노란 말이 섰다).
  * 여유가 0 인 단계가 어디냐에 따라 기다릴 것이 다르다 — 변전소·주변압기는 한전의 보강을 기다리고,
  * 배전선로는 보강하면 붙는데 그 비용을 사업자가 쓰는 만큼 낸다(2024-02 개편, 2024-11 이후 신청분 —
  * 「설계조정시설부담금」 · 전기신문·이코노믹리뷰 2024-01-31).
@@ -203,7 +204,7 @@ export function judgeGrid(row: GridRow | null, capacityKw: number | null, sido: 
     base =
       capacityKw !== null && spare < capacityKw
         ? { level: 'conditional', why: `${at} 여유 ${kw(spare)} — 예상 ${kw(capacityKw)}보다 작음 (용량을 줄이거나 보강)` }
-        : { level: 'ok', why: `여유 ${kw(spare)} — 가장 빠듯한 ${at} 기준` };
+        : { level: 'ok', why: `여유 ${kw(spare)} — ${at} 기준` };
   }
   if (region && (base.level === 'ok' || base.level === 'unknown')) return { level: 'conditional', why: region };
   const short = base.level === 'ok' ? transmissionShort(row!, capacityKw) : null;

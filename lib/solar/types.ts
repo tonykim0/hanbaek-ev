@@ -113,7 +113,7 @@ export type GridRow = {
   code?: string | null;
   /**
    * 그 변전소의 송전망 여유 — 한전 사이버지점 「송전망 여유용량」(154kV 연계 기준 · 반기마다 갱신, MW).
-   * null 이면 물었는데 그 시군구 목록에 이 변전소가 없다 · 없으면(undefined) 묻지 않았다
+   * null 이면 물었는데 같은 시도의 목록 어디에도 이 변전소가 없다 · 없으면(undefined) 묻지 않았다
    */
   transmission?: { mw: number; year: string } | null;
 };

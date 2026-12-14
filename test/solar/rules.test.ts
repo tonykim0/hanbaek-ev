@@ -64,8 +64,8 @@ const row = (sub: number | null, tr: number | null, fd: number | null): GridRow 
 };
 
 describe('judgeGrid', () => {
-  it('여유 ≥ 용량이면 적합 — 가장 빠듯한 단계를 같이 말한다', () => {
-    expect(judgeGrid(row(104353, 33690, 11123), 350, '44')).toEqual({ level: 'ok', why: '여유 11,123kW — 가장 빠듯한 배전선로 기준' });
+  it('여유 ≥ 용량이면 적합 — 어느 단계의 여유인지 같이 말한다', () => {
+    expect(judgeGrid(row(104353, 33690, 11123), 350, '44')).toEqual({ level: 'ok', why: '여유 11,123kW — 배전선로 기준' });
   });
   it('여유 < 용량이면 조건부', () => {
     const j = judgeGrid(row(104353, 300, 11123), 350, '44');

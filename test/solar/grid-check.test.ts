@@ -46,12 +46,16 @@ const row = (t?: GridRow['transmission']): GridRow => {
 };
 
 describe('gridCheckOf — 사이버지점 · 송전망', () => {
-  it('개방포털이 안 돼 사이버지점에서 받았으면 그 말과 개방포털의 까닭(머리 「[한전] 」은 뗀다) · 출처도 사이버지점', () => {
+  it('개방포털이 안 돼 사이버지점에서 받았으면 그 말 뒤에 개방포털의 까닭(머리 「[한전] 」은 뗀다 · 괄호를 겹치지 않는다) · 출처도 사이버지점', () => {
     const view = gridViewOf({ rows: [row()], via: null, source: 'cyber', openError: '[한전] HTTP 503 Service Temporarily Unavailable' }, 100, '44');
     expect(view.source).toBe('cyber');
     const c = gridCheckOf(view, null, '44');
     expect(c.status).toBe('ok');
-    expect(c.facts).toEqual([{ label: '한전 자료', value: '개방포털 안 됨(HTTP 503 Service Temporarily Unavailable) — 한전 사이버지점에서 받음' }]);
+    expect(c.facts).toEqual([{ label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 HTTP 503 Service Temporarily Unavailable' }]);
+    const timedOut = gridCheckOf(gridViewOf({ rows: [row()], via: null, source: 'cyber', openError: '[한전] 응답 없음 (10초)' }, 100, '44'), null, '44');
+    expect(timedOut.facts).toEqual([{ label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 응답 없음 (10초)' }]);
+    const bare = gridCheckOf(gridViewOf({ rows: [row()], via: null, source: 'cyber' }, 100, '44'), null, '44');
+    expect(bare.facts).toEqual([{ label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 안 됨' }]);
     expect(c.source?.name).toMatch(/^한전 사이버지점/);
   });
 
@@ -63,9 +67,9 @@ describe('gridCheckOf — 사이버지점 · 송전망', () => {
     expect(c.source?.name).toMatch(/개방포털.*사이버지점 · 송전망/);
   });
 
-  it('목록에 없으면 그렇다고 · 못 받았으면 그 까닭 — 판정은 배전으로만', () => {
+  it('같은 시도의 목록에 없으면 그렇다고 · 못 받았으면 그 까닭 — 판정은 배전으로만', () => {
     expect(gridCheckOf(gridViewOf({ rows: [row(null)], via: null }, 100, '44'), null, '44').facts).toEqual([
-      { label: '송전망 여유', value: '가* 변전소 — 이 시군구 송전망 자료에 없음' },
+      { label: '송전망 여유', value: '가* 변전소 — 같은 시도의 한전 송전망 자료에 없음' },
     ]);
     const failed = gridCheckOf(gridViewOf({ rows: [row()], via: null, transmissionError: '[한전 사이버지점] 응답 없음 (10초)' }, 100, '44'), null, '44');
     expect(failed.status).toBe('ok');

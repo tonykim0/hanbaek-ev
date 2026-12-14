@@ -1,7 +1,7 @@
 import { GRID_REFORM_NOTE } from '@/lib/solar/assumptions';
-import { bottleneckOf, LAYER_NAME } from '@/lib/solar/rules';
+import { LAYER_NAME } from '@/lib/solar/rules';
 import { GRID_LAYERS, type GridLayer, type GridLayerKey, type GridRow, type GridView } from '@/lib/solar/types';
-import { Tag, Td, Th } from '@/components/ui';
+import { Td, Th } from '@/components/ui';
 import { TEXT } from './ui';
 
 const kw = (v: number | null) => (v === null ? '—' : `${v.toLocaleString()}kW`);
@@ -19,7 +19,6 @@ function unitOf(row: GridRow, k: GridLayerKey): string {
  */
 export default function GridDetail({ grid, summary }: { grid: GridView; summary: string }) {
   const row = grid.best === null ? null : grid.rows[grid.best];
-  const tight = row ? bottleneckOf(row) : null;
   const others = grid.rows.filter((_, i) => i !== grid.best);
 
   return (
@@ -36,7 +35,6 @@ export default function GridDetail({ grid, summary }: { grid: GridView; summary:
                 unit={unitOf(row, k)}
                 layer={row.layers[k]}
                 capacityKw={grid.capacityKw}
-                tight={k === tight}
               />
             ))}
           </div>
@@ -79,13 +77,11 @@ function LayerBar({
   unit,
   layer,
   capacityKw,
-  tight,
 }: {
   name: string;
   unit: string;
   layer: GridLayer;
   capacityKw: number | null;
-  tight: boolean;
 }) {
   const { spareKw, acceptedKw, limitKw } = layer;
   const full = spareKw !== null && spareKw <= 0;
@@ -118,11 +114,6 @@ function LayerBar({
                 여유 <b className="text-slate-900">{kw(spareKw)}</b>
                 {acceptedKw !== null && limitKw !== null && ` · 접수 ${kw(acceptedKw)} (${Math.round(used)}%)`}
               </>
-            )}
-            {tight && !full && (
-              <span className="ml-1.5">
-                <Tag tone="warn">가장 빠듯</Tag>
-              </span>
             )}
           </span>
           {limitKw !== null && <span>한도 {kw(limitKw)}</span>}
