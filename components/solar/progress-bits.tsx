@@ -7,10 +7,13 @@
  */
 import { Fragment, type ReactNode } from 'react';
 import { Badge, Tag, TEXT, type Tone } from '@/components/ui';
-import type { SolarSite } from '@/lib/solar/sites';
-import type { Stage, SurveyResult, TurnWho } from '@/lib/solar/progress';
+import type { Stage, SurveyResult } from '@/lib/solar/progress';
+import type { KwSum } from '@/lib/solar/pipeline';
+import { kwLabel } from './progress-labels';
 
 export { dayLabel } from '@/components/site-survey/bits';
+// 글자만 짓는 것은 JSX 없는 모듈에 있다(시험 · 서버의 줄 짓기가 부른다) — 부르던 자리는 그대로 여기서 받는다
+export { capacityOf, kwLabel, platformLabel, whoOf } from './progress-labels';
 
 export const RESULT_TONE: Record<SurveyResult, Tone> = { '설치 가능': 'ok', '조건부 가능': 'warn', '설치 불가': 'stop' };
 
@@ -40,21 +43,51 @@ export function ResultTag({ result, size }: { result: SurveyResult | null; size?
   ) : null;
 }
 
-/** 「120.5 kW」 */
-export const kwLabel = (kw: number): string => `${kw.toLocaleString('ko-KR')} kW`;
-
-/** 진행 플랫폼 한 줄 — 「에이치에너지 · 모햇」. 미정이면 null */
-export const platformLabel = (s: Pick<SolarSite, 'partner' | 'product'>): string | null => (s.partner ? `${s.partner} · ${s.product}` : null);
+/**
+ * 용량 합 한 줄 — 「1,234 kW」 · 「1,234 kW · 미정 2」 · 「용량 미정」(그 현장들에 용량이 하나도 없음). 보드의 칸 머리와 표의 합계 줄이 쓴다.
+ * 미정(넣어야 하는데 안 넣은 값)은 노랑이다(화면 규칙 10). 현장이 없으면 아무것도 안 그린다 — 칸의 「0건」이 그 말이다.
+ */
+export function KwSumText({ sum }: { sum: KwSum }) {
+  if (sum.count === 0) return null;
+  if (sum.unknown === sum.count) return <span className="font-bold text-amber-700">용량 미정</span>;
+  return (
+    <>
+      <span className="tabular-nums">{kwLabel(sum.kw)}</span>
+      {sum.unknown > 0 && (
+        <>
+          <span aria-hidden className="text-slate-500">
+            {' · '}
+          </span>
+          <span className="font-bold text-amber-700">
+            미정 <span className="tabular-nums">{sum.unknown}</span>
+          </span>
+        </>
+      )}
+    </>
+  );
+}
 
 /**
- * 지금 볼 용량 한 줄 — 가장 뒤에 정해진 것 하나: 계약 → 실사 → 예상(상담 때 적은 것 · 부지 검토에서 넣었으면 그때의 용량). 보드 카드가
- * 쓴다 — 같은 값을 두 번 적지 않는다(2026-12-07 「상담 때 예상 용량도 적음」).
+ * 파이프라인 잠재물량 한 줄 — 보드 화면 셋의 머리(2026-12-14 사용자 「지금 파이프라인에 있는 총 잠재물량 (kW) 도 표시해줘」). 진행 중인 현장
+ * (끝 칸 셋 빼고 — 실사 · 계약 · 시공 보드 전부)의 용량 합이고 셈은 lib/solar/pipeline pipelineOf 한 곳이다. 협력사에게는 그가 보는 현장만의 합이다.
+ * 용량을 안 적은 현장은 합에 넣지 않고 「용량 미정 N곳」으로 따로 적는다(노랑 — 넣어야 하는데 안 넣은 값, 화면 규칙 10).
  */
-export function capacityOf(s: Pick<SolarSite, 'contractKw' | 'surveyKw' | 'expectedKw'>): string | null {
-  if (s.contractKw !== null) return `계약 ${kwLabel(s.contractKw)}`;
-  if (s.surveyKw !== null) return `실사 ${kwLabel(s.surveyKw)}`;
-  if (s.expectedKw !== null) return `예상 ${kwLabel(s.expectedKw)}`;
-  return null;
+export function PipelineStat({ sum }: { sum: KwSum }) {
+  return (
+    <p className="text-small font-semibold text-slate-500">
+      파이프라인 잠재물량 <b className="text-lead font-black tabular-nums text-slate-900">{kwLabel(sum.kw)}</b>
+      <span aria-hidden> · </span>
+      진행 중 <span className="tabular-nums">{sum.count}</span>곳
+      {sum.unknown > 0 && (
+        <>
+          <span aria-hidden> · </span>
+          <span className="font-bold text-amber-700">
+            용량 미정 <span className="tabular-nums">{sum.unknown}</span>곳
+          </span>
+        </>
+      )}
+    </p>
+  );
 }
 
 /**
@@ -97,9 +130,3 @@ export function FoldSummary({ lead, parts, flags = [] }: {
 /** 긴 글의 앞부분 — 접힌 줄에 한 줄로 */
 export const clip = (text: string, max = 40): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 
-/** 차례의 임자를 이름으로 — 한백 · 실사 협력사의 소속 · 담당 협력사의 소속 */
-export function whoOf(who: TurnWho, s: Pick<SolarSite, 'org' | 'surveyOrg'>): string {
-  if (who === 'hanbaek') return '한백';
-  if (who === 'surveyor') return s.surveyOrg ?? '실사 협력사';
-  return s.org ?? '담당 협력사';
-}

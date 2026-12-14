@@ -17,6 +17,8 @@
  * 걸리는 답」): 「상담 7/12 · 실사 3/7」(실사는 실사일이 잡힌 뒤부터 — 그 전엔 실사 협력사가 현장에 안 갔다)과 걸리는 답의 꼬리표(현장
  * 상세의 접힌 줄과 같은 flagsOf — 「집합건물」 · 「근저당 등 있음」 · 「지붕 재질 슬레이트」). 제안 대기는 칸이 「다 참」을 말해 셈을 안 적고,
  * 설치 불가는 더 할 일이 없어 둘 다 안 적는다. 다른 보드는 적지 않는다(제안 뒤에는 체크리스트가 닫힌 일이다).
+ * ★칸 머리에 그 칸의 용량 합★(2026-12-14 사용자 「지금 파이프라인에 있는 총 잠재물량 (kW) 도 표시해줘」 — 보드 위의 잠재물량이 어느 칸에
+ * 있는지): 카드의 용량과 같은 셈(lib/solar/pipeline kwSumOf)이고, 용량이 없는 카드는 「미정 N」으로 따로 센다. 멈춘 칸은 적지 않는다.
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -29,7 +31,8 @@ import {
 import { countOf, flagsOf } from '@/lib/solar/checklist';
 import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
 import { agoLabel, dueStateOf, type SiteNow } from '@/lib/solar/site-now';
-import { capacityOf, dayLabel, ResultTag, reviewTone, whoOf } from './progress-bits';
+import { kwSumOf, STOPPED_STAGES } from '@/lib/solar/pipeline';
+import { capacityOf, dayLabel, KwSumText, ResultTag, reviewTone, whoOf } from './progress-bits';
 
 /** 끝 칸에 세우는 카드 수 — 넘는 것은 머리의 건수와 칸 밑 한 줄로 */
 const END_CAP = 30;
@@ -60,9 +63,18 @@ export default function SiteBoard({
           const shown = ended ? here.slice(0, END_CAP) : here;
           return (
             <section key={stage} aria-label={stage} className="flex min-w-0 flex-col rounded-panel border border-slate-200 bg-slate-50/60 p-2.5">
-              <header className="flex items-baseline justify-between gap-2 px-1.5 pb-2">
-                <h3 className="text-base font-black tracking-[-0.01em] text-slate-800">{stage}</h3>
-                <span className={`text-lead font-black tabular-nums ${here.length ? 'text-slate-800' : 'text-slate-500'}`}>{here.length}</span>
+              <header className="px-1.5 pb-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-base font-black tracking-[-0.01em] text-slate-800">{stage}</h3>
+                  <span className={`text-lead font-black tabular-nums ${here.length ? 'text-slate-800' : 'text-slate-500'}`}>{here.length}</span>
+                </div>
+                {/* 칸의 용량 합 — 멈춘 칸(설치 불가 · 계약 실패)은 물량이 아니라 안 적는다 · 끝 칸도 세운 카드가 아니라 칸 전체를 더한다 */}
+                {here.length > 0 && !STOPPED_STAGES.includes(stage) && (
+                  <p className="mt-0.5 text-tiny font-semibold text-slate-500">
+                    <span className="sr-only">용량 합 </span>
+                    <KwSumText sum={kwSumOf(here)} />
+                  </p>
+                )}
               </header>
               {here.length === 0 ? (
                 <p className="flex flex-1 items-center justify-center rounded-box border border-dashed border-slate-200 text-tiny text-slate-500">0건</p>
