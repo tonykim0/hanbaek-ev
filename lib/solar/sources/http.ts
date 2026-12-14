@@ -71,7 +71,7 @@ export async function postFormJson<T = unknown>(source: string, url: string, for
   );
 }
 
-/** GET 으로 JSON — 답이 EUC-KR 일 수 있는 쪽(사이버지점의 시군구 목록) */
+/** GET 으로 JSON — 답이 EUC-KR 일 수 있는 쪽(사이버지점의 송전망 여유 현황 지도) */
 export async function getJsonAnyEncoding<T = unknown>(source: string, url: string, timeoutMs = 10_000): Promise<T> {
   return fetchJson<T>(source, url, {}, timeoutMs, async (res) => decodeEither(new Uint8Array(await res.arrayBuffer())));
 }

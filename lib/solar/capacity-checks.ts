@@ -12,7 +12,7 @@ import { judge } from './verdict';
 const SRC_KEPCO = { name: '한전 전력데이터 개방포털 · 분산전원연계 정보' };
 /** 개방포털이 안 돼 배전 · 송전망을 다 한전 사이버지점에서(lib/solar/sources/kepco-cyber) */
 const SRC_CYBER = { name: '한전 사이버지점 · 배전망 · 송전망 접속정보', url: 'https://cyber.kepco.co.kr' };
-const SRC_BOTH = { name: '한전 전력데이터 개방포털 · 분산전원연계 정보 / 한전 사이버지점 · 송전망 여유용량' };
+const SRC_BOTH = { name: '한전 전력데이터 개방포털 · 분산전원연계 정보 / 한전 사이버지점 · 송전망 여유 현황' };
 
 /** 한전에 물었다가 실패한 사유(lib/solar/sources/kepco · http 의 SourceError 와 키 없음) — 「필지번호 없음」처럼 묻지도 않은 것과 가른다 */
 const KEPCO_FAILED = /^\[한전\]/;
@@ -114,8 +114,8 @@ function cyberNote(openError: string | undefined): string {
 
 /**
  * 송전망 여유의 사실 한 줄 — 판정에 쓴 줄의 변전소. 0 이거나 모자라면 판정의 말(rules transmissionShort)이 이미 결론 줄에 선다.
- * 물었는데 그 변전소가 없으면 그렇다고, 못 받았으면 그 까닭. 「없음」은 그 시군구만이 아니라 같은 시도의 목록을 다 찾은 뒤다
- * (sources/kepco-cyber withTransmission) — 2026-12-14 까지 「이 시군구 송전망 자료에 없음」이라 적어 찾은 범위를 좁게 말했다.
+ * 물었는데 그 변전소가 없으면 그렇다고, 못 받았으면 그 까닭. 「없음」은 전국 지도에 없다는 말이다 — 한전이 그 변전소의 발전 연계 여유를
+ * 내지 않았다(sources/kepco-cyber withTransmission). 2026-12-14 까지는 시군구 목록을 찾아 「이 시군구 …」 · 「같은 시도의 …」라 적었다.
  */
 function transmissionFacts(view: GridView | null, row: GridRow | null): { label: string; value: string }[] {
   if (!view || !row) return [];
@@ -123,7 +123,7 @@ function transmissionFacts(view: GridView | null, row: GridRow | null): { label:
   if (view.transmissionError) return [{ label, value: `못 받음 — ${view.transmissionError.replace(/^\[[^\]]*\]\s*/, '').slice(0, 80)}` }];
   const t = row.transmission;
   if (t === undefined) return [];
-  if (t === null) return [{ label, value: `${row.substation} 변전소 — 같은 시도의 한전 송전망 자료에 없음` }];
+  if (t === null) return [{ label, value: `${row.substation} 변전소 — 전국 한전 송전망 여유 자료에 없음` }];
   return [{ label, value: `${row.substation} 변전소 ${t.mw.toLocaleString()}MW (154kV 연계 기준 · ${t.year}년 자료)` }];
 }
 

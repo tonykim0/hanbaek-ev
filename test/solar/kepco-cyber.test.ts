@@ -23,7 +23,7 @@ function formOf(body: string): Record<string, string> {
 }
 
 const eucKr = (text: string) => {
-  // 답을 EUC-KR 로 — 쪽마다 갈려 오는 것을 흉내(시군구 목록이 그랬다)
+  // 답을 EUC-KR 로 — 사이버지점의 GET 답(송전망 여유 현황 지도)이 그렇다
   const out: number[] = [];
   for (const ch of text) {
     const code = ch.codePointAt(0)!;
@@ -44,10 +44,8 @@ type Server = {
   jibuns?: Record<string, string[]>;
   /** 번지 → 줄 */
   dist?: Record<string, Record<string, string>[]>;
-  /** 「시도시군구/해」 → 송전망 줄 */
-  trans?: Record<string, { pspwpmngno: string; pssminovplscpct: string | null }[]>;
-  /** 시도 → 시군구 코드 */
-  sigungus?: Record<string, string[]>;
+  /** 해 → 전국 송전망 여유 현황(발전 연계 지도)의 줄 */
+  gen?: Record<string, { PSPWPMNGNO: string; PSPWPNM?: string; PSSMINOVPLSCPCT: string | null }[]>;
   /** VWorld 둘레 필지 */
   parcels?: unknown[];
 };
@@ -59,10 +57,11 @@ function serve(s: Server): { asked: string[]; forms: Record<string, string>[] } 
     const u = new URL(String(input));
     if (u.hostname === 'api.vworld.kr')
       return new Response(JSON.stringify({ response: { status: 'OK', result: { featureCollection: { features: s.parcels ?? [] } } } }));
-    if (u.pathname.endsWith('selectChangeGuMapJson.jsp')) {
-      const sido = u.searchParams.get('addr')!;
-      asked.push(`gu:${sido}`);
-      return new Response(eucKr(JSON.stringify({ result: (s.sigungus?.[sido] ?? []).map((c) => ({ NSDIP_ALL_ADDR_CD: c, ADDR_NM: '이름' })) })));
+    if (u.pathname.endsWith('COHEPP00105_1_json.jsp')) {
+      // 한전처럼 앞에 줄바꿈을 달고 EUC-KR 로 — 전국이 한 번에 온다
+      const year = u.searchParams.get('year')!;
+      asked.push(`gen:${u.searchParams.get('addr')}/${year}`);
+      return new Response(eucKr(`\r\n\r\n${JSON.stringify({ result: s.gen?.[year] ?? [] })}`));
     }
     const f = formOf(String(init?.body ?? ''));
     forms.push(f);
@@ -75,11 +74,6 @@ function serve(s: Server): { asked: string[]; forms: Record<string, string>[] } 
     if (u.pathname.endsWith('COHAPP001_json.jsp')) {
       asked.push(`dist:${f.addr_jibun}`);
       return Response.json({ resultList: s.dist?.[f.addr_jibun] ?? [] });
-    }
-    if (u.pathname.endsWith('COHEPP00112_json.jsp')) {
-      const key = `${f.sido_code}${f.sigg_code}/${f.year}`;
-      asked.push(`trans:${key}`);
-      return Response.json({ resultList: s.trans?.[key] ?? [] });
     }
     return new Response('not found', { status: 404 });
   });
@@ -165,63 +159,75 @@ describe('배전 여유 줄', () => {
   });
 });
 
-describe('송전망 여유', () => {
+describe('송전망 여유 — 전국 발전 연계 지도', () => {
   it('같은 코드가 두 줄이면 작은 쪽 · 숫자가 아니면 뺀다', async () => {
     const { transmissionOf } = await load();
     const m = transmissionOf({
-      resultList: [
-        { pspwpmngno: 'X001', pssminovplscpct: '230' },
-        { pspwpmngno: 'X001', pssminovplscpct: '0' },
-        { pspwpmngno: 'X002', pssminovplscpct: null },
-        { pspwpmngno: 'X003', pssminovplscpct: '1,200' },
+      result: [
+        { PSPWPMNGNO: 'X001', PSSMINOVPLSCPCT: '230' },
+        { PSPWPMNGNO: 'X001', PSSMINOVPLSCPCT: '0' },
+        { PSPWPMNGNO: 'X002', PSSMINOVPLSCPCT: null },
+        { PSPWPMNGNO: 'X003', PSSMINOVPLSCPCT: '1,200' },
       ],
     });
     expect([...m]).toEqual([['X001', 0], ['X003', 1200]]);
+    // 「송전망 여유용량」 목록(COHEPP00112)의 꼴은 읽지 않는다 — 그 값은 전력공급 여유다
+    expect(transmissionOf({ resultList: [{ pspwpmngno: 'X001', pssminovplscpct: '400' }] }).size).toBe(0);
   });
 
-  it('지금 코드로 묻고, 필지번호가 옛 코드면 그 뒤에 생긴 구를 차례로', async () => {
-    const { transmissionCodes } = await load();
-    const codes = (sido: string, sgg: string) => transmissionCodes(sido, sgg).map((c) => c.sido + c.sigungu);
-    expect(codes('44', '131')).toEqual(['44131']);
-    expect(codes('41', '590')).toEqual(['41590', '41591', '41593', '41595', '41597']);
+  it('올해부터 거꾸로 — 처음 줄이 오는 해를 쓴다 · 전국을 한 번에(addr=all) · EUC-KR 답', async () => {
+    const { nationalTransmission } = await load();
+    const { asked } = serve({ gen: { '2025': [{ PSPWPMNGNO: 'X001', PSPWPNM: '가나', PSSMINOVPLSCPCT: '0' }] } });
+    const t = await nationalTransmission(new Date('2026-12-14T00:00:00+09:00'));
+    expect(t.year).toBe('2025');
+    expect([...t.mw]).toEqual([['X001', 0]]);
+    expect(asked).toEqual(['gen:all/2026', 'gen:all/2025']);
   });
 
-  it('올해부터 거꾸로 — 처음 줄이 오는 해를 쓴다', async () => {
-    const { transmissionIn } = await load();
-    const { asked } = serve({ trans: { '44131/2025': [{ pspwpmngno: 'X001', pssminovplscpct: '0' }] } });
-    const t = await transmissionIn('44', '131', new Date('2026-12-11T00:00:00+09:00'));
-    expect(t?.year).toBe('2025');
-    expect(asked).toEqual(['trans:44131/2026', 'trans:44131/2025']);
+  it('반나절 둔다 — 그 안의 두 번째 검토는 다시 묻지 않는다 · 지나면 다시', async () => {
+    const { nationalTransmission } = await load();
+    const { asked } = serve({ gen: { '2026': [{ PSPWPMNGNO: 'X001', PSSMINOVPLSCPCT: '5' }] } });
+    const at = new Date('2026-12-14T09:00:00+09:00');
+    await nationalTransmission(at);
+    await nationalTransmission(new Date(at.getTime() + 11 * 3600_000));
+    expect(asked).toEqual(['gen:all/2026']);
+    await nationalTransmission(new Date(at.getTime() + 13 * 3600_000));
+    expect(asked).toEqual(['gen:all/2026', 'gen:all/2026']);
   });
 
-  it('그 시군구에 없는 변전소는 같은 시도의 다른 시군구에서 — 다 찾으면 멈춘다 · 끝내 없으면 null · 코드 없는 줄은 그대로', async () => {
+  it('어느 해에도 줄이 없으면 「없음」이 아니라 못 받음 — 화면이 바뀐 것이다', async () => {
+    const { nationalTransmission, withTransmission } = await load();
+    serve({});
+    await expect(nationalTransmission(new Date('2026-12-14T00:00:00+09:00'))).rejects.toThrow(/송전망 여유 현황이 빈 답 \(2023~2026년\)/);
+    const base = { substation: '가*', transformer: '1', feeder: '나다', spareKw: 1, code: 'X001', layers: { substation: { spareKw: 1, acceptedKw: 0, limitKw: 1 }, transformer: { spareKw: 1, acceptedKw: 0, limitKw: 1 }, feeder: { spareKw: 1, acceptedKw: 0, limitKw: 1 } } };
+    await expect(withTransmission([base], new Date('2026-12-14T00:00:00+09:00'))).rejects.toThrow(/빈 답/);
+  });
+
+  it('줄마다 코드로 찾는다 — 지도에 없으면 null · 코드 없는 줄은 그대로 · 줄이 여럿이어도 한 번', async () => {
     const { withTransmission } = await load();
-    const now = new Date('2026-12-11T00:00:00+09:00');
+    const now = new Date('2026-12-14T00:00:00+09:00');
     const { asked } = serve({
-      trans: {
-        '44131/2026': [{ pspwpmngno: 'X001', pssminovplscpct: '0' }],
-        '44200/2026': [{ pspwpmngno: 'X002', pssminovplscpct: '265' }],
-      },
-      sigungus: { '44': ['131', '133', '150', '200', '230', '250', '270'] },
+      gen: { '2026': [{ PSPWPMNGNO: 'X001', PSSMINOVPLSCPCT: '0' }, { PSPWPMNGNO: 'X002', PSSMINOVPLSCPCT: '2,650' }] },
     });
     const base = { substation: '가*', transformer: '1', feeder: '나다', spareKw: 1, layers: { substation: { spareKw: 1, acceptedKw: 0, limitKw: 1 }, transformer: { spareKw: 1, acceptedKw: 0, limitKw: 1 }, feeder: { spareKw: 1, acceptedKw: 0, limitKw: 1 } } };
-    const rows = await withTransmission([{ ...base, code: 'X001' }, { ...base, code: 'X002' }, base], '44', '131', now);
-    expect(rows.map((r) => r.transmission)).toEqual([{ mw: 0, year: '2026' }, { mw: 265, year: '2026' }, undefined]);
-    // 133 · 150 · 200 · 230 (네 곳씩) 에서 다 찾아 250 · 270 은 묻지 않는다
-    expect(asked.filter((a) => a.startsWith('trans:') && a.endsWith('/2026'))).toEqual([
-      'trans:44131/2026', 'trans:44133/2026', 'trans:44150/2026', 'trans:44200/2026', 'trans:44230/2026',
-    ]);
-    const missing = await withTransmission([{ ...base, code: 'X009' }], '44', '131', now);
-    expect(missing[0].transmission).toBeNull();
+    const rows = await withTransmission([{ ...base, code: 'X001' }, { ...base, code: 'X002' }, { ...base, code: 'X009' }, base], now);
+    expect(rows.map((r) => r.transmission)).toEqual([{ mw: 0, year: '2026' }, { mw: 2650, year: '2026' }, null, undefined]);
+    expect(asked).toEqual(['gen:all/2026']);
+    // 코드 있는 줄이 없으면 묻지도 않는다
+    expect(await withTransmission([base], now)).toEqual([base]);
+    expect(asked).toEqual(['gen:all/2026']);
   });
 
-  it('크론 — 배전 줄과 송전망 목록이 둘 다 와야 된다 · 안 되면 마지막 까닭', async () => {
+  it('크론 — 배전 줄과 전국 지도가 둘 다 와야 된다 · 안 되면 마지막 까닭', async () => {
     const { probeCyber, CYBER_PROBE } = await load();
     serve({
       dist: { [CYBER_PROBE.addr.jibun]: [distRow('X001', '0')] },
-      trans: { [`${CYBER_PROBE.trans.sido}${CYBER_PROBE.trans.sigungu}/${new Date().getFullYear()}`]: [{ pspwpmngno: 'X001', pssminovplscpct: '0' }] },
+      gen: { [String(new Date().getFullYear())]: [{ PSPWPMNGNO: 'X001', PSSMINOVPLSCPCT: '0' }] },
     });
     expect(await probeCyber(1, 0)).toEqual({ rows: 2 });
+    serve({ dist: { [CYBER_PROBE.addr.jibun]: [distRow('X001', '0')] } });
+    const empty = await probeCyber(1, 0);
+    expect('error' in empty && String(empty.error)).toMatch(/빈 답/);
     vi.stubGlobal('fetch', async () => new Response('<html><title>503 Service Unavailable</title></html>', { status: 503 }));
     const r = await probeCyber(2, 0);
     expect('error' in r && String(r.error)).toMatch(/HTTP 503/);

@@ -212,11 +212,11 @@ async function registerOf(lots: Lot[]): Promise<Settled<RegisterBuilding[] | nul
  */
 async function gridOf(lots: Lot[]): Promise<Settled<GridResult>> {
   const open = await distributionOf(lots, gridNear);
-  if (open.ok) return { ok: true, value: await transmissionOf(open.value, lots[0].pnu!) };
+  if (open.ok) return { ok: true, value: await transmissionOf(open.value) };
   // 개방포털이 안 된다(2026-11-24 부터 503) — 같은 값을 한전 사이버지점에서. 그것도 안 되면 개방포털의 까닭 그대로
   const cyber = await distributionOf(lots, gridNearCyber);
   if (!cyber.ok) return open;
-  return { ok: true, value: await transmissionOf({ ...cyber.value, source: 'cyber', openError: open.error }, lots[0].pnu!) };
+  return { ok: true, value: await transmissionOf({ ...cyber.value, source: 'cyber', openError: open.error }) };
 }
 
 /** 배전 여유 — 대표 필지(그 번지 → 둘레 → 동), 대표의 번지 기록이 없으면 다른 필지의 제 번지 기록이 먼저 */
@@ -233,13 +233,12 @@ async function distributionOf(lots: Lot[], near: typeof gridNear): Promise<Settl
 }
 
 /**
- * 줄마다 그 변전소의 송전망 여유(한전 사이버지점 · 154kV 연계 기준)를 붙인다 — 시군구는 대표 필지의 것. 못 받아도 배전 판정은 그대로라
+ * 줄마다 그 변전소의 송전망 여유(한전 사이버지점의 전국 발전 연계 지도 · 154kV 연계 기준)를 붙인다. 못 받아도 배전 판정은 그대로라
  * 까닭만 남긴다(2026-12-11 사용자 「송전망 여유 0MW 면 조건부 — 막지 않음」 · 판정 lib/solar/rules judgeGrid).
  */
-async function transmissionOf(result: GridResult, pnu: string): Promise<GridResult> {
-  const parts = parsePnu(pnu);
-  if (!parts || !result.rows.length) return result;
-  const t = await settle(onceMoreOnTimeout(() => withTransmission(result.rows, parts.sido, parts.sigungu)));
+async function transmissionOf(result: GridResult): Promise<GridResult> {
+  if (!result.rows.length) return result;
+  const t = await settle(onceMoreOnTimeout(() => withTransmission(result.rows)));
   return t.ok ? { ...result, rows: t.value } : { ...result, transmissionError: t.error };
 }
 

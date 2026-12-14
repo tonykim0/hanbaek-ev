@@ -67,9 +67,9 @@ describe('gridCheckOf — 사이버지점 · 송전망', () => {
     expect(c.source?.name).toMatch(/개방포털.*사이버지점 · 송전망/);
   });
 
-  it('같은 시도의 목록에 없으면 그렇다고 · 못 받았으면 그 까닭 — 판정은 배전으로만', () => {
+  it('전국 지도에 없으면 그렇다고 · 못 받았으면 그 까닭 — 판정은 배전으로만', () => {
     expect(gridCheckOf(gridViewOf({ rows: [row(null)], via: null }, 100, '44'), null, '44').facts).toEqual([
-      { label: '송전망 여유', value: '가* 변전소 — 같은 시도의 한전 송전망 자료에 없음' },
+      { label: '송전망 여유', value: '가* 변전소 — 전국 한전 송전망 여유 자료에 없음' },
     ]);
     const failed = gridCheckOf(gridViewOf({ rows: [row()], via: null, transmissionError: '[한전 사이버지점] 응답 없음 (10초)' }, 100, '44'), null, '44');
     expect(failed.status).toBe('ok');
