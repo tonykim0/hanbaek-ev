@@ -45,17 +45,20 @@ const row = (t?: GridRow['transmission']): GridRow => {
   return { substation: '가*', transformer: '1', feeder: '나다', spareKw: 500, layers: { substation: l(500), transformer: l(500), feeder: l(500) }, code: 'X001', ...(t === undefined ? {} : { transmission: t }) };
 };
 
+/** 판정에 쓴 줄의 배전망 여유 — 셋 중 가장 작은 여유(row 는 셋 다 500) */
+const DIST = { label: '배전망 여유', value: '가* 변전소 · 나다 선로 500kW (22.9kV 연계 기준)' };
+
 describe('gridCheckOf — 사이버지점 · 송전망', () => {
   it('개방포털이 안 돼 사이버지점에서 받았으면 그 말 뒤에 개방포털의 까닭(머리 「[한전] 」은 뗀다 · 괄호를 겹치지 않는다) · 출처도 사이버지점', () => {
     const view = gridViewOf({ rows: [row()], via: null, source: 'cyber', openError: '[한전] HTTP 503 Service Temporarily Unavailable' }, 100, '44');
     expect(view.source).toBe('cyber');
     const c = gridCheckOf(view, null, '44');
     expect(c.status).toBe('ok');
-    expect(c.facts).toEqual([{ label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 HTTP 503 Service Temporarily Unavailable' }]);
+    expect(c.facts).toEqual([DIST, { label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 HTTP 503 Service Temporarily Unavailable' }]);
     const timedOut = gridCheckOf(gridViewOf({ rows: [row()], via: null, source: 'cyber', openError: '[한전] 응답 없음 (10초)' }, 100, '44'), null, '44');
-    expect(timedOut.facts).toEqual([{ label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 응답 없음 (10초)' }]);
+    expect(timedOut.facts).toEqual([DIST, { label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 응답 없음 (10초)' }]);
     const bare = gridCheckOf(gridViewOf({ rows: [row()], via: null, source: 'cyber' }, 100, '44'), null, '44');
-    expect(bare.facts).toEqual([{ label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 안 됨' }]);
+    expect(bare.facts).toEqual([DIST, { label: '한전 자료', value: '한전 사이버지점에서 받음 — 개방포털 안 됨' }]);
     expect(c.source?.name).toMatch(/^한전 사이버지점/);
   });
 
@@ -63,16 +66,47 @@ describe('gridCheckOf — 사이버지점 · 송전망', () => {
     const c = gridCheckOf(gridViewOf({ rows: [row({ mw: 0, year: '2025' })], via: null }, 100, '44'), null, '44');
     expect(c.status).toBe('conditional');
     expect(c.summary).toBe('송전망 여유 0MW(154kV 연계 기준) — 22.9kV 연계 가능 여부는 한전 확인');
-    expect(c.facts).toEqual([{ label: '송전망 여유', value: '가* 변전소 0MW (154kV 연계 기준 · 2025년 자료)' }]);
+    // 결론 줄이 송전망의 말이어도 배전망 여유는 사실 줄에 짝으로 선다(2026-12-14 「송전망여유는 나오는데 배전망은 안나와」)
+    expect(c.facts).toEqual([DIST, { label: '송전망 여유', value: '가* 변전소 0MW (154kV 연계 기준 · 2025년 자료)' }]);
     expect(c.source?.name).toMatch(/개방포털.*사이버지점 · 송전망/);
   });
 
   it('전국 지도에 없으면 그렇다고 · 못 받았으면 그 까닭 — 판정은 배전으로만', () => {
     expect(gridCheckOf(gridViewOf({ rows: [row(null)], via: null }, 100, '44'), null, '44').facts).toEqual([
+      DIST,
       { label: '송전망 여유', value: '가* 변전소 — 전국 한전 송전망 여유 자료에 없음' },
     ]);
     const failed = gridCheckOf(gridViewOf({ rows: [row()], via: null, transmissionError: '[한전 사이버지점] 응답 없음 (10초)' }, 100, '44'), null, '44');
     expect(failed.status).toBe('ok');
-    expect(failed.facts).toEqual([{ label: '송전망 여유', value: '못 받음 — 응답 없음 (10초)' }]);
+    expect(failed.facts).toEqual([DIST, { label: '송전망 여유', value: '못 받음 — 응답 없음 (10초)' }]);
+  });
+});
+
+describe('gridCheckOf — 배전망 여유 (2026-12-14 「부지검토내용에 송전망여유는 나오는데 배전망은 안나와」)', () => {
+  const at = (spares: [number, number, number], rest: Partial<GridRow> = {}): GridRow => {
+    const l = (v: number) => ({ spareKw: v, acceptedKw: 0, limitKw: null });
+    return { substation: '가*', transformer: '1', feeder: '나다', spareKw: Math.min(...spares), layers: { substation: l(spares[0]), transformer: l(spares[1]), feeder: l(spares[2]) }, ...rest };
+  };
+
+  it('셋 중 가장 작은 여유 · 여유가 0 밑이면 0 — 결론 줄이 배전의 말이어도 선다', () => {
+    const c = gridCheckOf(gridViewOf({ rows: [at([90_000, 20_000, 3_000])], via: null }, 100, '44'), null, '44');
+    expect(c.summary).toBe('여유 3,000kW — 배전선로 기준');
+    expect(c.facts).toEqual([{ label: '배전망 여유', value: '가* 변전소 · 나다 선로 3,000kW (22.9kV 연계 기준)' }]);
+    const full = gridCheckOf(gridViewOf({ rows: [at([90_000, 20_000, -50])], via: null }, 100, '44'), null, '44');
+    expect(full.summary).toBe('배전선로 여유 0 — 선로 보강 뒤 접속 (보강비는 사업자가 쓰는 만큼 부담)');
+    expect(full.facts?.[0]).toEqual({ label: '배전망 여유', value: '가* 변전소 · 나다 선로 0kW (22.9kV 연계 기준)' });
+  });
+
+  it('지역 사정이 결론 줄을 차지해도 배전망 여유는 사실 줄에', () => {
+    const c = gridCheckOf(gridViewOf({ rows: [at([90_000, 20_000, 3_000])], via: null }, 100, '50'), null, '50');
+    expect(c.status).toBe('conditional');
+    expect(c.facts?.map((f) => f.label)).toEqual(['배전망 여유']);
+  });
+
+  it('여러 줄이면 판정에 쓴 줄(가장 여유 있는 줄) · 여유를 모르는 줄뿐이면 적지 않는다', () => {
+    const two = gridCheckOf(gridViewOf({ rows: [at([90_000, 20_000, 100]), at([90_000, 20_000, 700], { feeder: '라마' })], via: null }, 100, '44'), null, '44');
+    expect(two.facts?.[0].value).toBe('가* 변전소 · 라마 선로 700kW (22.9kV 연계 기준)');
+    const unknown = { ...at([90_000, 20_000, 3_000]), spareKw: null };
+    expect(gridCheckOf(gridViewOf({ rows: [unknown], via: null }, 100, '44'), null, '44').facts).toEqual([]);
   });
 });

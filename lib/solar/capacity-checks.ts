@@ -94,10 +94,12 @@ export function gridCheckOf(view: GridView | null, error: string | null, sido: s
     title: '계통 연계',
     status: j.level,
     summary: view && rows.length === 0 ? '한전 기록 없음 — 이 번지·둘레 150m·같은 동 모두' : j.why,
+    // 사실 줄 차례 — 배전망 · 송전망 여유(값) → 어디서 받았나
     facts: [
       ...(error ? [{ label: '한전 자료', value: error }] : []),
-      ...(view?.source === 'cyber' ? [{ label: '한전 자료', value: cyberNote(view.openError) }] : []),
+      ...distributionFacts(best === null ? null : rows[best]),
       ...transmissionFacts(view, best === null ? null : rows[best]),
+      ...(view?.source === 'cyber' ? [{ label: '한전 자료', value: cyberNote(view.openError) }] : []),
     ],
     source: view?.source === 'cyber' ? SRC_CYBER : view && rows.some((r) => r.transmission !== undefined) ? SRC_BOTH : SRC_KEPCO,
   };
@@ -110,6 +112,16 @@ export function gridCheckOf(view: GridView | null, error: string | null, sido: s
 function cyberNote(openError: string | undefined): string {
   const why = openError?.replace(/^\[[^\]]*\]\s*/, '').slice(0, 60);
   return `한전 사이버지점에서 받음 — 개방포털 ${why || '안 됨'}`;
+}
+
+/**
+ * 배전망 여유의 사실 한 줄 — 판정에 쓴 줄(22.9kV 배전 연계 · 변전소 · 주변압기 · 배전선로 셋 중 가장 작은 여유가 그 줄의 여유). 송전망 여유와 짝으로
+ * 늘 선다(2026-12-14 사용자 「부지검토내용에 송전망여유는 나오는데 배전망은 안나와」 — 송전망 여유가 0 이거나 지역 사정이 있으면 결론 줄이 그 말로
+ * 바뀌어 배전 여유는 막대에만 있었고, 막대가 없는 자리 — 현장 상세의 옛 검토 모습 — 에서는 아예 안 보였다). 여유가 0 밑이면 0 이다(막대와 같다).
+ */
+function distributionFacts(row: GridRow | null): { label: string; value: string }[] {
+  if (!row || row.spareKw === null) return [];
+  return [{ label: '배전망 여유', value: `${row.substation} 변전소 · ${row.feeder} 선로 ${Math.max(0, row.spareKw).toLocaleString()}kW (22.9kV 연계 기준)` }];
 }
 
 /**
