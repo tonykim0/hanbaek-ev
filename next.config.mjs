@@ -60,6 +60,8 @@ const nextConfig = {
       '/api/agit/publish': ['./node_modules/@sparticuz/chromium/bin/**', './lib/agit/purchase-template.xlsx'],
       /* 아지트 계정 연결 — 서버 브라우저가 로그인 화면에 넣어 본다 */
       '/api/agit/account': ['./node_modules/@sparticuz/chromium/bin/**'],
+      /* 태양광 발전시간 — 지역 실적 · 보정표 · PVGIS 표를 파일로 읽는다(lib/pv-yield/load · import 하지 않아 추적에서 빠진다) */
+      '/api/solar/yield': ['./data/pv/**'],
     },
   },
   async redirects() {

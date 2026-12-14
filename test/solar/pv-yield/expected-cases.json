@@ -1,0 +1,4888 @@
+{
+ "noon_incidence": [
+  {
+   "lat": 35.16,
+   "tilt": 12,
+   "azimuth": 0,
+   "equinox_incidence": 23.2,
+   "summer_incidence": 0.3,
+   "winter_incidence": 46.6,
+   "equinox_sun_altitude": 54.8,
+   "summer_sun_altitude": 78.3,
+   "winter_sun_altitude": 31.4
+  },
+  {
+   "lat": 35.16,
+   "tilt": 12,
+   "azimuth": -90,
+   "equinox_incidence": 36.9,
+   "summer_incidence": 16.7,
+   "winter_incidence": 59.4,
+   "equinox_sun_altitude": 54.8,
+   "summer_sun_altitude": 78.3,
+   "winter_sun_altitude": 31.4
+  },
+  {
+   "lat": 35.16,
+   "tilt": 12,
+   "azimuth": 45,
+   "equinox_incidence": 27.8,
+   "summer_incidence": 9.0,
+   "winter_incidence": 50.6,
+   "equinox_sun_altitude": 54.8,
+   "summer_sun_altitude": 78.3,
+   "winter_sun_altitude": 31.4
+  },
+  {
+   "lat": 35.16,
+   "tilt": 12,
+   "azimuth": 180,
+   "equinox_incidence": 47.2,
+   "summer_incidence": 23.7,
+   "winter_incidence": 70.6,
+   "equinox_sun_altitude": 54.8,
+   "summer_sun_altitude": 78.3,
+   "winter_sun_altitude": 31.4
+  },
+  {
+   "lat": 35.16,
+   "tilt": 30,
+   "azimuth": 0,
+   "equinox_incidence": 5.2,
+   "summer_incidence": 18.3,
+   "winter_incidence": 28.6,
+   "equinox_sun_altitude": 54.8,
+   "summer_sun_altitude": 78.3,
+   "winter_sun_altitude": 31.4
+  },
+  {
+   "lat": 37.57,
+   "tilt": 12,
+   "azimuth": 0,
+   "equinox_incidence": 25.6,
+   "summer_incidence": 2.1,
+   "winter_incidence": 49.0,
+   "equinox_sun_altitude": 52.4,
+   "summer_sun_altitude": 75.9,
+   "winter_sun_altitude": 29.0
+  },
+  {
+   "lat": 33.4,
+   "tilt": 12,
+   "azimuth": -45,
+   "equinox_incidence": 26.2,
+   "summer_incidence": 8.6,
+   "winter_incidence": 48.8,
+   "equinox_sun_altitude": 56.6,
+   "summer_sun_altitude": 80.0,
+   "winter_sun_altitude": 33.2
+  },
+  {
+   "lat": 36.35,
+   "tilt": 12,
+   "azimuth": 90,
+   "equinox_incidence": 38.0,
+   "summer_incidence": 17.6,
+   "winter_incidence": 60.5,
+   "equinox_sun_altitude": 53.6,
+   "summer_sun_altitude": 77.1,
+   "winter_sun_altitude": 30.2
+  },
+  {
+   "lat": 37.57,
+   "tilt": 0,
+   "azimuth": 0,
+   "equinox_incidence": 37.6,
+   "summer_incidence": 14.1,
+   "winter_incidence": 61.0,
+   "equinox_sun_altitude": 52.4,
+   "summer_sun_altitude": 75.9,
+   "winter_sun_altitude": 29.0
+  }
+ ],
+ "generation": [
+  {
+   "sido": "광주",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": 0,
+   "mode": "design",
+   "h_base": 3.396,
+   "factor": 0.9838,
+   "hours_per_day": 3.34,
+   "conservative_hours_per_day": 2.97,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "광주",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": -90,
+   "mode": "design",
+   "h_base": 3.396,
+   "factor": 0.8858,
+   "hours_per_day": 3.01,
+   "conservative_hours_per_day": 2.67,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "광주",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": 45,
+   "mode": "design",
+   "h_base": 3.396,
+   "factor": 0.957,
+   "hours_per_day": 3.25,
+   "conservative_hours_per_day": 2.89,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "광주",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": -180,
+   "mode": "design",
+   "h_base": 3.396,
+   "factor": 0.7798,
+   "hours_per_day": 2.65,
+   "conservative_hours_per_day": 2.35,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "서울",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": 0,
+   "mode": "design",
+   "h_base": 3.502,
+   "factor": 0.9806,
+   "hours_per_day": 3.43,
+   "conservative_hours_per_day": 3.05,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "제주",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": -45,
+   "mode": "design",
+   "h_base": 3.301,
+   "factor": 0.9651,
+   "hours_per_day": 3.19,
+   "conservative_hours_per_day": 2.83,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "경북",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": 90,
+   "mode": "design",
+   "h_base": 3.604,
+   "factor": 0.8703,
+   "hours_per_day": 3.14,
+   "conservative_hours_per_day": 2.79,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "전남",
+   "sigungu": null,
+   "tilt": 12,
+   "azimuth": 0,
+   "mode": "design",
+   "h_base": 3.721,
+   "factor": 0.9847,
+   "hours_per_day": 3.66,
+   "conservative_hours_per_day": 3.26,
+   "tolerance_pct": 3
+  },
+  {
+   "sido": "전남",
+   "sigungu": "신안군",
+   "tilt": 12,
+   "azimuth": 0,
+   "mode": "design",
+   "h_base": 3.893,
+   "factor": 0.9847,
+   "hours_per_day": 3.83,
+   "conservative_hours_per_day": 3.41,
+   "tolerance_pct": 3
+  }
+ ],
+ "national_12deg_by_azimuth_design": {
+  "N": 2.78,
+  "NE": 2.9,
+  "E": 3.18,
+  "SE": 3.43,
+  "S": 3.54,
+  "SW": 3.44,
+  "W": 3.18,
+  "NW": 2.91
+ },
+ "properties": {
+  "national_weighted_h15_south_design": 3.6,
+  "conservative_factor": 0.8889,
+  "F_15_0": 1.0,
+  "tilt0_azimuth_independent": true,
+  "symmetry_max_diff_pct": 5,
+  "monthly_dayweighted_mean_equals_annual": true,
+  "default_install_type": [
+   [
+    12,
+    0,
+    "roof_parallel"
+   ],
+   [
+    12,
+    -45,
+    "roof_parallel"
+   ],
+   [
+    12,
+    90,
+    "roof_leveled"
+   ],
+   [
+    12,
+    180,
+    "roof_leveled"
+   ],
+   [
+    3,
+    0,
+    "roof_leveled"
+   ]
+  ],
+  "invalid_inputs": [
+   {
+    "install": "roof_tilted",
+    "tilt": 21,
+    "post": 0.7,
+    "roof_azimuth": 0
+   },
+   {
+    "install": "roof_tilted",
+    "tilt": 20,
+    "post": 0.69,
+    "roof_azimuth": 0
+   },
+   {
+    "install": "roof_parallel",
+    "tilt": 12,
+    "post": 0.7,
+    "roof_azimuth": 90
+   },
+   {
+    "install": "roof_tilted",
+    "tilt": 15,
+    "post": 0.7,
+    "roof_azimuth": -90
+   },
+   {
+    "install": "roof_leveled",
+    "tilt": 15,
+    "post": 0.7,
+    "roof_azimuth": 180,
+    "roof_pitch": 12,
+    "platform_slope": 14,
+    "note": "가대 기울기 > 지붕 경사"
+   }
+  ],
+  "valid_min_post": 0.7,
+  "top_height_check": [
+   {
+    "install": "roof_leveled",
+    "max_top_height": 1.98,
+    "expected": "OK"
+   },
+   {
+    "install": "roof_leveled",
+    "max_top_height": 4.08,
+    "expected": "WARN",
+    "reason": "작업발판 필요(ALLOW_WORK_PLATFORM)"
+   },
+   {
+    "install": "roof_leveled",
+    "max_top_height": 5.2,
+    "expected": "INVALID"
+   }
+  ],
+  "acquisition_mode": {
+   "tilt_30": "WARN MAX_TILT, computed",
+   "tilt_41": "INVALID",
+   "design_mode_tilt_30": "INVALID"
+  }
+ },
+ "recommend_design": [
+  {
+   "region": "대전",
+   "region_level": "sido-avg",
+   "lat": 36.35,
+   "h_base": 3.459,
+   "azimuth": 0,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "C",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.4,
+   "expected_status": "OK",
+   "expected_type": "인삼밭형",
+   "expected_install": "roof_tilted",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.6,
+   "expected_capacity_ratio": 0.836,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_tilted",
+    "tilt": 20,
+    "albedo": 0.6,
+    "hours": 3.69,
+    "capacity_ratio": 0.836,
+    "note": "체크 시 결과"
+   }
+  },
+  {
+   "region": "전북",
+   "region_level": "sido",
+   "lat": 35.75,
+   "h_base": 3.784,
+   "azimuth": 0,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "S",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.73,
+   "expected_status": "OK",
+   "expected_type": "평행형",
+   "expected_install": "roof_parallel",
+   "expected_tilt": 12,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.73,
+   "expected_capacity_ratio": 1.0,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_parallel",
+    "tilt": 12,
+    "albedo": 0.6,
+    "hours": 3.73,
+    "capacity_ratio": 1.0,
+    "note": "체크 시 결과"
+   }
+  },
+  {
+   "region": "부산",
+   "region_level": "sido",
+   "lat": 35.18,
+   "h_base": 3.643,
+   "azimuth": 0,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "S",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.58,
+   "expected_status": "OK",
+   "expected_type": "인삼밭형",
+   "expected_install": "roof_tilted",
+   "expected_tilt": 15,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.67,
+   "expected_capacity_ratio": 0.932,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_tilted",
+    "tilt": 15,
+    "albedo": 0.6,
+    "hours": 3.7,
+    "capacity_ratio": 0.932,
+    "note": "체크 시 결과"
+   }
+  },
+  {
+   "region": "인천",
+   "region_level": "sido",
+   "lat": 37.55,
+   "h_base": 3.351,
+   "azimuth": 0,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "N",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.29,
+   "expected_status": "SHORT",
+   "expected_type": "인삼밭형",
+   "expected_install": "roof_tilted",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.51,
+   "expected_capacity_ratio": 0.828,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "인삼밭형은 삼각대라 포스트만 올리는 보완안 없음(v2.3a)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "SHORT",
+    "install": "roof_tilted",
+    "tilt": 20,
+    "albedo": 0.6,
+    "hours": 3.59,
+    "capacity_ratio": 0.828,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "경기북부",
+   "region_level": "subregion",
+   "lat": 37.85,
+   "h_base": 3.257,
+   "azimuth": 0,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "N",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.2,
+   "expected_status": "SHORT",
+   "expected_type": "인삼밭형",
+   "expected_install": "roof_tilted",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.41,
+   "expected_capacity_ratio": 0.828,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "인삼밭형은 삼각대라 포스트만 올리는 보완안 없음(v2.3a)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "SHORT",
+    "install": "roof_tilted",
+    "tilt": 20,
+    "albedo": 0.6,
+    "hours": 3.49,
+    "capacity_ratio": 0.828,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "광주",
+   "region_level": "sido",
+   "lat": 35.16,
+   "h_base": 3.396,
+   "azimuth": -45,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "S",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.25,
+   "expected_status": "SHORT",
+   "expected_type": "인삼밭형",
+   "expected_install": "roof_tilted",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": -45,
+   "expected_hours": 3.4,
+   "expected_capacity_ratio": 0.809,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "인삼밭형은 삼각대라 포스트만 올리는 보완안 없음(v2.3a)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "SHORT",
+    "install": "roof_tilted",
+    "tilt": 20,
+    "albedo": 0.6,
+    "hours": 3.51,
+    "capacity_ratio": 0.809,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "서울",
+   "region_level": "sido",
+   "lat": 37.57,
+   "h_base": 3.502,
+   "azimuth": 45,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "N",
+   "post_height_m": 0.7,
+   "expected_base_type": "평행형",
+   "expected_base_hours": 3.34,
+   "expected_status": "SHORT",
+   "expected_type": "인삼밭형",
+   "expected_install": "roof_tilted",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 45,
+   "expected_hours": 3.53,
+   "expected_capacity_ratio": 0.796,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": true,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_tilted",
+    "tilt": 20,
+    "albedo": 0.6,
+    "hours": 3.65,
+    "capacity_ratio": 0.796,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "대전",
+   "region_level": "sido-avg",
+   "lat": 36.35,
+   "h_base": 3.459,
+   "azimuth": 180,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "C",
+   "post_height_m": 0.7,
+   "expected_base_type": "수평 가대형",
+   "expected_base_hours": 3.62,
+   "expected_status": "OK",
+   "expected_type": "수평 가대형",
+   "expected_install": "roof_leveled",
+   "expected_tilt": 15,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.62,
+   "expected_capacity_ratio": 0.61,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_leveled",
+    "tilt": 15,
+    "albedo": 0.6,
+    "hours": 3.81,
+    "capacity_ratio": 0.61,
+    "note": "체크 시 결과"
+   }
+  },
+  {
+   "region": "경기북부",
+   "region_level": "subregion",
+   "lat": 37.85,
+   "h_base": 3.257,
+   "azimuth": 180,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "N",
+   "post_height_m": 0.7,
+   "expected_base_type": "수평 가대형",
+   "expected_base_hours": 3.42,
+   "expected_status": "SHORT",
+   "expected_type": "수평 가대형",
+   "expected_install": "roof_leveled",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.53,
+   "expected_capacity_ratio": 0.529,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_leveled",
+    "tilt": 15,
+    "albedo": 0.6,
+    "hours": 3.61,
+    "capacity_ratio": 0.592,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "광주",
+   "region_level": "sido",
+   "lat": 35.16,
+   "h_base": 3.396,
+   "azimuth": -90,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "S",
+   "post_height_m": 0.7,
+   "expected_base_type": "수평 가대형",
+   "expected_base_hours": 3.55,
+   "expected_status": "OK",
+   "expected_type": "수평 가대형",
+   "expected_install": "roof_leveled",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.65,
+   "expected_capacity_ratio": 0.564,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_leveled",
+    "tilt": 15,
+    "albedo": 0.6,
+    "hours": 3.73,
+    "capacity_ratio": 0.624,
+    "note": "체크 시 결과"
+   }
+  },
+  {
+   "region": "제주",
+   "region_level": "sido",
+   "lat": 33.4,
+   "h_base": 3.301,
+   "azimuth": 90,
+   "site": "roof",
+   "roof_pitch": 12,
+   "max_tilt": 20,
+   "band": "J",
+   "post_height_m": 0.7,
+   "expected_base_type": "수평 가대형",
+   "expected_base_hours": 3.45,
+   "expected_status": "SHORT",
+   "expected_type": "수평 가대형",
+   "expected_install": "roof_leveled",
+   "expected_tilt": 20,
+   "expected_albedo": 0.3,
+   "expected_post_h": 0.7,
+   "expected_face": 0,
+   "expected_hours": 3.52,
+   "expected_capacity_ratio": 0.586,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "white_roof": false,
+   "expected_checked": {
+    "input": {
+     "white_roof": true
+    },
+    "status": "OK",
+    "install": "roof_leveled",
+    "tilt": 15,
+    "albedo": 0.6,
+    "hours": 3.62,
+    "capacity_ratio": 0.644,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "경기남부",
+   "region_level": "subregion",
+   "lat": 37.2,
+   "h_base": 3.439,
+   "azimuth": 0,
+   "site": "ground",
+   "roof_pitch": null,
+   "max_tilt": 20,
+   "band": "N",
+   "post_height_m": 1.0,
+   "expected_base_type": "지상형",
+   "expected_base_hours": 3.55,
+   "expected_status": "OK",
+   "expected_type": "지상형",
+   "expected_install": "ground",
+   "expected_tilt": 20,
+   "expected_albedo": 0.2,
+   "expected_post_h": 1.0,
+   "expected_face": 0,
+   "expected_hours": 3.66,
+   "expected_capacity_ratio": 0.541,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "gravel": false,
+   "expected_checked": {
+    "input": {
+     "gravel": true
+    },
+    "status": "OK",
+    "install": "ground",
+    "tilt": 15,
+    "albedo": 0.3,
+    "hours": 3.62,
+    "capacity_ratio": 0.605,
+    "note": "체크 시 결과"
+   }
+  },
+  {
+   "region": "제주",
+   "region_level": "sido",
+   "lat": 33.4,
+   "h_base": 3.301,
+   "azimuth": 0,
+   "site": "ground",
+   "roof_pitch": null,
+   "max_tilt": 20,
+   "band": "J",
+   "post_height_m": 1.0,
+   "expected_base_type": "지상형",
+   "expected_base_hours": 3.39,
+   "expected_status": "SHORT",
+   "expected_type": "지상형",
+   "expected_install": "ground",
+   "expected_tilt": 20,
+   "expected_albedo": 0.2,
+   "expected_post_h": 1.0,
+   "expected_face": 0,
+   "expected_hours": 3.45,
+   "expected_capacity_ratio": 0.599,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "gravel": false,
+   "expected_checked": {
+    "input": {
+     "gravel": true
+    },
+    "status": "SHORT",
+    "install": "ground",
+    "tilt": 20,
+    "albedo": 0.3,
+    "hours": 3.52,
+    "capacity_ratio": 0.599,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  },
+  {
+   "region": "광주",
+   "region_level": "sido",
+   "lat": 35.16,
+   "h_base": 3.396,
+   "azimuth": 0,
+   "site": "ground",
+   "roof_pitch": null,
+   "max_tilt": 20,
+   "band": "S",
+   "post_height_m": 1.0,
+   "expected_base_type": "지상형",
+   "expected_base_hours": 3.5,
+   "expected_status": "SHORT",
+   "expected_type": "지상형",
+   "expected_install": "ground",
+   "expected_tilt": 20,
+   "expected_albedo": 0.2,
+   "expected_post_h": 1.0,
+   "expected_face": 0,
+   "expected_hours": 3.58,
+   "expected_capacity_ratio": 0.577,
+   "tolerance_hours": 0.03,
+   "skip_local_rules": false,
+   "note": "도형 없음: 수평 가대형은 가대 수평(완경사 탐색 안 함)",
+   "gravel": false,
+   "expected_checked": {
+    "input": {
+     "gravel": true
+    },
+    "status": "OK",
+    "install": "ground",
+    "tilt": 20,
+    "albedo": 0.3,
+    "hours": 3.66,
+    "capacity_ratio": 0.577,
+    "note": "체크 안 함 + SHORT이면 이 값이 checkedHint로도 나와야 함"
+   }
+  }
+ ],
+ "install_factor": [
+  {
+   "band": "C",
+   "install": "roof",
+   "azimuth": 0,
+   "tilt": 20,
+   "albedo": 0.3,
+   "bifacial": true,
+   "expected": 1.0208,
+   "tol": 0.0005
+  },
+  {
+   "band": "C",
+   "install": "roof",
+   "azimuth": 0,
+   "tilt": 12,
+   "albedo": 0.3,
+   "bifacial": true,
+   "expected": 1.0011,
+   "tol": 0.0005,
+   "note": "모듈 간격 10mm (gcr 0.995)"
+  },
+  {
+   "band": "C",
+   "install": "roof",
+   "azimuth": 0,
+   "tilt": 12,
+   "albedo": 0.3,
+   "bifacial": false,
+   "expected": 1.0,
+   "tol": 0.0005
+  },
+  {
+   "band": "C",
+   "install": "ground",
+   "azimuth": 0,
+   "tilt": 12,
+   "albedo": 0.2,
+   "bifacial": true,
+   "expected": 1.028,
+   "tol": 0.0005,
+   "note": "10°와 15° 사이 선형보간"
+  },
+  {
+   "band": "S",
+   "install": "roof",
+   "azimuth": -45,
+   "tilt": 20,
+   "albedo": 0.6,
+   "bifacial": true,
+   "expected": 1.0671,
+   "tol": 0.0005
+  },
+  {
+   "band": "C",
+   "install": "leveled",
+   "azimuth": 0,
+   "tilt": 15,
+   "albedo": 0.3,
+   "bifacial": true,
+   "expected": 1.0504,
+   "tol": 0.0005
+  },
+  {
+   "band": "C",
+   "install": "leveled",
+   "azimuth": -45,
+   "tilt": 15,
+   "albedo": 0.3,
+   "bifacial": true,
+   "expected": 1.0736,
+   "tol": 0.0005
+  },
+  {
+   "band": "N",
+   "install": "leveled",
+   "azimuth": 0,
+   "tilt": 17.5,
+   "albedo": 0.6,
+   "bifacial": true,
+   "expected": 1.1182,
+   "tol": 0.0005,
+   "note": "15°·20° 선형보간"
+  },
+  {
+   "band": "C",
+   "install": "roof",
+   "azimuth": 0,
+   "tilt": 12,
+   "albedo": 0.3,
+   "bifacial": true,
+   "post_h": 0.7,
+   "height_class": "roof",
+   "platform_slope": 0,
+   "expected": 1.0008,
+   "tol": 0.0005,
+   "note": "평행형 0.7m"
+  },
+  {
+   "band": "C",
+   "install": "roof",
+   "azimuth": 0,
+   "tilt": 20,
+   "albedo": 0.3,
+   "bifacial": true,
+   "post_h": 0.7,
+   "height_class": "roof",
+   "platform_slope": 0,
+   "expected": 1.0172,
+   "tol": 0.0005
+  },
+  {
+   "band": "C",
+   "install": "roof",
+   "azimuth": 0,
+   "tilt": 12,
+   "albedo": 0.3,
+   "bifacial": true,
+   "post_h": 1.2,
+   "height_class": "roof",
+   "platform_slope": 0,
+   "expected": 1.0013,
+   "tol": 0.0005,
+   "note": "평행형 1.2m (포스트 높이 보정 보간). 인삼밭형은 앞 포스트 0.7m 고정"
+  },
+  {
+   "band": "C",
+   "install": "leveled",
+   "azimuth": 0,
+   "tilt": 15,
+   "albedo": 0.3,
+   "bifacial": true,
+   "post_h": 0.7,
+   "height_class": "leveled_flat",
+   "platform_slope": 0,
+   "expected": 1.0433,
+   "tol": 0.0005,
+   "note": "평지붕"
+  },
+  {
+   "band": "C",
+   "install": "leveled",
+   "azimuth": 0,
+   "tilt": 15,
+   "albedo": 0.3,
+   "bifacial": true,
+   "post_h": 0.7,
+   "height_class": "leveled_sloped",
+   "platform_slope": 0,
+   "expected": 1.0475,
+   "tol": 0.0005,
+   "note": "경사지붕 위 수평 가대"
+  },
+  {
+   "band": "C",
+   "install": "ground",
+   "azimuth": 0,
+   "tilt": 15,
+   "albedo": 0.2,
+   "bifacial": true,
+   "post_h": 0.7,
+   "height_class": "ground",
+   "platform_slope": 0,
+   "expected": 1.0256,
+   "tol": 0.0005
+  },
+  {
+   "band": "C",
+   "install": "leveled",
+   "azimuth": 0,
+   "tilt": 10,
+   "albedo": 0.3,
+   "bifacial": true,
+   "post_h": 0.7,
+   "height_class": "leveled_sloped",
+   "platform_slope": 10,
+   "expected": 1.0828,
+   "tol": 0.0005,
+   "note": "완경사 가대 10°",
+   "expected_pitch_m": 5.77,
+   "expected_gcr": 0.395
+  }
+ ],
+ "geometry": [
+  {
+   "case": "roof_tilted",
+   "roof_pitch": 12,
+   "post": 1.0,
+   "module_length": 2.28,
+   "tilt": 20,
+   "expected_top_height": 1.324,
+   "tol": 0.005
+  },
+  {
+   "case": "flat_roof",
+   "post": 1.0,
+   "module_length": 2.28,
+   "tilt": 20,
+   "expected_top_height": 1.78,
+   "tol": 0.005
+  },
+  {
+   "case": "ground",
+   "post": 1.0,
+   "module_length": 4.56,
+   "tilt": 20,
+   "expected_top_height": 2.56,
+   "tol": 0.005
+  },
+  {
+   "case": "max_tilt_roof_tilted",
+   "roof_pitch": 12,
+   "post": 1.0,
+   "module_length": 2.28,
+   "max_height": 2.0,
+   "expected_max_tilt": 37.4,
+   "tol": 0.2
+  },
+  {
+   "case": "max_tilt_roof_tilted",
+   "roof_pitch": 12,
+   "post": 0.7,
+   "module_length": 2.28,
+   "max_height": 2.0,
+   "expected_max_tilt": 45.8,
+   "tol": 0.2
+  },
+  {
+   "case": "row_pitch_roof",
+   "lat": 36.0,
+   "roof_pitch": 12,
+   "module_length": 2.28,
+   "tilt": 20,
+   "expected_pitch_on_roof": 2.72,
+   "tol": 0.01
+  },
+  {
+   "case": "row_pitch_roof",
+   "lat": 36.0,
+   "roof_pitch": 12,
+   "module_length": 2.28,
+   "tilt": 15,
+   "expected_pitch_on_roof": 2.45,
+   "tol": 0.01
+  },
+  {
+   "case": "leveled_dwork",
+   "roof_pitch": 12,
+   "post": 0.7,
+   "module_length": 2.28,
+   "tilt": 15,
+   "height_limit": 2.0,
+   "expected_depth": 3.34,
+   "tol": 0.05
+  },
+  {
+   "case": "leveled_dwork",
+   "roof_pitch": 12,
+   "post": 0.7,
+   "module_length": 2.28,
+   "tilt": 20,
+   "height_limit": 2.0,
+   "expected_depth": 2.45,
+   "tol": 0.05
+  },
+  {
+   "case": "leveled_dwork",
+   "roof_pitch": 5,
+   "post": 0.7,
+   "module_length": 2.28,
+   "tilt": 15,
+   "height_limit": 2.0,
+   "expected_depth": 8.11,
+   "tol": 0.05
+  },
+  {
+   "case": "leveled_dmax",
+   "roof_pitch": 12,
+   "post": 0.7,
+   "module_length": 2.28,
+   "tilt": 15,
+   "height_limit": 5.0,
+   "expected_depth": 17.45,
+   "tol": 0.05
+  },
+  {
+   "case": "leveled_dmax",
+   "roof_pitch": 12,
+   "post": 0.7,
+   "module_length": 2.28,
+   "tilt": 20,
+   "height_limit": 5.0,
+   "expected_depth": 16.6,
+   "tol": 0.05
+  }
+ ],
+ "local_rules": [
+  {
+   "sido": "서울",
+   "sigungu": "강남구",
+   "site": "roof",
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "post": 0.7,
+   "expected": "CONFLICT",
+   "reason": "경사지붕 평행 설치 의무(±5°)·하단 이격 20cm 이내 → 인삼밭형·포스트 1m 불가"
+  },
+  {
+   "sido": "서울",
+   "sigungu": "강남구",
+   "site": "flat_roof",
+   "roof_pitch": 0,
+   "install": "flat_roof",
+   "tilt": 20,
+   "post": 0.7,
+   "expected": "OK",
+   "reason": "평지붕 3m·36° 이내"
+  },
+  {
+   "sido": "서울",
+   "sigungu": "강남구",
+   "site": "roof",
+   "roof_pitch": 12,
+   "roof_azimuth": 180,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "post": 0.7,
+   "expected": "CONFLICT",
+   "reason": "경사지붕 평행 설치 의무 — 수평 가대는 지붕면과 평행이 아님"
+  },
+  {
+   "sido": "충북",
+   "sigungu": "충주시",
+   "site": "roof",
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "post": 0.7,
+   "parapet_hidden": true,
+   "expected": "WARN",
+   "reason": "난간 등으로 조망되지 않으면 평행 규정 미적용(현장 확인 필요)"
+  },
+  {
+   "sido": "경남",
+   "sigungu": "남해군",
+   "site": "roof",
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "post": 0.7,
+   "expected": "OK",
+   "reason": "최상단 1.02m ≤ 2.0m"
+  },
+  {
+   "sido": "전남",
+   "sigungu": "신안군",
+   "site": "ground",
+   "install": "ground",
+   "tilt": 20,
+   "post": 0.7,
+   "expected": "UNVERIFIED",
+   "reason": "조례 미등록 → 전국 기본값 적용 + 조례 확인 경고"
+  }
+ ],
+ "layout": [
+  {
+   "id": "H1",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_parallel",
+   "tilt": 12,
+   "face": null,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 180,
+   "expected_portrait": 165,
+   "expected_landscape": 15,
+   "expected_kw": 117.0,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "L",
+     15
+    ]
+   ],
+   "expected_pitch_m": 2.392,
+   "expected_offsets_m": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": null,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H2",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 15,
+   "face": null,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 165,
+   "expected_portrait": 165,
+   "expected_landscape": 0,
+   "expected_kw": 107.25,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ]
+   ],
+   "expected_pitch_m": 2.563,
+   "expected_offsets_m": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": null,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H3",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 15,
+   "face": null,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": false,
+   "expected_modules": 165,
+   "expected_portrait": 165,
+   "expected_landscape": 0,
+   "expected_kw": 107.25,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ]
+   ],
+   "expected_pitch_m": 2.563,
+   "expected_offsets_m": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": null,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H4",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 147,
+   "expected_portrait": 132,
+   "expected_landscape": 15,
+   "expected_kw": 95.55,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "L",
+     15
+    ]
+   ],
+   "expected_pitch_m": 2.848,
+   "expected_offsets_m": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": null,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H5",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 33,
+   "expected_portrait": 33,
+   "expected_landscape": 0,
+   "expected_kw": 21.45,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ]
+   ],
+   "expected_pitch_m": 3.816,
+   "expected_offsets_m": [
+    0.88,
+    0.9,
+    0.88,
+    0.9
+   ],
+   "expected_depth_limit_m": 4.1,
+   "expected_max_top_m": 1.81,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H6",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 2,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 132,
+   "expected_portrait": 132,
+   "expected_landscape": 0,
+   "expected_kw": 85.8,
+   "expected_rows": [
+    [
+     "P",
+     66
+    ],
+    [
+     "P",
+     66
+    ]
+   ],
+   "expected_pitch_m": 7.649,
+   "expected_offsets_m": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": 1.94,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H7",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 114,
+   "expected_portrait": 99,
+   "expected_landscape": 15,
+   "expected_kw": 74.1,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "L",
+     15
+    ]
+   ],
+   "expected_pitch_m": 3.816,
+   "expected_offsets_m": [
+    0.9,
+    0.9,
+    0.9,
+    0.9
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": 1.32,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H8",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "install": "roof_leveled",
+   "tilt": 10,
+   "face": 0,
+   "platform_slope": 10,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 64,
+   "expected_portrait": 64,
+   "expected_landscape": 0,
+   "expected_kw": 41.6,
+   "expected_rows": [
+    [
+     "P",
+     32
+    ],
+    [
+     "P",
+     32
+    ]
+   ],
+   "expected_pitch_m": 5.936,
+   "expected_offsets_m": [
+    0.88,
+    1.198,
+    0.88,
+    1.198
+   ],
+   "expected_depth_limit_m": 13.93,
+   "expected_max_top_m": 1.83,
+   "expected_front_posts": [
+    0.7,
+    0.92
+   ],
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H9",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {
+    "ALLOW_WORK_PLATFORM": true
+   },
+   "fill_landscape": true,
+   "expected_modules": 114,
+   "expected_portrait": 99,
+   "expected_landscape": 15,
+   "expected_kw": 74.1,
+   "expected_rows": [
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "P",
+     33
+    ],
+    [
+     "L",
+     15
+    ]
+   ],
+   "expected_pitch_m": 3.816,
+   "expected_offsets_m": [
+    0.88,
+    0.9,
+    0.88,
+    0.9
+   ],
+   "expected_depth_limit_m": 18.21,
+   "expected_max_top_m": 3.98,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H10",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 2,
+   "config": {
+    "RAIL_H_M": 1.2
+   },
+   "fill_landscape": true,
+   "expected_modules": 128,
+   "expected_portrait": 128,
+   "expected_landscape": 0,
+   "expected_kw": 83.2,
+   "expected_rows": [
+    [
+     "P",
+     64
+    ],
+    [
+     "P",
+     64
+    ]
+   ],
+   "expected_pitch_m": 7.649,
+   "expected_offsets_m": [
+    1.229,
+    1.131,
+    0.9,
+    1.131
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": 1.94,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H11",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {
+    "RAIL_H_M": 1.2
+   },
+   "fill_landscape": true,
+   "expected_modules": 96,
+   "expected_portrait": 96,
+   "expected_landscape": 0,
+   "expected_kw": 62.4,
+   "expected_rows": [
+    [
+     "P",
+     32
+    ],
+    [
+     "P",
+     32
+    ],
+    [
+     "P",
+     32
+    ]
+   ],
+   "expected_pitch_m": 3.816,
+   "expected_offsets_m": [
+    1.229,
+    1.131,
+    0.9,
+    1.131
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": 1.32,
+   "expected_front_posts": null,
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  },
+  {
+   "id": "H12",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     7.336107005503543
+    ],
+    [
+     -20,
+     7.336107005503543
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "install": "roof_leveled",
+   "tilt": 20,
+   "face": 0,
+   "platform_slope": 12,
+   "post_h": 0.7,
+   "tiers": 1,
+   "config": {},
+   "fill_landscape": true,
+   "expected_modules": 64,
+   "expected_portrait": 64,
+   "expected_landscape": 0,
+   "expected_kw": 41.6,
+   "expected_rows": [
+    [
+     "P",
+     32
+    ],
+    [
+     "P",
+     32
+    ]
+   ],
+   "expected_pitch_m": 8.883,
+   "expected_offsets_m": [
+    0.88,
+    1.422,
+    0.88,
+    1.422
+   ],
+   "expected_depth_limit_m": null,
+   "expected_max_top_m": 1.99,
+   "expected_front_posts": [
+    0.7,
+    0.7
+   ],
+   "expected_rail_warning": false,
+   "tol_m": 0.02
+  }
+ ],
+ "leveled_plan_flat": [
+  {
+   "id": "I1",
+   "polygon_name": "R0",
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "expected_pick": {
+    "face": 0,
+    "beta": 15,
+    "platform": 0,
+    "tiers": 2,
+    "modules": 132,
+    "kw": 85.8,
+    "hours": 3.6,
+    "annual_kwh": 112889
+   },
+   "same_beta_by_face": {
+    "0": {
+     "modules": 132,
+     "kw": 85.8,
+     "hours": 3.6,
+     "annual_kwh": 112889
+    },
+    "-45": {
+     "modules": 66,
+     "kw": 42.9,
+     "hours": 3.55,
+     "annual_kwh": 55589
+    },
+    "45": {
+     "modules": 66,
+     "kw": 42.9,
+     "hours": 3.54,
+     "annual_kwh": 55415
+    }
+   }
+  },
+  {
+   "id": "I2",
+   "polygon_name": "R45",
+   "polygon": [
+    [
+     -8.955,
+     -19.329
+    ],
+    [
+     19.329,
+     8.955
+    ],
+    [
+     8.955,
+     19.329
+    ],
+    [
+     -19.329,
+     -8.955
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "expected_pick": {
+    "face": -45,
+    "beta": 20,
+    "platform": 0,
+    "tiers": 1,
+    "modules": 99,
+    "kw": 64.35,
+    "hours": 3.63,
+    "annual_kwh": 85321
+   },
+   "same_beta_by_face": {
+    "0": {
+     "modules": 80,
+     "kw": 52.0,
+     "hours": 3.71,
+     "annual_kwh": 70445
+    },
+    "-45": {
+     "modules": 99,
+     "kw": 64.35,
+     "hours": 3.63,
+     "annual_kwh": 85321
+    },
+    "45": {
+     "modules": 88,
+     "kw": 57.2,
+     "hours": 3.62,
+     "annual_kwh": 75521
+    }
+   }
+  },
+  {
+   "id": "I3",
+   "polygon_name": "R45",
+   "polygon": [
+    [
+     -8.955,
+     -19.329
+    ],
+    [
+     19.329,
+     8.955
+    ],
+    [
+     8.955,
+     19.329
+    ],
+    [
+     -19.329,
+     -8.955
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "region": "서울",
+   "h_base": 3.502,
+   "band": "N",
+   "lat": 37.57,
+   "expected_pick": {
+    "face": -45,
+    "beta": 20,
+    "platform": 0,
+    "tiers": 1,
+    "modules": 99,
+    "kw": 64.35,
+    "hours": 3.66,
+    "annual_kwh": 86052
+   },
+   "same_beta_by_face": {
+    "0": {
+     "modules": 77,
+     "kw": 50.05,
+     "hours": 3.78,
+     "annual_kwh": 69022
+    },
+    "-45": {
+     "modules": 99,
+     "kw": 64.35,
+     "hours": 3.66,
+     "annual_kwh": 86052
+    },
+    "45": {
+     "modules": 82,
+     "kw": 53.3,
+     "hours": 3.69,
+     "annual_kwh": 71805
+    }
+   }
+  },
+  {
+   "id": "I4",
+   "polygon_name": "Rm45",
+   "polygon": [
+    [
+     -19.329,
+     8.955
+    ],
+    [
+     8.955,
+     -19.329
+    ],
+    [
+     19.329,
+     -8.955
+    ],
+    [
+     -8.955,
+     19.329
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "region": "서울",
+   "h_base": 3.502,
+   "band": "N",
+   "lat": 37.57,
+   "expected_pick": {
+    "face": 45,
+    "beta": 20,
+    "platform": 0,
+    "tiers": 1,
+    "modules": 99,
+    "kw": 64.35,
+    "hours": 3.69,
+    "annual_kwh": 86691
+   },
+   "same_beta_by_face": {
+    "0": {
+     "modules": 77,
+     "kw": 50.05,
+     "hours": 3.78,
+     "annual_kwh": 69022
+    },
+    "-45": {
+     "modules": 82,
+     "kw": 53.3,
+     "hours": 3.66,
+     "annual_kwh": 71275
+    },
+    "45": {
+     "modules": 99,
+     "kw": 64.35,
+     "hours": 3.69,
+     "annual_kwh": 86691
+    }
+   }
+  }
+ ],
+ "leveled_plan_sloped": [
+  {
+   "id": "J1",
+   "polygon_name": "R0",
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "config": {},
+   "expected": {
+    "face": 0,
+    "beta": 20,
+    "platform": 12,
+    "tiers": 1,
+    "modules": 64,
+    "kw": 41.6,
+    "hours": 3.88,
+    "annual_kwh": 58934,
+    "max_top_height_m": 1.99,
+    "front_posts": [
+     0.7,
+     0.7
+    ]
+   }
+  },
+  {
+   "id": "J2",
+   "polygon_name": "R0",
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "region": "서울",
+   "h_base": 3.502,
+   "band": "N",
+   "lat": 37.57,
+   "config": {},
+   "expected": {
+    "face": 0,
+    "beta": 20,
+    "platform": 12,
+    "tiers": 1,
+    "modules": 64,
+    "kw": 41.6,
+    "hours": 3.96,
+    "annual_kwh": 60148,
+    "max_top_height_m": 1.99,
+    "front_posts": [
+     0.7,
+     0.7
+    ]
+   }
+  },
+  {
+   "id": "J3",
+   "polygon_name": "R0",
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "region": "경기북부",
+   "h_base": 3.257,
+   "band": "N",
+   "lat": 37.85,
+   "config": {},
+   "expected": {
+    "face": 0,
+    "beta": 20,
+    "platform": 12,
+    "tiers": 1,
+    "modules": 64,
+    "kw": 41.6,
+    "hours": 3.69,
+    "annual_kwh": 55981,
+    "max_top_height_m": 1.99,
+    "front_posts": [
+     0.7,
+     0.7
+    ]
+   }
+  },
+  {
+   "id": "J4",
+   "polygon_name": "R45",
+   "polygon": [
+    [
+     -8.955,
+     -19.329
+    ],
+    [
+     19.329,
+     8.955
+    ],
+    [
+     8.955,
+     19.329
+    ],
+    [
+     -19.329,
+     -8.955
+    ]
+   ],
+   "roof_azimuth": 135,
+   "roof_pitch": 12,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "config": {},
+   "expected": {
+    "face": -45,
+    "beta": 10,
+    "platform": 10,
+    "tiers": 1,
+    "modules": 66,
+    "kw": 42.9,
+    "hours": 3.61,
+    "annual_kwh": 56582,
+    "max_top_height_m": 1.94,
+    "front_posts": [
+     0.7,
+     1.03
+    ]
+   }
+  },
+  {
+   "id": "J5",
+   "polygon_name": "REast",
+   "polygon": [
+    [
+     -7.336,
+     -20
+    ],
+    [
+     7.336,
+     -20
+    ],
+    [
+     7.336,
+     20
+    ],
+    [
+     -7.336,
+     20
+    ]
+   ],
+   "roof_azimuth": -90,
+   "roof_pitch": 12,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "config": {},
+   "expected": {
+    "face": 0,
+    "beta": 15,
+    "platform": 0,
+    "tiers": 1,
+    "modules": 20,
+    "kw": 13.0,
+    "hours": 3.62,
+    "annual_kwh": 17193,
+    "max_top_height_m": 2.0,
+    "front_posts": null
+   }
+  },
+  {
+   "id": "J6",
+   "polygon_name": "R0",
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 5,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "config": {},
+   "expected": {
+    "face": 0,
+    "beta": 20,
+    "platform": 4,
+    "tiers": 1,
+    "modules": 99,
+    "kw": 64.35,
+    "hours": 3.77,
+    "annual_kwh": 88676,
+    "max_top_height_m": 1.89,
+    "front_posts": [
+     0.7,
+     0.79,
+     0.88
+    ]
+   }
+  },
+  {
+   "id": "J7",
+   "polygon_name": "R0",
+   "polygon": [
+    [
+     -20,
+     -7.336
+    ],
+    [
+     20,
+     -7.336
+    ],
+    [
+     20,
+     7.336
+    ],
+    [
+     -20,
+     7.336
+    ]
+   ],
+   "roof_azimuth": 180,
+   "roof_pitch": 12,
+   "region": "대전",
+   "h_base": 3.459,
+   "band": "C",
+   "lat": 36.35,
+   "config": {
+    "ALLOW_WORK_PLATFORM": true
+   },
+   "expected": {
+    "face": 0,
+    "beta": 15,
+    "platform": 0,
+    "tiers": 2,
+    "modules": 132,
+    "kw": 85.8,
+    "hours": 3.6,
+    "annual_kwh": 112889,
+    "max_top_height_m": 4.54,
+    "front_posts": null
+   }
+  }
+ ],
+ "acquisition_eval": [
+  {
+   "id": "K1",
+   "lat": 36.98,
+   "lon": 128.68,
+   "sido": "경북",
+   "sigungu": "영주시",
+   "band": "C",
+   "install": "ground",
+   "tilt": 20,
+   "azimuth": 0,
+   "albedo": 0.2,
+   "post_h": 1.0,
+   "bifacial": false,
+   "review_mode": "acquisition",
+   "expected_h_base": 3.374,
+   "expected_pitch_m": 8.12,
+   "expected_top_height_m": 2.56,
+   "expected_company_rule_warnings": [],
+   "tolerance_hours": 0.03,
+   "expected_hAcq": 3.17,
+   "expected_hExpect": 3.3,
+   "expected_hLow": 2.88,
+   "expected_hPotential": 3.63,
+   "expected_kwh_per_kw_year_acq": 1158,
+   "expected_hKpx5y": 3.278,
+   "expected_hKpxLast": 2.976,
+   "expected_hSidoMedian": 3.415,
+   "expected_ghi_site": 3.958,
+   "expected_prLocal": 0.698,
+   "expected_R": 0.9676,
+   "expected_G_bif": 0.0525,
+   "expected_dropWarn": true,
+   "design_basis_hours": 3.4
+  },
+  {
+   "id": "K2",
+   "lat": 36.98,
+   "lon": 128.68,
+   "sido": "경북",
+   "sigungu": "영주시",
+   "band": "C",
+   "install": "ground",
+   "tilt": 20,
+   "azimuth": 0,
+   "albedo": 0.2,
+   "post_h": 1.0,
+   "bifacial": true,
+   "review_mode": "acquisition",
+   "expected_h_base": 3.374,
+   "expected_pitch_m": 8.12,
+   "expected_top_height_m": 2.56,
+   "expected_company_rule_warnings": [],
+   "tolerance_hours": 0.03,
+   "expected_hAcq": 3.26,
+   "expected_hExpect": 3.39,
+   "expected_hLow": 2.88,
+   "expected_hPotential": 3.63,
+   "expected_kwh_per_kw_year_acq": 1188,
+   "expected_hKpx5y": 3.278,
+   "expected_hKpxLast": 2.976,
+   "expected_hSidoMedian": 3.415,
+   "expected_ghi_site": 3.958,
+   "expected_prLocal": 0.698,
+   "expected_R": 0.9676,
+   "expected_G_bif": 0.0525,
+   "expected_dropWarn": true,
+   "design_basis_hours": 3.58
+  },
+  {
+   "id": "K3",
+   "lat": 36.98,
+   "lon": 128.68,
+   "sido": "경북",
+   "sigungu": "영주시",
+   "band": "C",
+   "install": "ground",
+   "tilt": 30,
+   "azimuth": 0,
+   "albedo": 0.2,
+   "post_h": 1.0,
+   "bifacial": false,
+   "review_mode": "acquisition",
+   "expected_h_base": 3.374,
+   "expected_pitch_m": 9.55,
+   "expected_top_height_m": 3.28,
+   "expected_company_rule_warnings": [
+    "MAX_TILT"
+   ],
+   "tolerance_hours": 0.03,
+   "expected_hAcq": 3.28,
+   "expected_hExpect": 3.42,
+   "expected_hLow": 2.98,
+   "expected_hPotential": 3.75,
+   "expected_kwh_per_kw_year_acq": 1197,
+   "expected_hKpx5y": 3.278,
+   "expected_hKpxLast": 2.976,
+   "expected_hSidoMedian": 3.415,
+   "expected_ghi_site": 3.958,
+   "expected_prLocal": 0.698,
+   "expected_R": 1.0,
+   "expected_G_bif": 0.0662,
+   "expected_dropWarn": true,
+   "design_basis_hours": 3.48
+  },
+  {
+   "id": "K4",
+   "lat": 36.98,
+   "lon": 128.68,
+   "sido": "경북",
+   "sigungu": "영주시",
+   "band": "C",
+   "install": "ground",
+   "tilt": 30,
+   "azimuth": 0,
+   "albedo": 0.2,
+   "post_h": 1.0,
+   "bifacial": true,
+   "review_mode": "acquisition",
+   "expected_h_base": 3.374,
+   "expected_pitch_m": 9.55,
+   "expected_top_height_m": 3.28,
+   "expected_company_rule_warnings": [
+    "MAX_TILT"
+   ],
+   "tolerance_hours": 0.03,
+   "expected_hAcq": 3.39,
+   "expected_hExpect": 3.53,
+   "expected_hLow": 2.98,
+   "expected_hPotential": 3.75,
+   "expected_kwh_per_kw_year_acq": 1236,
+   "expected_hKpx5y": 3.278,
+   "expected_hKpxLast": 2.976,
+   "expected_hSidoMedian": 3.415,
+   "expected_ghi_site": 3.958,
+   "expected_prLocal": 0.698,
+   "expected_R": 1.0,
+   "expected_G_bif": 0.0662,
+   "expected_dropWarn": true,
+   "design_basis_hours": 3.71
+  }
+ ],
+ "hourly_generation": {
+  "note": "5.17. 허용오차 연간 ±0.5%, 월별·시간 ±3%, 잘림 ±0.02%p",
+  "cases": [
+   {
+    "id": "L1",
+    "band": "C",
+    "lat": 36.98,
+    "lon": 128.68,
+    "tilt": 30,
+    "azimuth": 0,
+    "h_target": 3.28,
+    "dc_kwp": 1000,
+    "ac_kw": 833,
+    "albedo": 0.2,
+    "expected_annual_kwh": 1195824,
+    "expected_clip_pct": 0.115,
+    "expected_daily_kwh_by_month": [
+     3077,
+     3466,
+     3804,
+     3778,
+     3788,
+     3361,
+     2853,
+     3071,
+     3067,
+     3309,
+     2889,
+     2886
+    ],
+    "expected_jan12_kw": 489.4,
+    "expected_jul12_kw": 369.3,
+    "expected_peak_kw_p99": 833,
+    "expected_peak_kw_max": 833
+   },
+   {
+    "id": "L2",
+    "band": "S",
+    "lat": 35.16,
+    "lon": 126.85,
+    "tilt": 20,
+    "azimuth": 0,
+    "h_target": 3.66,
+    "dc_kwp": 1000,
+    "ac_kw": 1000,
+    "albedo": 0.2,
+    "expected_annual_kwh": 1335900,
+    "expected_clip_pct": 0.0,
+    "expected_daily_kwh_by_month": [
+     2788,
+     3462,
+     4263,
+     4477,
+     4501,
+     3996,
+     3622,
+     3872,
+     3779,
+     3729,
+     2910,
+     2491
+    ],
+    "expected_jan12_kw": 446.5,
+    "expected_jul12_kw": 459.5,
+    "expected_peak_kw_p99": 815.7,
+    "expected_peak_kw_max": 900.3
+   },
+   {
+    "id": "L3",
+    "band": "N",
+    "lat": 37.85,
+    "lon": 127.05,
+    "tilt": 15,
+    "azimuth": -45,
+    "h_target": 3.3,
+    "dc_kwp": 500,
+    "ac_kw": 400,
+    "albedo": 0.2,
+    "expected_annual_kwh": 601846,
+    "expected_clip_pct": 0.067,
+    "expected_daily_kwh_by_month": [
+     1325,
+     1571,
+     1882,
+     2043,
+     2156,
+     1973,
+     1524,
+     1647,
+     1659,
+     1600,
+     1231,
+     1181
+    ],
+    "expected_jan12_kw": 219.3,
+    "expected_jul12_kw": 193.7,
+    "expected_peak_kw_p99": 400,
+    "expected_peak_kw_max": 400
+   },
+   {
+    "id": "L4",
+    "band": "J",
+    "lat": 33.4,
+    "lon": 126.55,
+    "tilt": 20,
+    "azimuth": 0,
+    "h_target": 3.52,
+    "dc_kwp": 1000,
+    "ac_kw": 833,
+    "albedo": 0.2,
+    "expected_annual_kwh": 1283887,
+    "expected_clip_pct": 0.071,
+    "expected_daily_kwh_by_month": [
+     2346,
+     3108,
+     4012,
+     4331,
+     4254,
+     3702,
+     3843,
+     4115,
+     3712,
+     3711,
+     2847,
+     2211
+    ],
+    "expected_jan12_kw": 382.8,
+    "expected_jul12_kw": 494.6,
+    "expected_peak_kw_p99": 826.7,
+    "expected_peak_kw_max": 833
+   }
+  ]
+ },
+ "load_match": {
+  "note": "5.18 v2.4a — 한전 자료 기준. 고압(HV)=수전 22.9kV 등, 파워플래너 15분 / 저압(LV)=수전 220·380V, 파워플래너 60분. 가상 1일 2026-06-01(월, 여름철). 실행: python tests/run_load_match_cases.py 역률 규정: 기본공급약관 제43조 2025-02-01 개정(지상 08~22시 기준 92%·감액 97%까지, 진상 22~08시 기준 95%).",
+  "input": {
+   "date": "2026-06-01",
+   "pv": "06~18시 삼각형, 12시 100 kW (칸별 정확 적분)",
+   "M1_load": "HV 15분, 50 kW 일정(12.5 kWh/칸), 지상 무효 5 kvarh/칸(08~22), 진상 2 kvarh/칸(22~08)",
+   "M2_load": "LV 60분, 50 kWh/시간, 계약전력 40 kW, 청구서 월 역률 0.92",
+   "M3_load": "HV 15분 80·20 kW 번갈아(시간 평균 50 kW) — 같은 자료를 60분으로 묶어 비교",
+   "tariff_tou_test": "검산용 가상 단가 경부하 100 / 중간부하 150 / 최대부하 200 원/kWh, 시간대는 2026 개편 기본값",
+   "tariff_flat_test": "검산용 가상 단가 여름 130 원/kWh",
+   "ess_kwh": 200,
+   "ess_kw": 100
+  },
+  "cases": {
+   "M1": {
+    "expected": {
+     "supply": "HV",
+     "interval_min": 15,
+     "load_kwh": 1200.0,
+     "pv_kwh": 600.0,
+     "self_kwh": 450.0,
+     "surplus_kwh": 150.0,
+     "import_kwh": 750.0,
+     "self_consumption_ratio": 0.75,
+     "self_sufficiency_ratio": 0.375,
+     "max_surplus_kw": 47.9,
+     "peak_demand_kw_before": 50.0,
+     "peak_demand_kw_after": 50.0,
+     "basic_charge_saving": 0,
+     "power_factor.lag_08_22.pf_before": 92.85,
+     "power_factor.lag_08_22.pf_after": 72.76,
+     "power_factor.lag_08_22.charge_pct_before": -0.17,
+     "power_factor.lag_08_22.charge_pct_after": 3.848,
+     "power_factor.lead_22_08.pf_before": 98.74,
+     "power_factor.lead_22_08.pf_after": 98.3,
+     "power_factor.delta_charge_pct_of_basic": 4.018,
+     "energy_saving_won": 69583,
+     "ess.charged_kwh": 150.0,
+     "ess.discharged_kwh": 135.0,
+     "ess.surplus_after_kwh": 0.0
+    }
+   },
+   "M2": {
+    "expected": {
+     "supply": "LV",
+     "interval_min": 60,
+     "self_kwh": 450.0,
+     "surplus_kwh": 150.0,
+     "import_kwh": 750.0,
+     "max_surplus_kw": 41.7,
+     "peak_demand_kw_before": null,
+     "peak_demand_kw_after": null,
+     "energy_saving_won": 58500,
+     "power_factor.monthly.0.pf_before": 92.0,
+     "power_factor.monthly.0.pf_after": 82.63,
+     "power_factor.monthly.0.charge_pct_after": 1.874
+    }
+   },
+   "M3": {
+    "expected": {
+     "self_kwh_15min": 396.0,
+     "self_kwh_60min": 450.0,
+     "overestimate_pct": 13.64
+    }
+   }
+  }
+ },
+ "pf_correction": {
+  "note": "5.19 역률 보상(콘덴서·역률개선기) 효과. 가상 고압 1일 2026-06-01, 태양광 없음. 낮(08~22) 50 kW·37.5 kvar, 밤 20 kW·15 kvar(역률 80%). 콘덴서 25 kvar, 기본요금 월 100만원, 부가세 등 ×1.1, 제품 200만원, 계량기~설치점 손실률 1% 가정",
+  "cases": {
+   "N1_fixed": {
+    "input": {
+     "mode": "fixed"
+    },
+    "expected": {
+     "lag_08_22.pf_before": 80.0,
+     "lag_08_22.pf_after": 97.0,
+     "lag_08_22.charge_pct_before": 2.4,
+     "lag_08_22.charge_pct_after": -1.0,
+     "lead_22_08.pf_after": 89.44,
+     "lead_22_08.charge_pct_after": 1.112,
+     "delta_charge_pct_of_basic": -2.288,
+     "need_kvar_median": 25.0,
+     "leading_intervals": 40,
+     "kwh_saved_pct": 0.293,
+     "saving_won_month": 25168,
+     "payback_months": 79.5
+    }
+   },
+   "N2_timer": {
+    "input": {
+     "mode": "timer",
+     "on_hours": [
+      8,
+      22
+     ]
+    },
+    "expected": {
+     "lag_08_22.pf_before": 80.0,
+     "lag_08_22.pf_after": 97.0,
+     "lag_08_22.charge_pct_before": 2.4,
+     "lag_08_22.charge_pct_after": -1.0,
+     "lead_22_08.pf_after": 100.0,
+     "lead_22_08.charge_pct_after": 0.0,
+     "delta_charge_pct_of_basic": -3.4,
+     "need_kvar_median": 25.0,
+     "leading_intervals": 0,
+     "kwh_saved_pct": 0.249,
+     "saving_won_month": 37400,
+     "payback_months": 53.5
+    }
+   },
+   "N3_auto": {
+    "input": {
+     "mode": "auto",
+     "step_kvar": 5
+    },
+    "expected": {
+     "lag_08_22.pf_before": 80.0,
+     "lag_08_22.pf_after": 97.0,
+     "lag_08_22.charge_pct_before": 2.4,
+     "lag_08_22.charge_pct_after": -1.0,
+     "lead_22_08.pf_after": 100.0,
+     "lead_22_08.charge_pct_after": 0.0,
+     "delta_charge_pct_of_basic": -3.4,
+     "need_kvar_median": 25.0,
+     "leading_intervals": 0,
+     "kwh_saved_pct": 0.329,
+     "saving_won_month": 37400,
+     "payback_months": 53.5
+    }
+   },
+   "N4_lv": {
+    "input": {
+     "month_kwh": 20000,
+     "pf_now": 0.8,
+     "pf_target": 0.97,
+     "basic_won_month": 1000000
+    },
+    "expected": {
+     "charge_pct_before": 2.4,
+     "charge_pct_after": -1.0,
+     "delta_charge_pct_of_basic": -3.4,
+     "qc_kvarh_month": 9987.5,
+     "saving_won_month": 37400
+    }
+   }
+  }
+ },
+ "layout_note": "v2.5a: 진코 Tiger Neo 650W 2,382×1,134mm, 이격 0.9m(지붕면 따라), 안전난간(기본 1.0m)이 있는 변(평지붕 모든 변, 경사지붕 처마·박공)은 max(0.9m, 동지 9~15시 난간 그림자). 참조 구현 scripts/layout_ref.py",
+ "ew_roof": [
+  {
+   "id": "O1",
+   "ridge_len_m": 40,
+   "slope_len_m": 15,
+   "roof_pitch": 12,
+   "lat": 36.35,
+   "vent_h_m": 0.3,
+   "by_option_15deg": {
+    "1단_넘김": {
+     "modules": 50,
+     "kw": 32.5,
+     "per_row": 5,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "1단_따로": {
+     "modules": 40,
+     "kw": 26.0,
+     "per_row": 4,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "2단_따로": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 0.7
+    },
+    "2단_넘김": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 0.7
+    }
+   },
+   "expected_best_by_modules": {
+    "tiers": 1,
+    "beta": 10,
+    "cross": true,
+    "modules": 77,
+    "kw": 50.05
+   }
+  },
+  {
+   "id": "O2",
+   "ridge_len_m": 40,
+   "slope_len_m": 15,
+   "roof_pitch": 12,
+   "lat": 36.35,
+   "vent_h_m": 0.8,
+   "by_option_15deg": {
+    "1단_따로": {
+     "modules": 40,
+     "kw": 26.0,
+     "per_row": 4,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "1단_넘김": {
+     "modules": 30,
+     "kw": 19.5,
+     "per_row": 3,
+     "rows": 10,
+     "ridge_post_m": 1.0
+    },
+    "2단_따로": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 0.7
+    },
+    "2단_넘김": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 1.0
+    }
+   },
+   "expected_best_by_modules": {
+    "tiers": 1,
+    "beta": 10,
+    "cross": false,
+    "modules": 66,
+    "kw": 42.9
+   }
+  },
+  {
+   "id": "O3",
+   "ridge_len_m": 40,
+   "slope_len_m": 15,
+   "roof_pitch": 5,
+   "lat": 36.35,
+   "vent_h_m": 0.5,
+   "by_option_15deg": {
+    "1단_넘김": {
+     "modules": 130,
+     "kw": 84.5,
+     "per_row": 13,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "1단_따로": {
+     "modules": 120,
+     "kw": 78.0,
+     "per_row": 12,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "2단_넘김": {
+     "modules": 10,
+     "kw": 6.5,
+     "per_row": 2,
+     "rows": 5,
+     "ridge_post_m": 0.7
+    },
+    "2단_따로": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 0.7
+    }
+   },
+   "expected_best_by_modules": {
+    "tiers": 1,
+    "beta": 10,
+    "cross": true,
+    "modules": 187,
+    "kw": 121.55
+   }
+  },
+  {
+   "id": "O4",
+   "ridge_len_m": 40,
+   "slope_len_m": 15,
+   "roof_pitch": 18,
+   "lat": 36.35,
+   "vent_h_m": 0.5,
+   "by_option_15deg": {
+    "1단_넘김": {
+     "modules": 30,
+     "kw": 19.5,
+     "per_row": 3,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "1단_따로": {
+     "modules": 20,
+     "kw": 13.0,
+     "per_row": 2,
+     "rows": 10,
+     "ridge_post_m": 0.7
+    },
+    "2단_따로": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 0.7
+    },
+    "2단_넘김": {
+     "modules": 0,
+     "kw": 0.0,
+     "per_row": 0,
+     "rows": 0,
+     "ridge_post_m": 0.7
+    }
+   },
+   "expected_best_by_modules": {
+    "tiers": 1,
+    "beta": 10,
+    "cross": false,
+    "modules": 44,
+    "kw": 28.6
+   }
+  }
+ ],
+ "concave_split": [
+  {
+   "id": "P1",
+   "polygon": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     0
+    ],
+    [
+     40,
+     15
+    ],
+    [
+     20,
+     15
+    ],
+    [
+     20,
+     30
+    ],
+    [
+     0,
+     30
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "lat": 36.35,
+   "options": [
+    {
+     "pieces": [
+      [
+       [
+        20,
+        15
+       ],
+       [
+        20,
+        30
+       ],
+       [
+        0,
+        30
+       ],
+       [
+        0.0,
+        15.0
+       ]
+      ],
+      [
+       [
+        0.0,
+        15.0
+       ],
+       [
+        0,
+        0
+       ],
+       [
+        40,
+        0
+       ],
+       [
+        40,
+        15
+       ],
+       [
+        20,
+        15
+       ]
+      ]
+     ],
+     "modules": 174,
+     "by_piece": [
+      60,
+      114
+     ]
+    },
+    {
+     "pieces": [
+      [
+       [
+        20,
+        15
+       ],
+       [
+        20,
+        30
+       ],
+       [
+        0,
+        30
+       ],
+       [
+        0,
+        0
+       ],
+       [
+        20.0,
+        0.0
+       ]
+      ],
+      [
+       [
+        20.0,
+        0.0
+       ],
+       [
+        40,
+        0
+       ],
+       [
+        40,
+        15
+       ],
+       [
+        20,
+        15
+       ]
+      ]
+     ],
+     "modules": 167,
+     "by_piece": [
+      112,
+      55
+     ]
+    }
+   ],
+   "expected_best": {
+    "modules": 174,
+    "kw": 113.1,
+    "pieces": [
+     [
+      [
+       20,
+       15
+      ],
+      [
+       20,
+       30
+      ],
+      [
+       0,
+       30
+      ],
+      [
+       0.0,
+       15.0
+      ]
+     ],
+     [
+      [
+       0.0,
+       15.0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       40,
+       0
+      ],
+      [
+       40,
+       15
+      ],
+      [
+       20,
+       15
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "P2",
+   "polygon": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     0
+    ],
+    [
+     40,
+     15
+    ],
+    [
+     20,
+     15
+    ],
+    [
+     20,
+     30
+    ],
+    [
+     0,
+     30
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_parallel",
+   "tilt": 12,
+   "face": null,
+   "lat": 36.35,
+   "options": [
+    {
+     "pieces": [
+      [
+       [
+        20,
+        15
+       ],
+       [
+        20,
+        30
+       ],
+       [
+        0,
+        30
+       ],
+       [
+        0.0,
+        15.0
+       ]
+      ],
+      [
+       [
+        0.0,
+        15.0
+       ],
+       [
+        0,
+        0
+       ],
+       [
+        40,
+        0
+       ],
+       [
+        40,
+        15
+       ],
+       [
+        20,
+        15
+       ]
+      ]
+     ],
+     "modules": 270,
+     "by_piece": [
+      90,
+      180
+     ]
+    },
+    {
+     "pieces": [
+      [
+       [
+        20,
+        15
+       ],
+       [
+        20,
+        30
+       ],
+       [
+        0,
+        30
+       ],
+       [
+        0,
+        0
+       ],
+       [
+        20.0,
+        0.0
+       ]
+      ],
+      [
+       [
+        20.0,
+        0.0
+       ],
+       [
+        40,
+        0
+       ],
+       [
+        40,
+        15
+       ],
+       [
+        20,
+        15
+       ]
+      ]
+     ],
+     "modules": 267,
+     "by_piece": [
+      180,
+      87
+     ]
+    }
+   ],
+   "expected_best": {
+    "modules": 270,
+    "kw": 175.5,
+    "pieces": [
+     [
+      [
+       20,
+       15
+      ],
+      [
+       20,
+       30
+      ],
+      [
+       0,
+       30
+      ],
+      [
+       0.0,
+       15.0
+      ]
+     ],
+     [
+      [
+       0.0,
+       15.0
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       40,
+       0
+      ],
+      [
+       40,
+       15
+      ],
+      [
+       20,
+       15
+      ]
+     ]
+    ]
+   }
+  }
+ ],
+ "roof_pitch_presets": {
+  "layouts": [
+   {
+    "id": "Q1",
+    "roof_pitch": 5,
+    "polygon": [
+     [
+      -20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      7.471460235688092
+     ],
+     [
+      -20,
+      7.471460235688092
+     ]
+    ],
+    "roof_azimuth": 0,
+    "install": "roof_parallel",
+    "tilt": 5,
+    "face": null,
+    "lat": 36.35,
+    "expected_modules": 180,
+    "expected_kw": 117.0,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "L",
+      15
+     ]
+    ],
+    "expected_pitch_m": 2.392,
+    "expected_depth_limit_m": null,
+    "expected_max_top_m": null
+   },
+   {
+    "id": "Q2",
+    "roof_pitch": 5,
+    "polygon": [
+     [
+      -20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      7.471460235688092
+     ],
+     [
+      -20,
+      7.471460235688092
+     ]
+    ],
+    "roof_azimuth": 0,
+    "install": "roof_tilted",
+    "tilt": 15,
+    "face": null,
+    "lat": 36.35,
+    "expected_modules": 132,
+    "expected_kw": 85.8,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ]
+    ],
+    "expected_pitch_m": 3.153,
+    "expected_depth_limit_m": null,
+    "expected_max_top_m": null
+   },
+   {
+    "id": "Q3",
+    "roof_pitch": 5,
+    "polygon": [
+     [
+      -20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      7.471460235688092
+     ],
+     [
+      -20,
+      7.471460235688092
+     ]
+    ],
+    "roof_azimuth": 0,
+    "install": "roof_tilted",
+    "tilt": 20,
+    "face": null,
+    "lat": 36.35,
+    "expected_modules": 132,
+    "expected_kw": 85.8,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ]
+    ],
+    "expected_pitch_m": 3.504,
+    "expected_depth_limit_m": null,
+    "expected_max_top_m": null
+   },
+   {
+    "id": "Q4",
+    "roof_pitch": 18,
+    "polygon": [
+     [
+      -20,
+      -7.132923872213651
+     ],
+     [
+      20,
+      -7.132923872213651
+     ],
+     [
+      20,
+      7.132923872213651
+     ],
+     [
+      -20,
+      7.132923872213651
+     ]
+    ],
+    "roof_azimuth": 0,
+    "install": "roof_parallel",
+    "tilt": 18,
+    "face": null,
+    "lat": 36.35,
+    "expected_modules": 180,
+    "expected_kw": 117.0,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "L",
+      15
+     ]
+    ],
+    "expected_pitch_m": 2.392,
+    "expected_depth_limit_m": null,
+    "expected_max_top_m": null
+   },
+   {
+    "id": "Q5",
+    "roof_pitch": 18,
+    "polygon": [
+     [
+      -20,
+      -7.132923872213651
+     ],
+     [
+      20,
+      -7.132923872213651
+     ],
+     [
+      20,
+      7.132923872213651
+     ],
+     [
+      -20,
+      7.132923872213651
+     ]
+    ],
+    "roof_azimuth": 0,
+    "install": "roof_tilted",
+    "tilt": 20,
+    "face": null,
+    "lat": 36.35,
+    "expected_modules": 165,
+    "expected_kw": 107.25,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ]
+    ],
+    "expected_pitch_m": 2.479,
+    "expected_depth_limit_m": null,
+    "expected_max_top_m": null
+   },
+   {
+    "id": "Q6",
+    "roof_pitch": 3,
+    "polygon": [
+     [
+      -20,
+      -7.489721510659304
+     ],
+     [
+      20,
+      -7.489721510659304
+     ],
+     [
+      20,
+      7.489721510659304
+     ],
+     [
+      -20,
+      7.489721510659304
+     ]
+    ],
+    "roof_azimuth": 180,
+    "install": "roof_leveled",
+    "tilt": 15,
+    "face": 0,
+    "lat": 36.35,
+    "expected_modules": 114,
+    "expected_kw": 74.1,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ],
+     [
+      "L",
+      15
+     ]
+    ],
+    "expected_pitch_m": 3.816,
+    "expected_depth_limit_m": 71.18,
+    "expected_max_top_m": 1.97
+   },
+   {
+    "id": "Q7",
+    "roof_pitch": 5,
+    "polygon": [
+     [
+      -20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      -7.471460235688092
+     ],
+     [
+      20,
+      7.471460235688092
+     ],
+     [
+      -20,
+      7.471460235688092
+     ]
+    ],
+    "roof_azimuth": 180,
+    "install": "roof_leveled",
+    "tilt": 15,
+    "face": 0,
+    "lat": 36.35,
+    "expected_modules": 66,
+    "expected_kw": 42.9,
+    "expected_rows": [
+     [
+      "P",
+      33
+     ],
+     [
+      "P",
+      33
+     ]
+    ],
+    "expected_pitch_m": 3.816,
+    "expected_depth_limit_m": 8.71,
+    "expected_max_top_m": 1.85
+   },
+   {
+    "id": "Q8",
+    "roof_pitch": 18,
+    "polygon": [
+     [
+      -20,
+      -7.132923872213651
+     ],
+     [
+      20,
+      -7.132923872213651
+     ],
+     [
+      20,
+      7.132923872213651
+     ],
+     [
+      -20,
+      7.132923872213651
+     ]
+    ],
+    "roof_azimuth": 180,
+    "install": "roof_leveled",
+    "tilt": 15,
+    "face": 0,
+    "lat": 36.35,
+    "expected_modules": 15,
+    "expected_kw": 9.75,
+    "expected_rows": [
+     [
+      "L",
+      15
+     ]
+    ],
+    "expected_pitch_m": 3.816,
+    "expected_depth_limit_m": 2.96,
+    "expected_max_top_m": 1.67
+   }
+  ],
+  "install_factor": [
+   {
+    "roof_pitch": 5,
+    "band": "C",
+    "azimuth": 0,
+    "tilt": 5,
+    "albedo": 0.3,
+    "expected": 1.0011
+   },
+   {
+    "roof_pitch": 5,
+    "band": "C",
+    "azimuth": 0,
+    "tilt": 15,
+    "albedo": 0.3,
+    "expected": 1.0329
+   },
+   {
+    "roof_pitch": 5,
+    "band": "C",
+    "azimuth": 0,
+    "tilt": 20,
+    "albedo": 0.3,
+    "expected": 1.0403
+   },
+   {
+    "roof_pitch": 18,
+    "band": "C",
+    "azimuth": 0,
+    "tilt": 18,
+    "albedo": 0.3,
+    "expected": 1.0011
+   },
+   {
+    "roof_pitch": 18,
+    "band": "C",
+    "azimuth": 0,
+    "tilt": 20,
+    "albedo": 0.3,
+    "expected": 1.0051
+   }
+  ]
+ },
+ "tiers_and_bands": [
+  {
+   "id": "R1",
+   "note": "평지붕 남북 20m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -10.0
+    ],
+    [
+     20.0,
+     -10.0
+    ],
+    [
+     20.0,
+     10.0
+    ],
+    [
+     -20.0,
+     10.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 165,
+   "expected_pitch_m": 3.816,
+   "expected_max_top_m": 1.32
+  },
+  {
+   "id": "R1",
+   "note": "평지붕 남북 20m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -10.0
+    ],
+    [
+     20.0,
+     -10.0
+    ],
+    [
+     20.0,
+     10.0
+    ],
+    [
+     -20.0,
+     10.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 0.7,
+   "expected_modules": 132,
+   "expected_pitch_m": 7.649,
+   "expected_max_top_m": 1.94
+  },
+  {
+   "id": "R1",
+   "note": "평지붕 남북 20m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -10.0
+    ],
+    [
+     20.0,
+     -10.0
+    ],
+    [
+     20.0,
+     10.0
+    ],
+    [
+     -20.0,
+     10.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 10,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 0.7,
+   "expected_modules": 198,
+   "expected_pitch_m": 10.116,
+   "expected_max_top_m": 1.94
+  },
+  {
+   "id": "R2",
+   "note": "평지붕 남북 14.67m — 평지붕은 상단 5.0m까지(사다리 시공)",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     7.335
+    ],
+    [
+     -20.0,
+     7.335
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 114,
+   "expected_pitch_m": 3.816,
+   "expected_max_top_m": 1.32
+  },
+  {
+   "id": "R2",
+   "note": "평지붕 남북 14.67m — 평지붕은 상단 5.0m까지(사다리 시공)",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     7.335
+    ],
+    [
+     -20.0,
+     7.335
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 0.7,
+   "expected_modules": 132,
+   "expected_pitch_m": 7.649,
+   "expected_max_top_m": 1.94
+  },
+  {
+   "id": "R2",
+   "note": "평지붕 남북 14.67m — 평지붕은 상단 5.0m까지(사다리 시공)",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     7.335
+    ],
+    [
+     -20.0,
+     7.335
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 0.7,
+   "expected_modules": 99,
+   "expected_pitch_m": 11.481,
+   "expected_max_top_m": 2.55
+  },
+  {
+   "id": "R2",
+   "note": "평지붕 남북 14.67m — 평지붕은 상단 5.0m까지(사다리 시공)",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     7.335
+    ],
+    [
+     -20.0,
+     7.335
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 20,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 0.7,
+   "expected_modules": 66,
+   "expected_pitch_m": 8.5,
+   "expected_max_top_m": 2.33
+  },
+  {
+   "id": "R2",
+   "note": "평지붕 남북 14.67m — 평지붕은 상단 5.0m까지(사다리 시공)",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     -7.335
+    ],
+    [
+     20.0,
+     7.335
+    ],
+    [
+     -20.0,
+     7.335
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 20,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 0.7,
+   "expected_modules": 99,
+   "expected_pitch_m": 12.759,
+   "expected_max_top_m": 3.15
+  },
+  {
+   "id": "R3",
+   "note": "남향 12° 인삼밭형 20°",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     7.336107005503543
+    ],
+    [
+     -20,
+     7.336107005503543
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 147,
+   "expected_pitch_m": 2.848,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R3",
+   "note": "남향 12° 인삼밭형 20°",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     7.336107005503543
+    ],
+    [
+     -20,
+     7.336107005503543
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 0.7,
+   "expected_modules": 132,
+   "expected_pitch_m": 5.708,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R3",
+   "note": "남향 12° 인삼밭형 20°",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     -7.336107005503543
+    ],
+    [
+     20,
+     7.336107005503543
+    ],
+    [
+     -20,
+     7.336107005503543
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 12,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 0.7,
+   "expected_modules": 99,
+   "expected_pitch_m": 8.567,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R4",
+   "note": "남향 5° 인삼밭형 20°, 3단은 상단 2.56m라 0",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.471460235688092
+    ],
+    [
+     20,
+     -7.471460235688092
+    ],
+    [
+     20,
+     7.471460235688092
+    ],
+    [
+     -20,
+     7.471460235688092
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 5,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 132,
+   "expected_pitch_m": 3.504,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R4",
+   "note": "남향 5° 인삼밭형 20°, 3단은 상단 2.56m라 0",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.471460235688092
+    ],
+    [
+     20,
+     -7.471460235688092
+    ],
+    [
+     20,
+     7.471460235688092
+    ],
+    [
+     -20,
+     7.471460235688092
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 5,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 0.7,
+   "expected_modules": 132,
+   "expected_pitch_m": 7.022,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R4",
+   "note": "남향 5° 인삼밭형 20°, 3단은 상단 2.56m라 0",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -20,
+     -7.471460235688092
+    ],
+    [
+     20,
+     -7.471460235688092
+    ],
+    [
+     20,
+     7.471460235688092
+    ],
+    [
+     -20,
+     7.471460235688092
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 5,
+   "install": "roof_tilted",
+   "tilt": 20,
+   "face": null,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 0.7,
+   "expected_modules": 0,
+   "expected_pitch_m": null,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R5",
+   "note": "지상 100m × 60m, 포스트 1.0m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     30.0
+    ],
+    [
+     -50.0,
+     30.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "ground",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 1.0,
+   "expected_modules": 1360,
+   "expected_pitch_m": 7.649,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R5",
+   "note": "지상 100m × 60m, 포스트 1.0m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     30.0
+    ],
+    [
+     -50.0,
+     30.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "ground",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 1.0,
+   "expected_modules": 1275,
+   "expected_pitch_m": 11.481,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R5",
+   "note": "지상 100m × 60m, 포스트 1.0m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     30.0
+    ],
+    [
+     -50.0,
+     30.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "ground",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 4,
+   "post_h": 1.0,
+   "expected_modules": 1360,
+   "expected_pitch_m": 15.314,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R5",
+   "note": "지상 100m × 60m, 포스트 1.0m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     30.0
+    ],
+    [
+     -50.0,
+     30.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "ground",
+   "tilt": 20,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 2,
+   "post_h": 1.0,
+   "expected_modules": 1190,
+   "expected_pitch_m": 8.5,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R5",
+   "note": "지상 100m × 60m, 포스트 1.0m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     30.0
+    ],
+    [
+     -50.0,
+     30.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "ground",
+   "tilt": 20,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 3,
+   "post_h": 1.0,
+   "expected_modules": 1275,
+   "expected_pitch_m": 12.759,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R5",
+   "note": "지상 100m × 60m, 포스트 1.0m",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     -30.0
+    ],
+    [
+     50.0,
+     30.0
+    ],
+    [
+     -50.0,
+     30.0
+    ]
+   ],
+   "roof_azimuth": 0,
+   "roof_pitch": 0,
+   "install": "ground",
+   "tilt": 20,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 4,
+   "post_h": 1.0,
+   "expected_modules": 1020,
+   "expected_pitch_m": 17.018,
+   "expected_max_top_m": null
+  },
+  {
+   "id": "R6",
+   "note": "북향 구간 150°: 모듈은 지붕 반대(−30°), 가대 10°",
+   "lat": 36.35,
+   "polygon": [
+    [
+     -13.652,
+     -16.353
+    ],
+    [
+     20.989,
+     3.647
+    ],
+    [
+     13.652,
+     16.353
+    ],
+    [
+     -20.989,
+     -3.647
+    ]
+   ],
+   "roof_azimuth": 150,
+   "roof_pitch": 12,
+   "install": "roof_leveled",
+   "tilt": 10,
+   "face": -30,
+   "platform_slope": 10,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 66,
+   "expected_pitch_m": 8.69,
+   "expected_max_top_m": 1.93
+  },
+  {
+   "id": "R7",
+   "note": "평지붕 건물 30° 회전, 건물에 맞춤",
+   "lat": 36.35,
+   "polygon": [
+    [
+     20.988,
+     -3.648
+    ],
+    [
+     -13.653,
+     16.352
+    ],
+    [
+     -20.988,
+     3.648
+    ],
+    [
+     13.653,
+     -16.352
+    ]
+   ],
+   "roof_azimuth": 30,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 30,
+   "platform_slope": 0,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 99,
+   "expected_pitch_m": 4.311,
+   "expected_max_top_m": 1.32
+  },
+  {
+   "id": "R8",
+   "note": "같은 건물, 정남으로 돌림",
+   "lat": 36.35,
+   "polygon": [
+    [
+     20.988,
+     -3.648
+    ],
+    [
+     -13.653,
+     16.352
+    ],
+    [
+     -20.988,
+     3.648
+    ],
+    [
+     13.653,
+     -16.352
+    ]
+   ],
+   "roof_azimuth": 30,
+   "roof_pitch": 0,
+   "install": "roof_leveled",
+   "tilt": 15,
+   "face": 0,
+   "platform_slope": 0,
+   "tiers": 1,
+   "post_h": 0.7,
+   "expected_modules": 89,
+   "expected_pitch_m": 3.816,
+   "expected_max_top_m": 1.32
+  }
+ ],
+ "shade_angle": {
+  "note": "음영각 ψ = 동지 진태양시 9~15시(0.25h 간격) 줄 방향 프로파일각 최솟값, 수평 기준. ±γ 같은 값. 허용오차 ±0.06°",
+  "cases": [
+   {
+    "id": "S1",
+    "lat": 37.6,
+    "band": "서울·경기·인천·강원",
+    "module_azimuth": 0,
+    "expected_shade_angle_deg": 20.9
+   },
+   {
+    "id": "S2",
+    "lat": 37.6,
+    "band": "서울·경기·인천·강원",
+    "module_azimuth": 15,
+    "expected_shade_angle_deg": 17.6
+   },
+   {
+    "id": "S3",
+    "lat": 37.6,
+    "band": "서울·경기·인천·강원",
+    "module_azimuth": 30,
+    "expected_shade_angle_deg": 16.1
+   },
+   {
+    "id": "S4",
+    "lat": 37.6,
+    "band": "서울·경기·인천·강원",
+    "module_azimuth": 45,
+    "expected_shade_angle_deg": 15.8
+   },
+   {
+    "id": "S5",
+    "lat": 36.35,
+    "band": "대전·세종·충청·경북·대구",
+    "module_azimuth": 0,
+    "expected_shade_angle_deg": 22.1
+   },
+   {
+    "id": "S6",
+    "lat": 36.35,
+    "band": "대전·세종·충청·경북·대구",
+    "module_azimuth": 15,
+    "expected_shade_angle_deg": 18.7
+   },
+   {
+    "id": "S7",
+    "lat": 36.35,
+    "band": "대전·세종·충청·경북·대구",
+    "module_azimuth": 30,
+    "expected_shade_angle_deg": 17.1
+   },
+   {
+    "id": "S8",
+    "lat": 36.35,
+    "band": "대전·세종·충청·경북·대구",
+    "module_azimuth": 45,
+    "expected_shade_angle_deg": 16.7
+   },
+   {
+    "id": "S9",
+    "lat": 35.16,
+    "band": "광주·전라·부산·울산·경남",
+    "module_azimuth": 0,
+    "expected_shade_angle_deg": 23.3
+   },
+   {
+    "id": "S10",
+    "lat": 35.16,
+    "band": "광주·전라·부산·울산·경남",
+    "module_azimuth": 15,
+    "expected_shade_angle_deg": 19.7
+   },
+   {
+    "id": "S11",
+    "lat": 35.16,
+    "band": "광주·전라·부산·울산·경남",
+    "module_azimuth": 30,
+    "expected_shade_angle_deg": 18.0
+   },
+   {
+    "id": "S12",
+    "lat": 35.16,
+    "band": "광주·전라·부산·울산·경남",
+    "module_azimuth": 45,
+    "expected_shade_angle_deg": 17.5
+   },
+   {
+    "id": "S13",
+    "lat": 33.4,
+    "band": "제주",
+    "module_azimuth": 0,
+    "expected_shade_angle_deg": 25.1
+   },
+   {
+    "id": "S14",
+    "lat": 33.4,
+    "band": "제주",
+    "module_azimuth": 15,
+    "expected_shade_angle_deg": 21.2
+   },
+   {
+    "id": "S15",
+    "lat": 33.4,
+    "band": "제주",
+    "module_azimuth": 30,
+    "expected_shade_angle_deg": 19.3
+   },
+   {
+    "id": "S16",
+    "lat": 33.4,
+    "band": "제주",
+    "module_azimuth": 45,
+    "expected_shade_angle_deg": 18.8
+   }
+  ],
+  "pitch_check": [
+   {
+    "id": "S17",
+    "lat": 36.35,
+    "install": "flat",
+    "tilt": 20,
+    "module_azimuth": 0,
+    "expected_pitch_m": 4.24,
+    "formula": "2.382cos20 + 2.382sin20/tan22.1"
+   },
+   {
+    "id": "S18",
+    "lat": 36.35,
+    "install": "roof_tilted",
+    "roof_pitch": 12,
+    "tilt": 20,
+    "module_azimuth": 0,
+    "expected_pitch_m": 2.85,
+    "formula": "2.382cos8 + 2.382sin8/tan(22.1+12)"
+   }
+  ]
+ }
+}

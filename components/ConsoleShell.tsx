@@ -295,6 +295,8 @@ const SOLAR_GROUPS: Group[] = [
       { href: '/solar/check', label: '부지 검토', short: '부지', note: '검토하고 상담 접수' },
       // 사업자 틀로 짓는 제안서 — 한백의 눈만(사업자 자료 · 타이런트 업무협약서 3조). 한백 2026-11-07 「사이드바에 제안서 생성 이라는 기능으로」
       { href: '/solar/proposals', label: '제안서 생성', short: '제안', hanbaekOnly: true },
+      // 발전시간 · 3.6h 설계안 · 모듈 배치 · 매입 평가 — 한백 신재생사업처 기획서 v3.0(2026-12-14). 회사 설계 기준으로 재는 한백 안의 도구라 한백의 눈만
+      { href: '/solar/yield', label: '발전시간 검토', short: '발전', note: '3.6h 설계안 · 배치 · 매입 평가', hanbaekOnly: true },
     ],
   },
   {

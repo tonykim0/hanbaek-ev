@@ -27,3 +27,6 @@ out/
 
 # Claude Code 세션의 워크트리 — 세션마다 하나(CLAUDE.md 협업 방식). 본 저장소의 status 에 안 뜨게.
 .claude/worktrees/
+
+# 태양광 발전시간 PVGIS 표 — 받는 중의 중간 결과(scripts/build-pvgis-lut.ts)
+.pvgis-lut-cache.jsonl
