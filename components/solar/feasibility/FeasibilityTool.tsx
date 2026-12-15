@@ -71,13 +71,15 @@ const TABS: { key: Tab; step: number; label: string }[] = [
   { key: 'cost', step: 4, label: '비용' },
   { key: 'invest', step: 5, label: '투자' },
 ];
-/** 탭마다 오른쪽 판 폭 — 비용 · 투자는 표가 넓다. Tailwind 는 글을 통째로 읽으므로 클래스 이름을 잘라 짓지 않는다 */
-const GRID: Record<Tab, string> = {
-  design: 'lg:grid-cols-[minmax(0,1fr)_26rem]',
-  revenue: 'lg:grid-cols-[minmax(0,1fr)_26rem]',
-  cost: 'lg:grid-cols-[minmax(0,1fr)_minmax(42rem,1.5fr)]',
-  invest: 'lg:grid-cols-[minmax(0,1fr)_minmax(46rem,1.6fr)]',
-};
+/**
+ * 지도와 오른쪽 판의 폭 — 판은 바깥 폭의 58%(26rem ~ 52rem), 지도는 나머지(2026-12-15 사용자 「사업성 검토에서 지도 사이즈를 좀 줄여도
+ * 될거같아 지금은 너무 커보여. 차라리 오른쪽 설정값 너비를 넓혀줘」 — 그전에는 용량 · 수익 탭의 판이 26rem 이고 지도가 화면 높이를 다 썼다).
+ * ★탭마다 폭을 바꾸지 않는다★ — 비용 · 투자 탭에서만 판을 넓히니 탭을 옮길 때마다 지도가 줄었다 늘었다 했다. 넓은 화면에서 판이 52rem 에
+ * 닿으면 남는 폭은 지도가 받는다. 58% 는 비용 · 투자의 표가 1,366 폭부터 가로로 밀리지 않는 폭이다(그보다 좁으면 표 안에서 민다).
+ * ★두 칸은 xl(1,280)부터다★ — 그보다 좁으면 지도 위 · 판 아래로 쌓는다. 1,024 에서 나란히 두면 지도가 300px 남짓이고(그전 비용 · 투자 탭은
+ * 판의 최소 폭에 밀려 지도가 100px 밑까지 줄었다) 판의 표도 안에서 밀렸다. Tailwind 는 글을 통째로 읽으므로 클래스 이름을 잘라 짓지 않는다.
+ */
+const SPLIT = 'xl:grid-cols-[minmax(0,1fr)_clamp(26rem,58%,52rem)]';
 const MODES: { key: MapMode; label: string }[] = [
   { key: 'pan', label: '이동' },
   { key: 'parcel', label: '필지 고르기' },
@@ -522,8 +524,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
         busyAction="찾는 중…"
       />
 
-      <div className={`space-y-4 lg:grid lg:items-start lg:gap-4 lg:space-y-0 ${GRID[tab]}`}>
-        <div className="min-w-0 space-y-2 lg:sticky lg:top-[calc(var(--console-top)+1rem)]">
+      <div className={`space-y-4 xl:grid xl:items-start xl:gap-4 xl:space-y-0 ${SPLIT}`}>
+        <div className="min-w-0 space-y-2 xl:sticky xl:top-[calc(var(--console-top)+1rem)]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div role="group" aria-label="지도에서 하는 일" className="flex flex-wrap gap-1">
               {MODES.map((m) => (
@@ -579,7 +581,10 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
               </Clear>
             </div>
           )}
-          <div className="relative h-[60vh] min-h-[22rem] overflow-hidden rounded-panel border border-slate-200 bg-slate-100 lg:h-[calc(100vh-var(--console-top)-10rem)]">
+          {/* 두 칸일 때 지도는 4:3 — 폭에서 높이가 나온다(화면 높이를 다 쓰던 것이 「너무 커 보인다」였다) · 22rem 밑으로는 안 줄고 낮은 화면에서는
+              화면 높이에 걸린다. ★폭은 w-full 로 못 박는다★ — 폭이 auto 면 4:3 이 높이의 최소 · 최대를 폭으로 옮겨, 1,280 에서는 지도가 제 칸보다
+              넓어져 판의 왼쪽을 덮었고 낮고 넓은 창에서는 칸보다 좁아졌다 */}
+          <div className="relative h-[60vh] min-h-[22rem] overflow-hidden rounded-panel border border-slate-200 bg-slate-100 xl:aspect-[4/3] xl:h-auto xl:w-full xl:max-h-[calc(100vh-var(--console-top)-10rem)]">
             <MapView
               basemap={basemap}
               view3d={view3d}

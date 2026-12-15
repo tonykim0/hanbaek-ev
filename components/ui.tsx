@@ -825,6 +825,11 @@ type CellProps = {
    * `!py-0` 같은 important 로 덮지 않는다: 덮으면 그 뒤의 `pt-2` 가 조용히 안 먹는다.
    */
   tight?: boolean;
+  /**
+   * 가로 여백을 px-3 → px-2 로 — 숫자 열이 아홉 · 열인 표를 좁은 판에 들일 때(사업성 검토의 연도별 표, 2026-12-15).
+   * 정렬은 그대로 부품이 정한다. 넓은 표에는 쓰지 않는다 — 칸 사이가 좁아 숫자가 붙어 보인다.
+   */
+  dense?: boolean;
   className?: string;
   children?: ReactNode;
   colSpan?: number;
@@ -839,11 +844,11 @@ type CellProps = {
  * (실측 2026-09-10, /statements·/payouts) 뜻 없는 속성이 DOM 에 박힌다. 몸 칸(Td)과
  * 같은 CellProps 를 쓰는 자리라 「머리에도 num 을 준다」가 자연스러운 실수다.
  */
-export function Th({ num: _num = false, tight = false, left = false, money = false, className = '', children, ...rest }: CellProps) {
+export function Th({ num: _num = false, tight = false, dense = false, left = false, money = false, className = '', children, ...rest }: CellProps) {
   return (
     <th
       {...rest}
-      className={`${CELL_X} ${tight ? '' : CELL_Y} whitespace-nowrap ${left ? 'text-left' : money ? 'text-right' : 'text-center'} ${className}`}
+      className={`${dense ? 'px-2' : CELL_X} ${tight ? '' : CELL_Y} whitespace-nowrap ${left ? 'text-left' : money ? 'text-right' : 'text-center'} ${className}`}
     >
       {children}
     </th>
@@ -851,11 +856,11 @@ export function Th({ num: _num = false, tight = false, left = false, money = fal
 }
 
 /** 표의 몸 칸. 여러 줄이 쌓이는 칸이 있어 위 맞춤이 기본이다. */
-export function Td({ num = false, tight = false, left = false, money = false, className = '', children, ...rest }: CellProps) {
+export function Td({ num = false, tight = false, dense = false, left = false, money = false, className = '', children, ...rest }: CellProps) {
   return (
     <td
       {...rest}
-      className={`${CELL_X} ${tight ? '' : CELL_Y} align-top ${left ? 'text-left' : money ? 'text-right' : 'text-center'} ${num || money ? 'tabular-nums' : ''} ${className}`}
+      className={`${dense ? 'px-2' : CELL_X} ${tight ? '' : CELL_Y} align-top ${left ? 'text-left' : money ? 'text-right' : 'text-center'} ${num || money ? 'tabular-nums' : ''} ${className}`}
     >
       {children}
     </td>

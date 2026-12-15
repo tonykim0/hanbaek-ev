@@ -248,6 +248,7 @@ function CumChart({
   );
 }
 
+/** 연도별 표 — 열이 아홉 · 열이라 칸은 dense(가로 여백 px-2). 판(바깥 폭의 58% — FeasibilityTool SPLIT)이 1,366 폭부터 가로로 밀리지 않는다 */
 function YearTable({ res, view }: { res: InvestResult; view: View }) {
   const m = (v: number) => (Math.abs(v) < 0.5e6 ? (v === 0 ? '-' : (v / 1e6).toFixed(1)) : fmt(Math.round(v / 1e6)));
   type Col = { h: string; f: (r: YearRow) => string; money?: boolean; zero?: string };
@@ -288,12 +289,12 @@ function YearTable({ res, view }: { res: InvestResult; view: View }) {
           ];
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[40rem] text-small">
+      <table className="w-full min-w-[34rem] text-small">
         <thead className="bg-slate-50 text-slate-600">
           <tr>
-            <Th left>연차</Th>
+            <Th dense left>연차</Th>
             {cols.map((c) => (
-              <Th key={c.h} money={c.money}>
+              <Th key={c.h} dense money={c.money}>
                 {c.h}
               </Th>
             ))}
@@ -301,23 +302,23 @@ function YearTable({ res, view }: { res: InvestResult; view: View }) {
         </thead>
         <tbody className="divide-y divide-slate-100">
           <tr className="text-slate-600">
-            <Td left tight className="py-1.5">
+            <Td dense left tight className="py-1.5">
               0 <span className={TEXT.meta}>투자</span>
             </Td>
             {cols.map((c) => (
-              <Td key={c.h} money={c.money} num={!c.money} tight className="py-1.5">
+              <Td key={c.h} dense money={c.money} num={!c.money} tight className="py-1.5">
                 {c.zero ?? ''}
               </Td>
             ))}
           </tr>
           {res.rows.map((r) => (
             <tr key={r.year} className={r.inverterReplace ? 'bg-amber-50' : ''}>
-              <Td left tight className="whitespace-nowrap py-1.5">
+              <Td dense left tight className="whitespace-nowrap py-1.5">
                 {r.year}
                 {r.inverterReplace ? <span className={`ml-1.5 ${TEXT.meta}`}>인버터 교체</span> : null}
               </Td>
               {cols.map((c) => (
-                <Td key={c.h} money={c.money} num={!c.money} tight className="py-1.5">
+                <Td key={c.h} dense money={c.money} num={!c.money} tight className="py-1.5">
                   {c.f(r)}
                 </Td>
               ))}

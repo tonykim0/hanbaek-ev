@@ -407,7 +407,7 @@ export default function DesignPage() {
         </div>
         <p className="pt-2 text-tiny text-slate-500">
           예외는 금액(오른쪽)과 현장(왼쪽) 둘로 끝이다 — 셋째 예외를 만들면 다시 「제각각」이다.
-          머리는 접히지 않는다 — 좁으면 표가 가로로 밀린다.
+          머리는 접히지 않는다 — 좁으면 표가 가로로 밀린다. 열이 아홉 · 열인 숫자 표를 좁은 판에 들일 때만 dense(가로 여백 px-2) — 정렬은 그대로 부품이 정한다.
         </p>
       </Section>
 
