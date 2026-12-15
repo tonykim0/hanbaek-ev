@@ -48,7 +48,7 @@ import CostPanel, { loadPreset } from './CostPanel';
 import DesignPanel from './DesignPanel';
 import { Block } from './fields';
 import InvestPanel from './InvestPanel';
-import { emptyLayers, type MapLayers, type MapMode } from './layers';
+import { emptyLayers, withoutIds, type MapLayers, type MapMode } from './layers';
 import { LayerLegend, MapSwitch, ToolBar, type MapShow } from './MapTools';
 import Report from './Report';
 import RevenuePanel from './RevenuePanel';
@@ -281,7 +281,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
         feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: drawPts.length > 2 ? [...drawPts, drawPts[0]] : drawPts } });
       L.draft = { type: 'FeatureCollection', features: feats };
     }
-    if (ctx) L.buildings = { type: 'FeatureCollection', features: ctx.buildings as unknown as Feature[] };
+    // 둘레 건물은 id(건물관리번호)를 떼고 넘긴다 — 그대로 넘기면 maplibre 가 타일을 버려 지도에 안 섰다(까닭은 layers withoutIds)
+    if (ctx) L.buildings = withoutIds(ctx.buildings);
     if (!site || !geo) return L;
     L.site = { type: 'FeatureCollection', features: [site.feature as Feature] };
     if (inset?.geometry && cfg.setback > 0) L.inset = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: inset.geometry }] };

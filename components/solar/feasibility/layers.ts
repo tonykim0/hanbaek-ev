@@ -2,7 +2,7 @@
  * 사업성 검토 지도의 겹 — 부모(FeasibilityTool)가 짓고 지도(MapView)가 그린다. 겹 이름 하나가 지도 소스 하나다.
  * 지도 파일은 maplibre 를 불러 무거우므로(브라우저에서만) 이름 · 모양은 여기 따로 둔다 — 부모가 지도 묶음 없이 쓴다.
  */
-import type { FeatureCollection } from 'geojson';
+import type { Feature, FeatureCollection } from 'geojson';
 import type { Map as MlMap } from 'maplibre-gl';
 
 export type MapMode = 'pan' | 'parcel' | 'draw' | 'building';
@@ -15,6 +15,16 @@ export const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features
 
 export function emptyLayers(): MapLayers {
   return { buildings: EMPTY_FC, shadows: EMPTY_FC, site: EMPTY_FC, inset: EMPTY_FC, tables: EMPTY_FC, samples: EMPTY_FC, slope: EMPTY_FC, draft: EMPTY_FC };
+}
+
+/**
+ * 지도에 넘길 겹 — ★겉의 id 를 뗀다★. maplibre 는 GeoJSON 을 타일로 구울 때 글 id 를 parseInt 해 varint 로 쓰는데, 둘레 건물의 id(도로명주소
+ * 건물관리번호 — 25자리 숫자 글 · vworld-data 가 겹친 건물을 거르는 열쇠)는 2^64 를 넘어 「Given varint doesn't fit into 10 bytes」로 그 타일을
+ * 통째로 버렸다 — 둘레 건물이 지도에 하나도 서지 않았다(2D 칸 · 3D 높이 모두 · 2026-12-15 고침). 음영 셈은 자료를 바로 읽어 맞았다.
+ * 지도는 id 를 쓰지 않는다(feature-state 없음)
+ */
+export function withoutIds(fs: ReadonlyArray<{ properties: unknown; geometry: unknown }>): FeatureCollection {
+  return { type: 'FeatureCollection', features: fs.map((f) => ({ type: 'Feature', properties: f.properties, geometry: f.geometry }) as Feature) };
 }
 
 /*
