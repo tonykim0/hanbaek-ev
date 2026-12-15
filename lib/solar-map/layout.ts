@@ -1,4 +1,5 @@
 // 부지 유형·설계조건·모듈 배치
+import { LAYOUT, MODULE, TILT_DEG } from '@/lib/solar/assumptions';
 import type { Dem } from './dem';
 import {
   type LocalProjection,
@@ -34,9 +35,11 @@ export interface ModuleSpec {
   watt: number;
 }
 
-// 일반적인 시판 규격 예시 — 실제 견적 모델로 교체해서 쓰세요
+// 일반적인 시판 규격 예시 — 실제 견적 모델로 교체해서 쓰세요. n645 는 부지 검토가 지붕에 까는 모듈(lib/solar/assumptions MODULE) — 옥상의 처음 값이라
+// 부지 검토 · 제안서와 같은 장수 · kW 가 나온다(lib/solar-map/roof-layout)
 export const MODULES: ModuleSpec[] = [
   { id: 'n620', label: 'N형 620W · 2382×1134', length: 2.382, width: 1.134, watt: 620 },
+  { id: 'n645', label: `N형 ${MODULE.watt}W · 2382×1134 (부지 검토 기준)`, length: MODULE.lengthM, width: MODULE.widthM, watt: MODULE.watt },
   { id: 'n590', label: 'N형 590W · 2278×1134', length: 2.278, width: 1.134, watt: 590 },
   { id: 'n700', label: 'N형 700W · 2384×1303', length: 2.384, width: 1.303, watt: 700 },
   { id: 'p450', label: '소형 450W · 1903×1134 (지붕용)', length: 1.903, width: 1.134, watt: 450 },
@@ -75,7 +78,8 @@ export const PRESETS: Record<SiteType, Omit<DesignConfig, 'siteType' | 'roofHeig
   ground: { setback: 3, maxSlope: 15, allowGrading: false, azimuth: 180, tilt: 30, moduleId: 'n620', rowsPerTable: 2, orientation: 'portrait', spacingMode: 'auto', gap: 3, coverage: 45, mountHeight: 1.0 },
   agri: { setback: 3, maxSlope: 10, allowGrading: false, azimuth: 180, tilt: 30, moduleId: 'n620', rowsPerTable: 2, orientation: 'portrait', spacingMode: 'coverage', gap: 4, coverage: 30, mountHeight: 3.5 },
   parking: { setback: 1, maxSlope: 30, allowGrading: true, azimuth: 180, tilt: 5, moduleId: 'n620', rowsPerTable: 4, orientation: 'portrait', spacingMode: 'gap', gap: 6, coverage: 50, mountHeight: 3.0 },
-  rooftop: { setback: 1.5, maxSlope: 30, allowGrading: true, azimuth: 180, tilt: 15, moduleId: 'n620', rowsPerTable: 1, orientation: 'portrait', spacingMode: 'auto', gap: 1, coverage: 60, mountHeight: 0.5 },
+  // 옥상은 부지 검토의 배치(lib/solar/layout layoutRoof)로 깐다 — 경사 · 가장자리 이격 · 모듈을 그 값으로 둬야 처음 값이 같다(roof-layout)
+  rooftop: { setback: LAYOUT.setbackM, maxSlope: 30, allowGrading: true, azimuth: 180, tilt: TILT_DEG.roof, moduleId: 'n645', rowsPerTable: 1, orientation: 'portrait', spacingMode: 'auto', gap: 1, coverage: 60, mountHeight: 0.5 },
   floating: { setback: 10, maxSlope: 90, allowGrading: true, azimuth: 180, tilt: 12, moduleId: 'n620', rowsPerTable: 2, orientation: 'landscape', spacingMode: 'gap', gap: 1.2, coverage: 60, mountHeight: 0.5 },
 };
 
@@ -212,6 +216,8 @@ export interface LayoutResult {
   steepArea: number;
   /** 투영 모듈면적 / 이격 후 면적 */
   gcr: number;
+  /** 옥상 — 모듈을 깐 지붕 수(roof-layout). 지상은 없다(열 수 rowCount 를 센다) */
+  roofs?: number;
 }
 
 export function computeLayout(opts: {

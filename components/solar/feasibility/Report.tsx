@@ -28,7 +28,14 @@ export default function Report(props: {
   site: string;
   parcels: ParcelFeature[];
   zoning: string[];
+  /** 부지(필지) 면적 */
   area: number;
+  /** 설치 구역 면적(옥상은 지붕 면적) */
+  installArea: number | null;
+  /** 지상 — 필지 − 건물의 처음 값 */
+  rough: boolean;
+  /** 모듈 방위(옥상은 배치에서 나온 값) */
+  azimuth: number;
   cfg: DesignConfig;
   module: ModuleSpec;
   layout: LayoutResult;
@@ -67,9 +74,16 @@ export default function Report(props: {
     ['부지', props.site],
     ['부지 유형', SITE_TYPES.find((t) => t.key === cfg.siteType)?.label ?? cfg.siteType],
     ['부지 면적', formatArea(props.area)],
-    ['이격 뒤 면적', formatArea(layout.usableArea)],
+    cfg.siteType === 'rooftop'
+      ? ['지붕 면적', formatArea(props.installArea ?? 0)]
+      : ['설치 구역', `${formatArea(props.installArea ?? 0)}${props.rough ? ' · 필지 − 경계 이격 − 건물(개략)' : ' · 경계 이격 뒤'}`],
     ['용도지역', props.zoning.length ? props.zoning.join(' · ') : '—'],
-    ['설계', `방위 ${cfg.azimuth}° · 경사 ${cfg.tilt}° · ${cfg.rowsPerTable}단 ${cfg.orientation === 'portrait' ? '세로' : '가로'} · 피치 ${layout.pitch.toFixed(2)}m`],
+    [
+      '설계',
+      cfg.siteType === 'rooftop'
+        ? `방위 ${props.azimuth}°(건물 변) · 경사 ${cfg.tilt}° · 부지 검토와 같은 배치 · 지붕 ${fmt(layout.roofs ?? 0)}곳`
+        : `방위 ${props.azimuth}° · 경사 ${cfg.tilt}° · ${cfg.rowsPerTable}단 ${cfg.orientation === 'portrait' ? '세로' : '가로'} · 피치 ${layout.pitch.toFixed(2)}m`,
+    ],
     ['모듈', `${props.module.label} × ${fmt(layout.moduleCount)}장`],
     ['설치 용량', `${fmt(layout.capacityKw, 1)} kW`],
     ['연간 음영 손실', annual ? `${pct(annual.loss)} (건물 ${pct(annual.lossBuilding)} · 지형 ${pct(annual.lossTerrain)})` : props.annualFailed ? '셈하지 못함 — 0% 로 셈' : '셈하는 중'],

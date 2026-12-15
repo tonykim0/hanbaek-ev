@@ -193,9 +193,9 @@ export const IcCircleX = ({ className = INLINE }: IconProps) => (
 );
 
 /**
- * 지도 도구 넷 — 태양광 사업성 검토 지도 위의 도구 칩(2026-12-15 사용자 「이동부터 경사도까지 … 한줄로 나열되어있어서 직관적으로 어떤 기능을
+ * 지도 도구 — 태양광 사업성 검토 지도 위의 도구 칩(2026-12-15 사용자 「이동부터 경사도까지 … 한줄로 나열되어있어서 직관적으로 어떤 기능을
  * 어떻게 이용해야하는지 알기 어려워」 — components/solar/feasibility/MapTools). 손은 지도를 옮기기만 하는 도구 · 깃발 꽂은 땅은 필지 · 펜은
- * 모서리를 찍어 그리기(값 뒤의 연필 「고치기」와 다른 그림이다) · 창고 지붕은 건물 지붕.
+ * 모서리를 찍어 설치 구역 그리기(값 뒤의 연필 「고치기」와 다른 그림이다) · 창고 지붕은 AI 가 찾은 지붕 고르기 · 금지 표지는 제외 구역 그리기.
  */
 export const IcHand = ({ className = INLINE }: IconProps) => (
   <Svg className={className}>
@@ -233,6 +233,14 @@ export const IcWarehouse = ({ className = INLINE }: IconProps) => (
   </Svg>
 );
 
+/** 제외 구역 — 모듈을 깔지 않을 곳을 그리는 도구(사업성 검토 지도 · 2026-12-15). 금지 표지 */
+export const IcBan = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="m4.9 4.9 14.2 14.2" />
+  </Svg>
+);
+
 /** /design 「아이콘」이 그린다 — 뜻과 함께 */
 export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['운영사', IcBuilding],
@@ -256,6 +264,7 @@ export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['위험', IcCircleX],
   ['지도 옮기기(이동)', IcHand],
   ['필지 고르기', IcLandPlot],
-  ['직접 그리기', IcPenTool],
-  ['건물 지붕', IcWarehouse],
+  ['설치 구역 그리기', IcPenTool],
+  ['지붕 고르기', IcWarehouse],
+  ['제외 구역 그리기', IcBan],
 ];

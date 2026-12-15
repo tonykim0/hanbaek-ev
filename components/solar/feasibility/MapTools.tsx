@@ -4,30 +4,49 @@
  * 사업성 검토 지도의 도구 — 지도 위 한 줄에 칩 열둘(이동 ~ 경사도)이 늘어서 있던 것을 하는 일로 셋으로 갈랐다(2026-12-15 사용자 「지도 위에
  * 있는 기능들 있잖아 이동부터 경사도까지 … 지금 한줄로 나열되어있어서 직관적으로 어떤 기능을 어떻게 이용해야하는지 알기 어려워」). 하나만 고르는
  * 도구 · 둘 중 하나인 보기 · 따로 켜고 끄는 겹이 같은 칩이었고 묶음 이름도 없어, 무엇을 누르면 무엇이 되는지 칩만 보고는 알 수 없었다.
- *  · 도구(ToolBar) — 지도 위. 지도를 누르면 무엇이 되는가 — 하나만 고른다. 바로 밑 한 줄이 고른 도구를 쓰는 법이다(직접 그리기는 그 줄에
+ *  · 도구(ToolBar) — 지도 위. 지도를 누르면 무엇이 되는가 — 하나만 고른다. 바로 밑 한 줄이 고른 도구를 쓰는 법이다(그리기는 그 줄에
  *    꼭짓점 수 · 완료 · 지우기). 그 말은 고른 도구를 따라 바뀌는 상태라 지도 안이 아니라 도구 곁에 둔다 — 지도는 4:3 으로 작아 덮을 자리가 없다.
- *    건물을 고르거나 그리기를 끝내면 도구가 「이동」으로 돌아가는데(FeasibilityTool), 그때 말도 바뀌어 왜 눌러도 안 바뀌는지가 보인다.
+ *    그리기를 끝내도 도구는 그대로라 다음 구역을 이어 그린다(FeasibilityTool).
  *  · 보기(MapSwitch) — 지도 안 왼쪽 위. 위성 · 지도 · 2D · 3D — 지도 앱들이 바탕 지도를 바꾸는 자리(확대 · 나침반은 오른쪽 위).
  *  · 지도에 표시(LayerLegend) — 지도 밑. 켜고 끄는 겹은 칩이 아니라 체크이고 범례를 겸한다: 색이 하나인 겹은 이름 앞에 그 색, 여럿인 겹(음영점 ·
  *    경사도)은 켰을 때 이름 뒤에 그 색들. 그전에는 경사도의 색만 지도 오른쪽 아래에 따로 떴고 음영점 세 색은 어디에도 풀이가 없었다.
  */
 import { useId } from 'react';
-import { IcHand, IcLandPlot, IcPenTool, IcWarehouse } from '@/components/icons';
+import { IcBan, IcHand, IcLandPlot, IcPenTool, IcWarehouse } from '@/components/icons';
 import { Btn, Choice, Clear, TEXT } from '@/components/ui';
 import { Check } from './fields';
-import { BUILDING_FILL, SAMPLE_KEYS, SHADOW_FILL, SLOPE_STEPS, type MapMode } from './layers';
+import { BUILDING_FILL, SAMPLE_KEYS, SHADOW_FILL, SLOPE_STEPS, drawKindOf, type MapMode } from './layers';
 
-/** 도구 넷 — how 는 그 도구로 지도를 누르면 무엇이 되는가(도구 밑 한 줄) */
-const TOOLS: ReadonlyArray<{ key: MapMode; label: string; Icon: typeof IcHand; how: string }> = [
-  { key: 'pan', label: '이동', Icon: IcHand, how: '끌어서 옮기고 휠로 확대합니다 — 눌러도 부지는 그대로입니다' },
-  { key: 'parcel', label: '필지 고르기', Icon: IcLandPlot, how: '필지를 누르면 부지에 더하고, 다시 누르면 뺍니다' },
-  { key: 'draw', label: '직접 그리기', Icon: IcPenTool, how: '부지의 모서리를 차례로 누르고, 두 번 누르거나 Enter 로 끝냅니다' },
-  { key: 'building', label: '건물 지붕', Icon: IcWarehouse, how: '모듈을 깔 건물을 누르세요' },
-];
+type Tool = { key: MapMode; label: string; Icon: typeof IcHand; how: string };
+
+/**
+ * 도구 — how 는 그 도구로 지도를 누르면 무엇이 되는가(도구 밑 한 줄). ★부지(필지)는 검토 범위의 경계 · 모듈을 까는 곳은 설치 구역이다★
+ * (2026-12-15 사용자 「지붕은 지붕만 해야하고 지상이라고 하더라도 일부만 하는 경우가 있는데」) — 그전의 「직접 그리기」는 부지를 통째로 바꿨고
+ * 「건물 지붕」은 도로명주소 건물 윤곽을 지붕으로 봤다. 옥상은 AI 가 찾은 지붕을 고르고(lib/solar-map/roof-layout), 놓친 지붕은 그린다
+ */
+export function toolsOf(rooftop: boolean): Tool[] {
+  return [
+    { key: 'pan', label: '이동', Icon: IcHand, how: '끌어서 옮기고 휠로 확대합니다 — 눌러도 부지는 그대로입니다' },
+    { key: 'parcel', label: '필지 고르기', Icon: IcLandPlot, how: '필지를 누르면 부지(검토 범위)에 더하고, 다시 누르면 뺍니다' },
+    ...(rooftop
+      ? [
+          { key: 'roof' as const, label: '지붕 고르기', Icon: IcWarehouse, how: 'AI 가 찾은 지붕을 누르면 모듈을 깔고, 다시 누르면 뺍니다' },
+          { key: 'zone' as const, label: '지붕 그리기', Icon: IcPenTool, how: 'AI 가 놓친 지붕의 모서리를 차례로 누르고, 두 번 누르거나 Enter 로 끝냅니다' },
+        ]
+      : [{ key: 'zone' as const, label: '설치 구역 그리기', Icon: IcPenTool, how: '모듈을 깔 곳의 모서리를 차례로 누르고, 두 번 누르거나 Enter 로 끝냅니다 — 부지 밖은 잘립니다' }]),
+    {
+      key: 'exclude',
+      label: '제외 구역 그리기',
+      Icon: IcBan,
+      how: rooftop ? '모듈을 깔지 않을 곳(설비 · 채광창)의 모서리를 차례로 누르고, 두 번 누르거나 Enter 로 끝냅니다' : '모듈을 깔지 않을 곳(길 · 수로 · 남길 숲 · 이격)의 모서리를 차례로 누르고, 두 번 누르거나 Enter 로 끝냅니다',
+    },
+  ];
+}
 
 export function ToolBar({
   mode,
   onMode,
+  rooftop,
   view3d,
   drawCount,
   onFinishDraw,
@@ -35,17 +54,19 @@ export function ToolBar({
 }: {
   mode: MapMode;
   onMode: (m: MapMode) => void;
+  rooftop: boolean;
   view3d: boolean;
-  /** 직접 그리기의 찍은 꼭짓점 수 */
+  /** 그리는 중인 구역의 찍은 꼭짓점 수 */
   drawCount: number;
   onFinishDraw: () => void;
   onClearDraw: () => void;
 }) {
-  const tool = TOOLS.find((t) => t.key === mode) ?? TOOLS[0];
+  const tools = toolsOf(rooftop);
+  const tool = tools.find((t) => t.key === mode) ?? tools[0];
   return (
     <div className="space-y-1.5">
       <div role="group" aria-label="지도 도구" className="flex flex-wrap gap-1">
-        {TOOLS.map((t) => (
+        {tools.map((t) => (
           <Choice key={t.key} on={mode === t.key} onClick={() => onMode(t.key)}>
             <span className="inline-flex items-center gap-1.5">
               <t.Icon className="inline-block h-3.5 w-3.5 shrink-0" />
@@ -58,7 +79,7 @@ export function ToolBar({
         <p aria-live="polite" className={TEXT.body}>
           {tool.how}
         </p>
-        {mode === 'draw' && (
+        {drawKindOf(mode) && (
           <span className="inline-flex flex-wrap items-center gap-2">
             <span className={`${TEXT.label} tabular-nums`}>꼭짓점 {drawCount}개</span>
             <Btn kind="do" size="sm" disabled={drawCount < 3} onClick={onFinishDraw} title="Enter · 지도를 두 번 눌러도 끝난다">

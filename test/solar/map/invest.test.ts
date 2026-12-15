@@ -18,7 +18,7 @@ const lumpCost = (capex: number, opex: number): CostConfig => ({
   inverterReplace: { enabled: false, year: 12, pctOfInverter: 0 },
 });
 // 지어낸 1MW 현장
-const q = { kwp: 1000, kwac: 800, modules: 1613, siteArea: 20_000, perimeter: 600, steepArea: 0 };
+const q = { kwp: 1000, kwac: 800, modules: 1613, siteArea: 20_000, perimeter: 600, steepArea: 0, landArea: 20_000 };
 const plain: InvestConfig = { ...defaultInvest(), years: 20, discountRate: 6, degradation: 0, financing: { ...defaultInvest().financing, mode: 'equity' }, tax: { enabled: false } };
 // 판매 단가의 바탕 — 지어낸 값(한백 실제 단가가 아니다)
 const noSale = { contractPrice: 0, bonusPrice: 0, termYears: 20, rpsMode: 'fixed', fixedPrice: 0, recPrice: 0, weight: 1 } as const;
@@ -75,7 +75,7 @@ describe('투자 지표', () => {
 
   it('PF · 법인세 켠 1MW 노지: 지표가 상식 범위, 레버리지 효과, 12년차 인버터 교체', () => {
     const cost = defaultCosts('ground');
-    const qq = { kwp: 1000, kwac: 1000 / 1.2, modules: 1613, siteArea: 12_000, perimeter: 450, steepArea: 0 };
+    const qq = { kwp: 1000, kwac: 1000 / 1.2, modules: 1613, siteArea: 12_000, perimeter: 450, steepArea: 0, landArea: 12_000 };
     const c = computeCosts(cost, qq);
     expect(c.epc / qq.kwp).toBeGreaterThan(900_000);
     expect(c.epc / qq.kwp).toBeLessThan(1_300_000);

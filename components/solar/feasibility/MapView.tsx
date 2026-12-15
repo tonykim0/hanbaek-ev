@@ -3,13 +3,27 @@
 /**
  * 사업성 검토 지도 — maplibre(WebGL). 바탕은 VWorld 위성 · 지도(키는 서버 — /api/solar/map/tile), 3D 지형은 공개 DEM(Terrarium).
  * 이 파일은 next/dynamic(ssr:false)으로만 불린다 — maplibre 는 브라우저에서만 돈다(약 800KB, 이 화면에서만 받는다).
- * 겹(필지 · 이격선 · 모듈 · 그림자 · 음영점 · 경사 · 둘레 건물)은 부모가 지어 넘기고, 여기는 그리기만 한다.
+ * 겹(필지 · 설치 구역 · 제외 구역 · 이격선 · 모듈 · 그림자 · 음영점 · 경사 · 둘레 건물)은 부모가 지어 넘기고, 여기는 그리기만 한다.
  */
 import { useEffect, useRef } from 'react';
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { TERRARIUM_URL } from '@/lib/solar-map/dem';
-import { BUILDING_FILL, EMPTY_FC, MAP_SOURCES, SAMPLE_KEYS, SHADOW_FILL, SLOPE_STEPS, type MapLayers, type MapMode } from './layers';
+import {
+  AREA_FILL,
+  BUILDING_FILL,
+  CUT_FILL,
+  DRAFT_ZONE,
+  EMPTY_FC,
+  MAP_SOURCES,
+  SAMPLE_KEYS,
+  SHADOW_FILL,
+  SITE_LINE,
+  SLOPE_STEPS,
+  drawKindOf,
+  type MapLayers,
+  type MapMode,
+} from './layers';
 
 export type MapViewProps = {
   basemap: 'satellite' | 'map';
@@ -53,8 +67,13 @@ function buildStyle(): StyleSpecification {
       },
     },
     { id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-color': SHADOW_FILL.color, 'fill-opacity': SHADOW_FILL.opacity } },
-    { id: 'site-fill', type: 'fill', source: 'site', paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.08 } },
-    { id: 'site-line', type: 'line', source: 'site', paint: { 'line-color': '#2563eb', 'line-width': 2.5 } },
+    { id: 'site-fill', type: 'fill', source: 'site', paint: { 'fill-color': SITE_LINE.fill, 'fill-opacity': SITE_LINE.fillOpacity } },
+    { id: 'site-line', type: 'line', source: 'site', paint: { 'line-color': SITE_LINE.color, 'line-width': 2.5 } },
+    { id: 'area-fill', type: 'fill', source: 'area', filter: ['==', ['get', 'on'], 1], paint: { 'fill-color': AREA_FILL.color, 'fill-opacity': AREA_FILL.opacity } },
+    { id: 'area-line', type: 'line', source: 'area', filter: ['==', ['get', 'on'], 1], paint: { 'line-color': AREA_FILL.line, 'line-width': 1.5 } },
+    { id: 'area-off', type: 'line', source: 'area', filter: ['==', ['get', 'on'], 0], paint: { 'line-color': '#e2e8f0', 'line-width': 1.5, 'line-dasharray': [2, 2] } },
+    { id: 'cuts-fill', type: 'fill', source: 'cuts', paint: { 'fill-color': CUT_FILL.color, 'fill-opacity': CUT_FILL.opacity } },
+    { id: 'cuts-line', type: 'line', source: 'cuts', paint: { 'line-color': CUT_FILL.line, 'line-width': 1.2 } },
     { id: 'inset-line', type: 'line', source: 'inset', paint: { 'line-color': '#f8fafc', 'line-width': 1.2, 'line-dasharray': [2, 2] } },
     { id: 'tables-flat', type: 'fill', source: 'tables', paint: { 'fill-color': '#1d4ed8', 'fill-opacity': 0.85, 'fill-outline-color': '#bfdbfe' } },
     {
@@ -91,13 +110,19 @@ function buildStyle(): StyleSpecification {
         'fill-extrusion-vertical-gradient': true,
       },
     },
-    { id: 'draft-line', type: 'line', source: 'draft', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#f59e0b', 'line-width': 2, 'line-dasharray': [1, 1] } },
+    {
+      id: 'draft-line',
+      type: 'line',
+      source: 'draft',
+      filter: ['==', ['geometry-type'], 'LineString'],
+      paint: { 'line-color': ['match', ['get', 'k'], 'exclude', CUT_FILL.color, DRAFT_ZONE], 'line-width': 2, 'line-dasharray': [1, 1] },
+    },
     {
       id: 'draft-pts',
       type: 'circle',
       source: 'draft',
       filter: ['==', ['geometry-type'], 'Point'],
-      paint: { 'circle-radius': 4, 'circle-color': '#f59e0b', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 },
+      paint: { 'circle-radius': 4, 'circle-color': ['match', ['get', 'k'], 'exclude', CUT_FILL.color, DRAFT_ZONE], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 },
     },
   ];
   return { version: 8, sources, layers };
@@ -137,7 +162,7 @@ export default function MapView(props: MapViewProps) {
     ro.observe(ref.current);
     map.on('click', (e) => cb.current.onClick([e.lngLat.lng, e.lngLat.lat]));
     map.on('dblclick', (e) => {
-      if (cb.current.mode === 'draw') e.preventDefault();
+      if (drawKindOf(cb.current.mode)) e.preventDefault();
       cb.current.onDblClick([e.lngLat.lng, e.lngLat.lat]);
     });
     return () => {
@@ -204,7 +229,7 @@ export default function MapView(props: MapViewProps) {
     const map = mapRef.current;
     if (!map) return;
     map.getCanvas().style.cursor = props.mode === 'pan' ? '' : 'crosshair';
-    if (props.mode === 'draw') map.doubleClickZoom.disable();
+    if (drawKindOf(props.mode)) map.doubleClickZoom.disable();
     else map.doubleClickZoom.enable();
   }, [props.mode]);
 

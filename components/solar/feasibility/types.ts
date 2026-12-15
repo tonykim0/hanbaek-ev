@@ -8,8 +8,8 @@ export type PolyFeature = { type: 'Feature'; properties: Record<string, unknown>
 
 export interface Site {
   feature: PolyFeature;
-  /** 필지를 골랐나 · 손으로 그렸나 · 건물 지붕을 골랐나 */
-  source: 'parcel' | 'draw' | 'building';
+  /** 필지를 골랐나 · 설치 구역(옥상은 지붕)을 먼저 그려 그것이 부지가 됐나 */
+  source: 'parcel' | 'draw';
   label: string;
 }
 

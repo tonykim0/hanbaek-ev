@@ -258,7 +258,7 @@ export default function CostPanel({
             <Check on={cost.land.residual} onChange={(v) => setLand('residual', v)} label="사업이 끝나면 토지 가치 회수" hint="끄면 매입비를 매몰비용으로 — IRR 이 크게 낮아진다" />
             <KV
               rows={[
-                [`${fmt(q.siteArea)}㎡ × ${fmt(cost.land.buyPricePerM2)}원`, won(res.landPurchase)],
+                [`부지 ${fmt(q.landArea)}㎡ × ${fmt(cost.land.buyPricePerM2)}원`, won(res.landPurchase)],
                 ['취득세 등', won(res.landTax)],
               ]}
             />
@@ -384,7 +384,7 @@ export default function CostPanel({
         />
         <Field
           label="DC/AC 비"
-          hint={`인버터 ${fmt(q.kwac)}kW · 모듈 ${fmt(q.modules)}장 · 부지 ${fmt(q.siteArea)}㎡ · 둘레 ${fmt(q.perimeter)}m${q.steepArea ? ` · 정지 ${fmt(q.steepArea)}㎡` : ''}`}
+          hint={`인버터 ${fmt(q.kwac)}kW · 모듈 ${fmt(q.modules)}장 · 설치 구역 ${fmt(q.siteArea)}㎡ · 둘레 ${fmt(q.perimeter)}m${q.steepArea ? ` · 정지 ${fmt(q.steepArea)}㎡` : ''}`}
         >
           <NumInput label="DC/AC 비" value={cost.dcAcRatio} min={0.5} max={2} width="w-24" onChange={(v) => setCost((c) => ({ ...c, dcAcRatio: v }))} />
         </Field>

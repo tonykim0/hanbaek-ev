@@ -1,7 +1,7 @@
-// 다각형 셈 — 필지 여럿을 한 부지로 합치기 · 경계에서 이격만큼 안쪽 · 그림자 합치기 · 점이 도형 안인가 · 둘레 상자.
+// 다각형 셈 — 필지 여럿을 한 부지로 합치기 · 설치 구역 빼기 · 자르기 · 경계에서 이격만큼 안쪽 · 그림자 합치기 · 점이 도형 안인가 · 둘레 상자.
 // 합치기 · 빼기는 polyclip-ts(turf v7 의 union 이 쓰는 그 라이브러리)다. 원형(hanbaek-solar-map)은 turf 를 통째로 썼는데
 // 음의 버퍼(turf buffer)가 JSTS 를 끌고 와 무겁고, 쓰는 것은 이 다섯뿐이라 여기서 짓는다.
-import { difference, union } from 'polyclip-ts';
+import { difference, intersection, union } from 'polyclip-ts';
 import { convexHull, pointInRings, type LocalProjection, type XY } from './geo';
 
 export type PolygonGeometry =
@@ -34,6 +34,20 @@ export function unionGeometries(gs: PolygonGeometry[]): PolygonGeometry | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * a 에서 bs 를 뺀다 — 설치 구역에서 건물 · 제외 구역을 뺄 때(lib/solar-map/install-area). 다 빠지면 null.
+ * ★셈이 틀어지면 던진다★ — 「다 빠짐」(null)과 섞이면 못 뺀 것이 0㎡ 로 읽힌다. 부르는 쪽이 잡아 「못 뺌」으로 적는다
+ */
+export function differenceGeometry(a: PolygonGeometry, bs: PolygonGeometry[]): PolygonGeometry | null {
+  if (!bs.length) return a;
+  return geometryOf(difference(polysOf(a), ...bs.map(polysOf)));
+}
+
+/** a 와 b 가 겹친 곳 — 그린 설치 구역을 부지 안으로 자를 때. 안 겹치면 null, 셈이 틀어지면 던진다(differenceGeometry 와 같은 까닭) */
+export function intersectGeometry(a: PolygonGeometry, b: PolygonGeometry): PolygonGeometry | null {
+  return geometryOf(intersection(polysOf(a), polysOf(b)));
 }
 
 /** 점에서 선분 a–b 까지의 거리 */

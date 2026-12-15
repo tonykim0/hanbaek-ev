@@ -10,9 +10,15 @@ import { unionGeometries, type PolygonGeometry } from '@/lib/solar-map/polygon';
 import { shadowRings, type Building } from '@/lib/solar-map/shading';
 import type { SunPos } from '@/lib/solar-map/sun';
 
-export type MapMode = 'pan' | 'parcel' | 'draw' | 'building';
+/**
+ * 지도를 누르면 무엇이 되나 — 부지(필지)는 검토 범위의 경계이고, 모듈을 까는 곳은 설치 구역이다(lib/solar-map/install-area).
+ * zone · exclude 는 그리기(꼭짓점을 찍는다) · roof 는 AI 가 찾은 지붕을 넣고 빼기(옥상만)
+ */
+export type MapMode = 'pan' | 'parcel' | 'roof' | 'zone' | 'exclude';
+export type DrawKind = 'zone' | 'exclude';
+export const drawKindOf = (m: MapMode): DrawKind | null => (m === 'zone' || m === 'exclude' ? m : null);
 
-export const MAP_SOURCES = ['buildings', 'shadows', 'site', 'inset', 'tables', 'samples', 'slope', 'draft'] as const;
+export const MAP_SOURCES = ['buildings', 'shadows', 'site', 'area', 'cuts', 'inset', 'tables', 'samples', 'slope', 'draft'] as const;
 export type MapSource = (typeof MAP_SOURCES)[number];
 export type MapLayers = Record<MapSource, FeatureCollection>;
 
@@ -36,11 +42,22 @@ export function withoutIds(fs: ReadonlyArray<{ properties: unknown; geometry: un
 const fc = (features: Feature[]): FeatureCollection => (features.length ? { type: 'FeatureCollection', features } : EMPTY_FC);
 const feature = (geometry: Geometry, properties: Record<string, unknown> = {}): Feature => ({ type: 'Feature', properties, geometry });
 
-/** 그리는 중인 꼭짓점과 이은 선(셋부터 닫는다) */
-export function draftLayer(pts: [number, number][]): FeatureCollection {
-  const feats: Feature[] = pts.map((p) => feature({ type: 'Point', coordinates: p }));
-  if (pts.length > 1) feats.push(feature({ type: 'LineString', coordinates: pts.length > 2 ? [...pts, pts[0]] : pts }));
+/** 그리는 중인 꼭짓점과 이은 선(셋부터 닫는다) — k 는 설치 구역 · 제외 구역(색이 갈린다) */
+export function draftLayer(pts: [number, number][], kind: DrawKind | null): FeatureCollection {
+  const k = kind ?? 'zone';
+  const feats: Feature[] = pts.map((p) => feature({ type: 'Point', coordinates: p }, { k }));
+  if (pts.length > 1) feats.push(feature({ type: 'LineString', coordinates: pts.length > 2 ? [...pts, pts[0]] : pts }, { k }));
   return fc(feats);
+}
+
+/** 설치 구역 — on 1 은 모듈을 까는 곳, 0 은 AI 가 찾았지만 뺀 지붕(점선만) */
+export function areaLayer(on: PolygonGeometry[], off: PolygonGeometry[] = []): FeatureCollection {
+  return fc([...on.map((g) => feature(g, { on: 1 })), ...off.map((g) => feature(g, { on: 0 }))]);
+}
+
+/** 못 까는 곳 — 그린 제외 구역 · AI 가 본 지붕 위 설비 */
+export function cutsLayer(gs: PolygonGeometry[]): FeatureCollection {
+  return fc(gs.map((g) => feature(g)));
 }
 
 /** 도형 하나(부지 · 이격선) */
@@ -86,6 +103,14 @@ export function shadowsLayer(buildings: Building[], sun: SunPos, proj: LocalProj
 /*
  * 겹의 색 — 지도(MapView 의 paint)와 지도 밑 범례(MapTools LayerLegend)가 같이 읽는다. 범례의 색이 지도와 갈리면 범례가 틀린 말을 한다.
  */
+/** 부지(필지) 경계 — 검토 범위 */
+export const SITE_LINE = { color: '#2563eb', fill: '#38bdf8', fillOpacity: 0.06 } as const;
+/** 설치 구역 — 모듈을 까는 곳(설치 구역 판의 표지도 이것을 읽는다) */
+export const AREA_FILL = { color: '#10b981', opacity: 0.2, line: '#34d399' } as const;
+/** 제외 구역 · 지붕 위 설비 — 그리는 중인 제외 구역 선도 이 색 */
+export const CUT_FILL = { color: '#ef4444', opacity: 0.3, line: '#f87171' } as const;
+/** 그리는 중인 설치 구역 선 */
+export const DRAFT_ZONE = '#f59e0b';
 /** 그림자 — 겹친 그림자는 한 덩이로 칠한다(FeasibilityTool) */
 export const SHADOW_FILL = { color: '#0b1220', opacity: 0.42 } as const;
 /** 둘레 건물(2D) — 옅은 칸 + 흰 테두리. 3D 는 높이로 세운다 */

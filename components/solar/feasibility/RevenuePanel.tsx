@@ -20,6 +20,7 @@ export default function RevenuePanel({
   fin,
   setF,
   orient,
+  azimuth,
   annual,
   annualFailed,
   cfg,
@@ -34,6 +35,8 @@ export default function RevenuePanel({
   fin: FinanceConfig;
   setF: <K extends keyof FinanceConfig>(k: K, v: FinanceConfig[K]) => void;
   orient: number;
+  /** 모듈 방위 — 옥상은 배치에서 나온 값(roof-layout) · 나머지는 칸의 값 */
+  azimuth: number;
   annual: AnnualShading | null;
   /** 연간 음영 셈이 실패 — 음영 0% 로 셌다 */
   annualFailed: boolean;
@@ -76,7 +79,7 @@ export default function RevenuePanel({
             <KV
               rows={[
                 ['기준 발전량', `${fmt((kw * fin.baseHours * 365) / 1000)} MWh`],
-                ['× 경사 · 방위 보정', `${(orient * 100).toFixed(1)}% · 경사 ${cfg.tilt}° · 방위 ${cfg.azimuth}°`],
+                ['× 경사 · 방위 보정', `${(orient * 100).toFixed(1)}% · 경사 ${cfg.tilt}° · 방위 ${azimuth}°`],
                 [
                   '× (1 − 연간 음영 손실)',
                   annual

@@ -1,8 +1,15 @@
 'use client';
 
-/** 「2 용량 · 음영」 — 부지 · 설계 조건 · 배치와 음영. 셈은 lib/solar-map(layout · shading), 여기는 보이고 고치기만 한다 */
-import { Btn, Clear, Empty, FIELD, Note, type Tone } from '@/components/ui';
+/**
+ * 「2 용량 · 음영」 — 부지 · 설치 구역 · 설계 조건 · 배치와 음영. 셈은 lib/solar-map(layout · roof-layout · install-area · shading), 여기는 보이고
+ * 고치기만 한다. ★부지(필지)와 설치 구역은 다른 값이다★(2026-12-15) — 부지는 검토 범위의 경계 · 땅값이 세는 넓이, 설치 구역은 모듈을 까는 곳이라
+ * 둘을 늘 같이 적는다(설치 구역은 「부지의 N%」).
+ */
+import { Btn, Clear, Empty, Err, FIELD, Note, Tag, type Tone } from '@/components/ui';
 import { formatArea } from '@/lib/solar-map/geo';
+import { LAYOUT } from '@/lib/solar/assumptions';
+import type { LayoutStyle } from '@/lib/solar/layout';
+import { AREA_FILL, CUT_FILL } from './layers';
 import { MODULES, SITE_TYPES, usesTerrainSlope, type DesignConfig, type LayoutResult, type SiteType, type SlopeGrid } from '@/lib/solar-map/layout';
 import type { AnnualShading } from '@/lib/solar-map/shading';
 import type { ParcelFeature } from '@/lib/solar-map/vworld-data';
@@ -14,6 +21,122 @@ export function lossTag(loss: number): { tone: Tone; text: string } {
   if (loss < 0.03) return { tone: 'ok', text: '적음' };
   if (loss < 0.1) return { tone: 'warn', text: '봐야 함' };
   return { tone: 'stop', text: '큼' };
+}
+
+/** 설치 구역 판이 받는 것 — 셈은 FeasibilityTool 이 하고 여기는 보이기만 */
+export interface InstallInfo {
+  /** 모듈을 깔 곳의 넓이(옥상은 고른 지붕 · 그린 지붕). null 이면 아직 못 셈(둘레 건물 받는 중) */
+  area: number | null;
+  /** 지상 — 그린 설치 구역 없이 부지에서 건물만 뺀 처음 값 */
+  rough: boolean;
+  /** 지상 — 부지 안이라 뺀 건물 수 */
+  buildings: number;
+  /** 다각형 셈이 틀어져 건물 · 제외 구역을 못 뺐다 */
+  failed: boolean;
+  /** 그린 설치 구역(옥상은 그린 지붕) · 제외 구역의 넓이 — 차례대로 */
+  zones: number[];
+  excludes: number[];
+  onRemoveZone: (i: number) => void;
+  onRemoveExclude: (i: number) => void;
+  /** 옥상만 — AI 가 찾은 지붕 */
+  roof: null | {
+    found: number;
+    on: number;
+    obstacles: number;
+    style: LayoutStyle;
+    /** 모듈 방위(건물 변을 따른다) */
+    azimuth: number;
+    busy: boolean;
+    error: string | null;
+    /** noParcel 필지 없음(그린 부지) · none 아직 · stale 필지가 바뀜 · done 이 필지로 찾음 */
+    state: 'noParcel' | 'none' | 'stale' | 'done';
+    onRun: () => void;
+  };
+}
+
+function Swatch({ color }: { color: string }) {
+  return <span aria-hidden className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: color }} />;
+}
+
+/** 그린 구역 목록 — 이름 · 넓이 · 빼기. 0개면 줄째 없다(그리는 도구가 지도 위에 있다) */
+function Drawn({ label, color, areas, onRemove }: { label: string; color: string; areas: number[]; onRemove: (i: number) => void }) {
+  if (!areas.length) return null;
+  return (
+    <ul className="divide-y divide-slate-100 border-y border-slate-100" aria-label={label}>
+      {areas.map((a, i) => (
+        <li key={i} className="flex items-center gap-2 py-1.5">
+          <Swatch color={color} />
+          <span className="min-w-0 flex-1 truncate text-small font-semibold text-slate-800">
+            {label} {i + 1}
+          </span>
+          <span className="shrink-0 text-tiny font-semibold tabular-nums text-slate-500">{formatArea(a)}</span>
+          <Clear size="chip" onClick={() => onRemove(i)}>
+            빼기
+          </Clear>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const TRACE_LABEL = { noParcel: '필지 없음 — AI 지붕 찾기 불가', none: 'AI로 지붕 찾기', stale: '다시 찾기 — 필지 바뀜', done: '' } as const;
+
+function InstallBlock({ info, siteArea, hasSite }: { info: InstallInfo; siteArea: number | null; hasSite: boolean }) {
+  const roof = info.roof;
+  const share = info.area != null && siteArea ? ` · 부지의 ${Math.round((info.area / siteArea) * 100)}%` : '';
+  const action =
+    roof && hasSite && roof.state !== 'done' ? (
+      <Btn kind="side" size="sm" busy={roof.busy} disabled={roof.state === 'noParcel'} onClick={roof.onRun}>
+        {roof.busy ? 'AI 지붕 찾는 중…' : TRACE_LABEL[roof.state]}
+      </Btn>
+    ) : null;
+  return (
+    <Block title="설치 구역" action={action}>
+      {roof?.error && <Err>{`AI 지붕 못 찾음 — ${roof.error}`}</Err>}
+      {!hasSite ? (
+        <KV rows={[[roof ? '지붕' : '설치 구역', <Empty key="a" kind="wait" label="부지 고르기 전" />]]} />
+      ) : roof ? (
+        <KV
+          rows={[
+            [
+              'AI 지붕',
+              roof.busy ? '찾는 중…' : roof.state === 'done' || roof.state === 'stale' ? `${fmt(roof.found)}곳 중 ${fmt(roof.on)}곳 · 못 까는 곳 ${fmt(roof.obstacles)}곳` : <Empty key="ai" kind="miss" label="찾기 전" />,
+            ],
+            [
+              <span key="k" className="inline-flex items-center gap-1.5">
+                <Swatch color={AREA_FILL.color} />
+                지붕 면적
+              </span>,
+              info.area ? `${formatArea(info.area)}${share}` : <Empty key="r" kind="miss" label="지붕 고르기 전" />,
+            ],
+          ]}
+        />
+      ) : (
+        <KV
+          rows={[
+            [
+              <span key="k" className="inline-flex items-center gap-1.5">
+                <Swatch color={AREA_FILL.color} />
+                설치 구역
+              </span>,
+              info.area == null ? (
+                '둘레 건물 받는 중…'
+              ) : (
+                <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                  {info.rough && <Tag tone="warn">필지 − 건물 · 개략</Tag>}
+                  {`${formatArea(info.area)}${share}`}
+                </span>
+              ),
+            ],
+            info.rough && info.area != null && ['부지 안이라 뺀 건물', `${fmt(info.buildings)}동`],
+          ]}
+        />
+      )}
+      <Drawn label={roof ? '그린 지붕' : '설치 구역'} color={AREA_FILL.color} areas={info.zones} onRemove={info.onRemoveZone} />
+      <Drawn label="제외 구역" color={CUT_FILL.color} areas={info.excludes} onRemove={info.onRemoveExclude} />
+      {info.failed && <Note tone="warn">건물 · 제외 구역을 빼지 못함 — 빼기 전 모양으로 셈</Note>}
+    </Block>
+  );
 }
 
 export default function DesignPanel({
@@ -32,6 +155,7 @@ export default function DesignPanel({
   annualFailed,
   orient,
   slope,
+  install,
 }: {
   cfg: DesignConfig;
   set: <K extends keyof DesignConfig>(k: K, v: DesignConfig[K]) => void;
@@ -49,8 +173,10 @@ export default function DesignPanel({
   annualFailed: boolean;
   orient: number;
   slope: SlopeGrid | null;
+  install: InstallInfo;
 }) {
   const terrainSlope = usesTerrainSlope(cfg.siteType);
+  const roof = install.roof;
   const estimated = ctx ? ctx.buildings.filter((b) => b.properties.estimated).length : 0;
   return (
     <>
@@ -62,7 +188,7 @@ export default function DesignPanel({
           <KV rows={[['부지', <Empty key="site" kind="miss" label="미지정 — 지도에서 고르기 전" />]]} />
         ) : (
           <>
-            {/* 필지로 고른 부지는 목록이 곧 이름이다(같은 주소를 두 번 적지 않는다). 그려 넣은 부지 · 건물 지붕만 이름 한 줄 */}
+            {/* 필지로 고른 부지는 목록이 곧 이름이다(같은 주소를 두 번 적지 않는다). 그려서 세운 부지만 이름 한 줄 */}
             {parcels.length === 0 && <p className="break-keep text-base font-bold text-slate-900">{site.label}</p>}
             {parcels.length > 0 && (
               <ul className="divide-y divide-slate-100 border-y border-slate-100" aria-label="고른 필지">
@@ -100,10 +226,12 @@ export default function DesignPanel({
         )}
       </Block>
 
+      <InstallBlock info={install} siteArea={geo?.area ?? null} hasSite={!!site} />
+
       <Block title="설계 조건">
         <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-          <Field label="경계 이격 (m)">
-            <NumInput label="경계 이격" value={cfg.setback} min={0} max={100} onChange={(v) => set('setback', v)} />
+          <Field label={roof ? '지붕 가장자리 이격 (m)' : '경계 이격 (m)'}>
+            <NumInput label={roof ? '지붕 가장자리 이격' : '경계 이격'} value={cfg.setback} min={0} max={100} onChange={(v) => set('setback', v)} />
           </Field>
           {cfg.siteType === 'rooftop' ? (
             <Field label="지붕 높이 (m)" hint="지면 기준 · 음영 높이">
@@ -119,10 +247,17 @@ export default function DesignPanel({
               <Check on={cfg.allowGrading} onChange={(v) => set('allowGrading', v)} label="정지(절 · 성토) 검토" hint="경사가 넘는 곳도 정지 뒤 설치 — 토목비를 더한다" />
             </div>
           )}
-          <Field label="방위 (°)" hint="정남 180 · 동 90 · 서 270">
-            <NumInput label="방위" value={cfg.azimuth} min={0} max={359} onChange={(v) => set('azimuth', v)} />
-          </Field>
-          <Field label="모듈 경사각 (°)">
+          {roof ? (
+            // 옥상은 줄이 건물 변을 따른다(부지 검토와 같은 배치) — 방위는 고치는 값이 아니라 배치에서 나온 값
+            <Field label="방위 (°)">
+              <p className="py-1.5 text-base font-bold tabular-nums text-slate-900">건물 변을 따름 · {fmt(roof.azimuth)}°</p>
+            </Field>
+          ) : (
+            <Field label="방위 (°)" hint="정남 180 · 동 90 · 서 270">
+              <NumInput label="방위" value={cfg.azimuth} min={0} max={359} onChange={(v) => set('azimuth', v)} />
+            </Field>
+          )}
+          <Field label="모듈 경사각 (°)" hint={roof?.style === 'flush' ? '기와 지붕 — 지붕면에 붙여 깖' : undefined}>
             <NumInput label="모듈 경사각" value={cfg.tilt} min={0} max={60} onChange={(v) => set('tilt', v)} />
           </Field>
           <div className="col-span-2">
@@ -136,9 +271,24 @@ export default function DesignPanel({
               </select>
             </Field>
           </div>
+          {roof && (
+            <div className="col-span-2">
+              <KV
+                rows={[
+                  [
+                    '배치 방식',
+                    `부지 검토와 같음 · ${roof.style === 'flush' ? '지붕면 부착' : '경사 고정'} · 1단 세로 · 동지 ${12 - LAYOUT.shadeHours}~${12 + LAYOUT.shadeHours}시 · ${LAYOUT.aisleEvery}장마다 통로 ${LAYOUT.aisleM}m`,
+                  ],
+                ]}
+              />
+            </div>
+          )}
+          {!roof && (
           <Field label="테이블 단수">
             <NumInput label="테이블 단수" value={cfg.rowsPerTable} min={1} max={8} int onChange={(v) => set('rowsPerTable', v)} />
           </Field>
+          )}
+          {!roof && (
           <Field label="모듈 방향">
             <Pick
               label="모듈 방향"
@@ -150,6 +300,8 @@ export default function DesignPanel({
               ]}
             />
           </Field>
+          )}
+          {!roof && (
           <div className="col-span-2">
             <Field label="열 사이 거리" hint={cfg.spacingMode === 'auto' ? '동지 진태양시 9~15시에 앞 열 그림자가 닿지 않는 거리' : undefined}>
               <Pick
@@ -164,12 +316,13 @@ export default function DesignPanel({
               />
             </Field>
           </div>
-          {cfg.spacingMode === 'gap' && (
+          )}
+          {!roof && cfg.spacingMode === 'gap' && (
             <Field label="열 사이 통로 (m)">
               <NumInput label="열 사이 통로" value={cfg.gap} min={0} max={50} onChange={(v) => set('gap', v)} />
             </Field>
           )}
-          {cfg.spacingMode === 'coverage' && (
+          {!roof && cfg.spacingMode === 'coverage' && (
             <Field label="투영 피복률 (%)" hint={cfg.siteType === 'agri' ? '영농형 차광률 — 보통 30% 안팎' : undefined}>
               <NumInput label="투영 피복률" value={cfg.coverage} min={5} max={100} onChange={(v) => set('coverage', v)} />
             </Field>
@@ -182,14 +335,16 @@ export default function DesignPanel({
 
       <Block title="배치 · 음영">
         {!layout ? (
-          <KV rows={[['설치 용량', <Empty key="kw" kind="wait" label="부지 고르기 전" />]]} />
+          <KV
+            rows={[['설치 용량', <Empty key="kw" kind="wait" label={!site ? '부지 고르기 전' : roof ? '지붕 고르기 전' : '둘레 건물 받는 중'} />]]}
+          />
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2">
               <Stat
                 label="설치 용량"
                 value={`${fmt(layout.capacityKw, 1)} kW`}
-                sub={`모듈 ${fmt(layout.moduleCount)}장 · ${fmt(layout.rowCount)}열`}
+                sub={`모듈 ${fmt(layout.moduleCount)}장 · ${roof ? `지붕 ${fmt(layout.roofs ?? 0)}곳` : `${fmt(layout.rowCount)}열`}`}
                 tag={layout.capacityKw > 0 ? null : { tone: 'stop', text: '0장' }}
               />
               <Stat
@@ -209,7 +364,6 @@ export default function DesignPanel({
             </div>
             <KV
               rows={[
-                ['이격 뒤 면적', formatArea(layout.usableArea)],
                 ['열 사이 거리(피치)', `${layout.pitch.toFixed(2)} m · 통로 ${(layout.pitch - layout.geom.depth).toFixed(2)} m`],
                 ['투영 피복률', `${(layout.gcr * 100).toFixed(1)}%`],
                 ['면적당 용량', layout.usableArea > 0 ? `${((layout.capacityKw / layout.usableArea) * 3305.785).toFixed(1)} kW/1,000평` : <Empty kind="wait" />],
@@ -219,7 +373,11 @@ export default function DesignPanel({
                 slope && layout.steepDropped > 0 && ['경사로 뺀 모듈', `${fmt(layout.steepDropped)}장`],
               ]}
             />
-            {layout.capacityKw === 0 && <Note tone="warn">배치된 모듈 0장 — 경계 이격 · 경사 조건을 낮추거나 부지를 넓힌다</Note>}
+            {layout.capacityKw === 0 && (
+              <Note tone="warn">
+                {roof ? '배치된 모듈 0장 — 지붕을 더 고르거나 가장자리 이격을 낮춘다' : '배치된 모듈 0장 — 경계 이격 · 경사 조건을 낮추거나 설치 구역을 넓힌다'}
+              </Note>
+            )}
           </>
         )}
       </Block>

@@ -228,6 +228,42 @@ function fill(rings: Pt[][], w: number, d: number, stepX: number, stepY: number,
 }
 
 /**
+ * 줄 방향(라디안 · 동쪽에서 반시계) — 지붕면 부착형은 긴 변, 경사고정형은 동서에 가까운 변(직사각형은 90° 돌려도 같다).
+ * 경사고정형 줄의 기울기는 모듈 방위각이 정남에서 돌아간 각이다 — 한도가 있으면 거기까지만
+ */
+function rowAngleOf(rings: Pt[][][], style: LayoutStyle, spec: LayoutSpec): number {
+  const axis = mainAxis(rings.flatMap((p) => p[0] ?? []));
+  let angle = axis.angle;
+  if (style === 'flush') {
+    if (axis.along < axis.across) angle += Math.PI / 2;
+  } else {
+    angle = ((((angle + Math.PI / 4) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)) - Math.PI / 4;
+    if (spec.azimuthLimitDeg && spec.azimuthLimitDeg > 0) {
+      const lim = rad(spec.azimuthLimitDeg);
+      angle = Math.max(-lim, Math.min(lim, angle));
+    }
+  }
+  return angle;
+}
+
+/**
+ * layoutRoof 가 그 지붕에 놓는 모듈이 바라보는 방위각(°, 정북 0 · 시계 방향 — 정남 180). 줄이 동서에서 a 만큼(반시계) 돌면 모듈은 정남에서
+ * 동쪽으로 a 만큼 — 180 − a 다. 지붕면 부착형은 용마루 양쪽에 깔려 두 면으로 갈리는데, 남쪽에 가까운 면으로 센다.
+ * 태양광 사업성 검토(lib/solar-map/roof-layout)가 이 방위로 일사 보정 · 연간 음영을 센다 — 부지 검토는 발전량을 세지 않아 안 쓴다
+ */
+export function facingAzimuth(polys: PolygonCoords[], style: LayoutStyle, over: Partial<LayoutSpec> = {}): number | null {
+  const origin = centroidOf(polys);
+  if (!origin) return null;
+  const toM = projector(origin);
+  const rings = polys.map((p) => p.map((ring) => ring.map(toM) as Pt[]));
+  if (!rings.some((p) => (p[0]?.length ?? 0) >= 3)) return null;
+  const a = (rowAngleOf(rings, style, { ...SPEC, ...over }) * 180) / Math.PI;
+  let az = (((180 - a) % 360) + 360) % 360;
+  if (Math.abs(az - 180) > 90) az = (az + 180) % 360;
+  return az;
+}
+
+/**
  * @param polys 한 건물(지도 모양 또는 AI 가 딴 지붕)의 폴리곤들 — [경도, 위도]
  * @param latDeg 위도(경사 배치의 그림자 간격)
  */
@@ -239,20 +275,7 @@ export function layoutRoof(polys: PolygonCoords[], style: LayoutStyle, latDeg: n
   const toM = projector(origin);
   const toLngLat = unprojector(origin);
   const rings = polys.map((p) => p.map((ring) => ring.map(toM) as Pt[]));
-  const axis = mainAxis(rings.flatMap((p) => p[0] ?? []));
-
-  // 줄 방향: 지붕면 부착형은 긴 변, 경사고정형은 동서에 가까운 변(직사각형은 90° 돌려도 같다)
-  let angle = axis.angle;
-  if (style === 'flush') {
-    if (axis.along < axis.across) angle += Math.PI / 2;
-  } else {
-    angle = ((((angle + Math.PI / 4) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2)) - Math.PI / 4;
-    // 줄의 기울기 = 모듈 방위각이 정남에서 돌아간 각 — 한도가 있으면 거기까지만
-    if (spec.azimuthLimitDeg && spec.azimuthLimitDeg > 0) {
-      const lim = rad(spec.azimuthLimitDeg);
-      angle = Math.max(-lim, Math.min(lim, angle));
-    }
-  }
+  const angle = rowAngleOf(rings, style, spec);
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const rot = ([x, y]: Pt): Pt => [x * c + y * s, -x * s + y * c];

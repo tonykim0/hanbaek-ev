@@ -8,8 +8,8 @@ export const BASIS: Record<QtyBasis, { label: string; unit: string; rateUnit: st
   kwp: { label: '설비용량(DC)', unit: 'kWp', rateUnit: '원/kWp' },
   kwac: { label: '인버터(AC)', unit: 'kW', rateUnit: '원/kW' },
   modules: { label: '모듈 수', unit: '장', rateUnit: '원/장' },
-  siteArea: { label: '부지 면적', unit: '㎡', rateUnit: '원/㎡' },
-  perimeter: { label: '부지 둘레', unit: 'm', rateUnit: '원/m' },
+  siteArea: { label: '설치 구역 면적', unit: '㎡', rateUnit: '원/㎡' },
+  perimeter: { label: '설치 구역 둘레', unit: 'm', rateUnit: '원/m' },
   steepArea: { label: '정지 면적', unit: '㎡', rateUnit: '원/㎡' },
   lump: { label: '일식', unit: '식', rateUnit: '원/식' },
 };
@@ -86,9 +86,12 @@ export interface Quantities {
   kwp: number;
   kwac: number;
   modules: number;
+  /** 설치 구역 면적 — 부지 정리 · 울타리(perimeter)가 센다(lib/solar-map/install-area · 옥상은 지붕 면적) */
   siteArea: number;
   perimeter: number;
   steepArea: number;
+  /** 땅 매입 · ㎡당 임대가 세는 면적 — 지상은 부지(필지) 전체(일부만 쓰더라도 필지째 사고 빌린다) · 옥상은 지붕 면적 */
+  landArea: number;
 }
 
 let seq = 0;
@@ -288,7 +291,7 @@ export function qtyOf(b: QtyBasis, q: Quantities): number {
 export function leaseAmountY1(cfg: CostConfig, q: Quantities, revenueY1: number): number {
   const l = cfg.land;
   if (l.mode !== 'lease') return 0;
-  if (l.leaseBasis === 'perM2') return q.siteArea * l.leaseRate;
+  if (l.leaseBasis === 'perM2') return q.landArea * l.leaseRate;
   if (l.leaseBasis === 'perKw') return q.kwp * l.leaseRate;
   return (revenueY1 * l.leaseRate) / 100;
 }
@@ -306,7 +309,7 @@ export function computeCosts(cfg: CostConfig, q: Quantities, revenueY1 = 0): Cos
   const margin = ((direct + overhead) * cfg.marginPct) / 100;
   const epc = direct + overhead + margin;
   const grid = cfg.grid.mode === 'manual' ? cfg.grid.manual : q.kwp > 0 ? cfg.grid.base + cfg.grid.distanceKm * cfg.grid.perKm : 0;
-  const landPurchase = cfg.land.mode === 'buy' ? q.siteArea * cfg.land.buyPricePerM2 : 0;
+  const landPurchase = cfg.land.mode === 'buy' ? q.landArea * cfg.land.buyPricePerM2 : 0;
   const landTax = (landPurchase * cfg.land.acquisitionTaxPct) / 100;
   const opexLines = cfg.opex.map((item) => {
     const qty = qtyOf(item.basis, q);
