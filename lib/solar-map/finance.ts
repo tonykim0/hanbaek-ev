@@ -64,13 +64,19 @@ export function autoRecWeight(siteType: SiteType, kw: number, jimok?: string | n
   }
 }
 
+/**
+ * 고정가격계약의 REC 몫(원/kWh, 가중치 1) = 계약 단가 − SMP. ★SMP 가 계약 단가를 넘으면 0 이다★ — REC 정산가격은 0원으로 고정되고
+ * 발전사업자는 SMP 를 그대로 받는다(공급인증서 발급 및 거래시장 운영에 관한 규칙 · 개정 지침 제10조의3). 그전에는 음수 몫에 가중치를
+ * 곱해 SMP 보다 낮은 단가가 나왔다(계약 146.92 · SMP 160 · 가중치 1.5 → 140.38원).
+ */
+export function fixedRecPart(fixedPrice: number, smp: number): number {
+  return Math.max(0, fixedPrice - smp);
+}
+
 /** kWh 당 판매단가 */
 export function unitPrice(cfg: FinanceConfig, weight: number): number {
-  if (cfg.saleMode === 'fixed') {
-    // 고정가격 = SMP + 1REC → REC 부분에만 가중치 적용
-    const recPart = cfg.fixedPrice - cfg.smp;
-    return cfg.smp + recPart * weight;
-  }
+  // 고정가격 = SMP + 1REC → REC 부분에만 가중치 적용
+  if (cfg.saleMode === 'fixed') return cfg.smp + fixedRecPart(cfg.fixedPrice, cfg.smp) * weight;
   return cfg.smp + (cfg.recPrice / 1000) * weight;
 }
 

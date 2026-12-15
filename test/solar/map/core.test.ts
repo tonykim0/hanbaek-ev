@@ -3,7 +3,7 @@
  * 좌표 · 태양 위치 · 배치 · 건물 · 지형 음영 · DEM 디코딩 · REC 가중치.
  */
 import { describe, expect, it } from 'vitest';
-import { LocalProjection, ringsArea, scanlineIntervals, type Ring } from '@/lib/solar-map/geo';
+import { LocalProjection, pointInRings, ringsArea, scanlineIntervals, type Ring } from '@/lib/solar-map/geo';
 import { kstDate, orientationFactor, solarNoonMinutes, sunPosition } from '@/lib/solar-map/sun';
 import { MODULES, computeLayout, computeSlopeGrid, defaultConfig, winterDesignSuns } from '@/lib/solar-map/layout';
 import { annualShading, buildShadingContext, buildingBlocks, instantShading, prepareBuildings, shadowRings } from '@/lib/solar-map/shading';
@@ -71,6 +71,39 @@ describe('배치', () => {
     expect(r.capacityKw).toBeLessThan(1400);
     for (const t of r.tables) for (const [x, y] of t.ring) expect(x >= -1e-6 && x <= 100 + 1e-6 && y >= -1e-6 && y <= 100 + 1e-6).toBe(true);
     expect(r.tables.reduce((s, t) => s + t.modules, 0)).toBe(r.moduleCount);
+  });
+
+  it('좁은 홈 · 구멍 위에는 모듈을 깔지 않는다 — 테이블 띠 사이로 빠지는 모양도', () => {
+    // 60×40 m 의 동쪽 변에서 깊이 20m · 폭 0.8m 로 들어온 홈(줄 방향과 나란하다) — 주차장 4단 테이블의 앞 · 가운데 · 뒤 세 줄(4.8m 간격)
+    // 사이로 빠져 그 위에 모듈이 깔리던 모양. 0.8m 높이의 작은 구멍도 같다
+    const notched: Ring = [
+      [0, 0],
+      [60, 0],
+      [60, 19.6],
+      [40, 19.6],
+      [40, 20.4],
+      [60, 20.4],
+      [60, 40],
+      [0, 40],
+    ];
+    const hole: Ring = square(8, 8.6, 20, 0.8).reverse();
+    const cfg = { ...defaultConfig('parking'), setback: 0 };
+    const rings = [notched, hole];
+    const r = computeLayout({ inset: rings, cfg, module: MODULES[0], slope: null, designSuns: winterDesignSuns(LAT, LON) });
+    expect(r.moduleCount).toBeGreaterThan(0);
+    let outside = 0;
+    for (const t of r.tables) {
+      const [a, b, , d] = t.ring;
+      // 테이블 안쪽 점(가장자리는 부지 경계에 붙어 있어 안팎이 갈리지 않는다)
+      for (let i = 0; i < 20; i++)
+        for (let j = 0; j < 20; j++) {
+          const fi = (i + 0.5) / 20,
+            fj = (j + 0.5) / 20;
+          const p: [number, number] = [a[0] + (b[0] - a[0]) * fi + (d[0] - a[0]) * fj, a[1] + (b[1] - a[1]) * fi + (d[1] - a[1]) * fj];
+          if (!pointInRings(p, rings)) outside++;
+        }
+    }
+    expect(outside).toBe(0);
   });
 
   it('경사 초과 구역은 빠지고, 정지(절성토)면 다시 깐다', () => {
@@ -155,6 +188,8 @@ describe('DEM · 판매단가', () => {
     const f = defaultFinance();
     expect(Math.abs(unitPrice(f, 1) - 146.92)).toBeLessThan(1e-9);
     expect(unitPrice(f, 1.2)).toBeGreaterThan(146.92);
+    // SMP 가 계약 단가를 넘으면 REC 몫은 0 — SMP 를 그대로 받는다
+    expect(unitPrice({ ...f, smp: 160 }, 1.5)).toBe(160);
     expect(parseJimok('123-4 대')).toBe('대');
     expect(parseJimok('산12임')).toBe('임');
   });

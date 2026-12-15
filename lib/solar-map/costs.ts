@@ -233,7 +233,7 @@ export function restoreCosts(raw: unknown, t: SiteType): CostConfig | null {
   };
 }
 
-/** 1MW 이상은 안전관리자 선임 비용으로 자동 상향 */
+/** 전기안전관리 연 비용의 수준 — 1MW 이상은 안전관리자 선임 대상. 단가를 바꾸지는 않고, 운영비 칸이 이보다 낮으면 「4 비용」이 짚는다 */
 export function safetyCost(kwp: number): number {
   return kwp >= 1000 ? 12_000_000 : 3_600_000;
 }

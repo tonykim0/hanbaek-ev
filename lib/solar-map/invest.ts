@@ -1,5 +1,6 @@
 // 5단계 투자분석 — 연도별 손익·현금흐름, 대출, 법인세, 지표, 민감도
 import { type CostConfig, type CostResult, type Quantities, computeCosts } from './costs';
+import { fixedRecPart } from './finance';
 
 export interface InvestConfig {
   years: number;
@@ -122,56 +123,103 @@ export interface InvestResult {
   totalNet: number;
 }
 
+/**
+ * 내부수익률 — NPV 가 0 이 되는 할인율. ★NPV 가 줄어드는 쪽으로 0 을 지나는 가장 낮은 율★을 찾는다(투자 → 회수의 IRR).
+ * 그전에는 −99% · 200% 두 끝만 견줘 마지막 현금흐름이 음수면(마지막 해 일시 상환 · 현물 단가가 떨어지는 긴 분석) 두 끝의 부호가 같아
+ * 멀쩡한 IRR 도 비었다 — 낮은 끝에서는 할인 계수가 0.01^i 라 NPV 가 마지막 현금흐름의 부호를 따른다. 그래서 율을 촘촘히 훑어 부호가
+ * 바뀌는 칸을 찾고 그 칸만 반으로 가른다.
+ */
 export function irr(cash: number[]): number | null {
   const npvAt = (r: number) => cash.reduce((s, c, i) => s + c / (1 + r) ** i, 0);
   if (!cash.some((c) => c > 0) || !cash.some((c) => c < 0)) return null;
-  let lo = -0.99,
-    hi = 2;
-  if (npvAt(lo) * npvAt(hi) > 0) return null;
-  for (let i = 0; i < 200; i++) {
-    const mid = (lo + hi) / 2;
-    if (npvAt(lo) * npvAt(mid) <= 0) hi = mid;
-    else lo = mid;
+  let prevR = -0.99;
+  let prevV = npvAt(prevR);
+  for (const r of IRR_GRID) {
+    const v = npvAt(r);
+    if (prevV > 0 && v <= 0) {
+      let lo = prevR,
+        hi = r;
+      for (let i = 0; i < 100; i++) {
+        const mid = (lo + hi) / 2;
+        if (npvAt(mid) > 0) lo = mid;
+        else hi = mid;
+      }
+      const root = (lo + hi) / 2;
+      // 할인 없이도 돈이 안 돌아오는데(합 < 0) 양의 IRR 이 나오는 것은 뒤에 큰 지출이 있는 흐름의 둘째 근이다 — 그 율 밑의 어느 율에서도
+      // 이득이 아니다(분석 기간이 대출 기간보다 짧아 마지막 해에 잔액을 한꺼번에 갚을 때 19% 처럼 보였다). 「셀 수 없음」으로 둔다
+      if (root > 0 && cash.reduce((a, c) => a + c, 0) < 0) return null;
+      return root;
+    }
+    prevR = r;
+    prevV = v;
   }
-  return (lo + hi) / 2;
+  return null;
 }
+
+/** IRR 을 찾으며 훑는 율 — −98% ~ 100% 는 1%p 씩, 그 위는 성기게(1,000% 까지) */
+const IRR_GRID: number[] = [
+  ...Array.from({ length: 198 }, (_, i) => -0.98 + i * 0.01),
+  ...[1.25, 1.5, 2, 3, 5, 10],
+];
 
 export function npv(rate: number, cash: number[]): number {
   return cash.reduce((s, c, i) => s + c / (1 + rate) ** i, 0);
 }
 
+/**
+ * 회수기간 — 누적이 0 을 넘은 뒤 다시 밑으로 안 내려가는 때. 그전에는 처음 넘은 때였는데, 뒤에 큰 지출(마지막 해에 갚는 대출 잔액 · 인버터 교체)로
+ * 누적이 다시 마이너스가 되어도 「4년」으로 보였다. 끝에 누적이 마이너스면 회수 못 함
+ */
 function payback(cash: number[]): number | null {
   let cum = cash[0];
+  let at: number | null = cum >= 0 ? 0 : null;
   for (let y = 1; y < cash.length; y++) {
     const next = cum + cash[y];
-    if (next >= 0 && cash[y] > 0) return y - 1 + -cum / cash[y];
+    if (cum < 0 && next >= 0) at = y - 1 + -cum / cash[y];
+    else if (next < 0) at = null;
     cum = next;
   }
-  return null;
+  return at;
 }
 
-/** 원리금 상환 스케줄 */
-export function debtSchedule(debt: number, f: InvestConfig['financing'], years: number): { interest: number[]; principal: number[]; balance: number[] } {
+/**
+ * 원리금 상환 스케줄. ★빚은 분석 기간 안에 다 갚는다★ — 두 경우를 그전에는 놓쳤다:
+ * ① 대출 기간이 분석 기간보다 길면 마지막 해(years)에 남은 잔액을 한 번에 갚는다(balloon). 그전에는 잔액이 그대로 사라져
+ *    자기자본 IRR 이 부풀었다(10년 분석 · 15년 대출 → 3.5억이 빠져 자기자본 NPV 가 +1.26억).
+ * ② 거치가 대출 기간 이상이면 마지막 대출 해(tenor)에 한 번에 갚는다(거치를 tenor − 1 로 본다). 그전에는 원금을 한 번도 안 갚았다.
+ * balloon 은 principal 에도 들어 있다 — 현금흐름은 principal 로, DSCR 은 정해진 원리금(principal − balloon)으로 센다.
+ */
+export function debtSchedule(
+  debt: number,
+  f: InvestConfig['financing'],
+  years: number,
+): { interest: number[]; principal: number[]; balance: number[]; balloon: number[] } {
   const interest: number[] = [],
     principal: number[] = [],
-    balance: number[] = [];
+    balance: number[] = [],
+    balloon: number[] = [];
   let bal = debt;
   const r = f.rate / 100;
-  const amortYears = Math.max(1, f.tenor - f.grace);
+  const tenor = Math.max(1, Math.round(f.tenor));
+  const grace = Math.min(Math.max(0, Math.round(f.grace)), tenor - 1);
+  const amortYears = tenor - grace;
   const annuity = r > 0 ? (debt * r) / (1 - (1 + r) ** -amortYears) : debt / amortYears;
   for (let y = 1; y <= years; y++) {
     const i = bal * r;
     let p = 0;
-    if (y > f.grace && y <= f.tenor && bal > 0) {
+    if (y > grace && y <= tenor && bal > 0) {
       p = f.method === 'annuity' ? annuity - i : debt / amortYears;
       p = Math.min(p, bal);
     }
-    bal -= p;
+    // 대출 기간의 마지막 해 · 분석의 마지막 해에 남은 것(소수 찌꺼기 · 분석 기간 너머의 잔액)은 다 갚는다
+    const rest = (y === tenor || y === years) && bal - p > 1e-6 ? bal - p : 0;
+    bal -= p + rest;
     interest.push(i);
-    principal.push(p);
+    principal.push(p + rest);
     balance.push(bal);
+    balloon.push(y === years && y < tenor ? rest : 0);
   }
-  return { interest, principal, balance };
+  return { interest, principal, balance, balloon };
 }
 
 export interface Adjust {
@@ -190,10 +238,7 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
   const priceMul = adj.price ?? 1;
 
   const priceAt = (y: number) => {
-    if (rv.saleMode === 'fixed') {
-      const recPart = rv.fixedPrice - rv.smp;
-      return { smp: rv.smp * priceMul, rec: recPart * rv.weight * priceMul };
-    }
+    if (rv.saleMode === 'fixed') return { smp: rv.smp * priceMul, rec: fixedRecPart(rv.fixedPrice, rv.smp) * rv.weight * priceMul };
     return {
       smp: rv.smp * (1 + inv.smpEscalation / 100) ** (y - 1) * priceMul,
       rec: (rv.recPrice / 1000) * rv.weight * (1 + inv.recEscalation / 100) ** (y - 1) * priceMul,
@@ -204,7 +249,6 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
   const costs = computeCosts(cost, q, revenueY1);
   const capexMul = adj.capex ?? 1;
   const capex = costs.totalCapex * capexMul;
-  const landBasis = (costs.landPurchase + costs.landTax) * capexMul;
   const depGroups = costs.depreciation.map((d) => ({ ...d, amount: d.amount * capexMul }));
 
   const pf = inv.financing.mode === 'pf';
@@ -271,6 +315,7 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
     const netIncome = ebitda - depreciation - interest - feeExp - tax;
     const cfads = ebitda - tax;
     const ds = interest + principal;
+    const dsScheduled = ds - sched.balloon[y - 1];
     const terminal = y === N ? terminalLand : 0;
     const projectCf = ebitda - taxUnlev + terminal;
     const equityCf = cfads - ds + terminal;
@@ -295,7 +340,7 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
       tax,
       netIncome,
       cfads,
-      dscr: ds > 0 ? cfads / ds : null,
+      dscr: dsScheduled > 0 ? cfads / dsScheduled : null,
       projectCf,
       equityCf,
       equityCum: eqCum,
@@ -307,7 +352,9 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
   const equityCash = [-equity, ...rows.map((r) => r.equityCf)];
   const dscrs = rows.map((r) => r.dscr).filter((d): d is number => d != null);
   const dr = inv.discountRate / 100;
-  const pvCost = capex - landBasis + rows.reduce((s, r, i) => s + (r.opex + r.lease) / (1 + dr) ** (i + 1), 0);
+  // LCOE 는 땅값도 원가다 — 임대료를 세는 것과 맞춘다. 남는 땅값(잔존가치)만 그 현재가치를 뺀다. 그전에는 매입가 · 취득세를 통째로 빼
+  // 매입 부지의 LCOE 가 임대 부지보다 낮게 나왔다(15,000㎡ · 10만원/㎡ 매입 · 잔존 없음 → 투자비 2.4배인데 LCOE 그대로)
+  const pvCost = capex - terminalLand / (1 + dr) ** N + rows.reduce((s, r, i) => s + (r.opex + r.lease) / (1 + dr) ** (i + 1), 0);
   const pvKwh = rows.reduce((s, r, i) => s + r.kwh / (1 + dr) ** (i + 1), 0);
   return {
     costs,
@@ -364,6 +411,3 @@ export function rowsToCsv(rows: YearRow[]): string {
   );
   return '﻿' + [head.join(','), ...lines].join('\n');
 }
-
-/** 기존 computeCosts 재노출 (화면에서 직접 쓰기 위해) */
-export { computeCosts };

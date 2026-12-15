@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { type CostConfig, computeCosts, defaultCosts, restoreCosts } from '@/lib/solar-map/costs';
-import { corporateTax, debtSchedule, defaultInvest, npv, runInvestment, sensitivity, type InvestConfig, type RevenueInput } from '@/lib/solar-map/invest';
+import { corporateTax, debtSchedule, defaultInvest, irr, npv, runInvestment, sensitivity, type InvestConfig, type RevenueInput } from '@/lib/solar-map/invest';
 
 const lumpCost = (capex: number, opex: number): CostConfig => ({
   ...defaultCosts('rooftop'),
@@ -138,3 +138,81 @@ describe('저장해 둔 단가 되살리기', () => {
     expect(computeCosts(r!, q).direct).toBe(1000 * q.kwp);
   });
 });
+
+describe('투자 지표 — 2026-12-15 검토에서 바로잡은 것', () => {
+  const pfInv = (years: number, tenor: number, grace: number): InvestConfig => ({
+    ...plain,
+    years,
+    financing: { mode: 'pf', debtRatio: 70, rate: 5.5, tenor, grace, method: 'annuity', feePct: 0 },
+  });
+  const sumP = (r: ReturnType<typeof runInvestment>) => r.rows.reduce((a, x) => a + x.principal, 0);
+
+  it('대출 기간이 분석 기간보다 길면 마지막 해에 남은 잔액을 다 갚는다 — 잔액이 사라지지 않는다', () => {
+    const s = debtSchedule(1000, { mode: 'pf', debtRatio: 70, rate: 5, tenor: 15, grace: 1, method: 'annuity', feePct: 0 }, 10);
+    expect(s.balance[9]).toBeCloseTo(0, 6);
+    expect(s.principal.reduce((a, b) => a + b, 0)).toBeCloseTo(1000, 6);
+    expect(s.balloon[9]).toBeGreaterThan(0);
+    expect(s.balloon.slice(0, 9).every((b) => b === 0)).toBe(true);
+    const r = runInvestment({ revenue: rv, cost: lumpCost(2_500_000_000, 30_000_000), q, inv: pfInv(10, 15, 1) });
+    expect(sumP(r)).toBeCloseTo(r.debt, 0);
+    // DSCR 은 정해진 원리금으로 — 일시 상환이 마지막 해 DSCR 을 0 가까이 떨어뜨리지 않는다
+    expect(r.rows[9].dscr!).toBeCloseTo(r.rows[8].dscr!, 1);
+  });
+
+  it('거치가 대출 기간 이상이면 마지막 대출 해에 한 번에 갚는다', () => {
+    const s = debtSchedule(1000, { mode: 'pf', debtRatio: 70, rate: 5, tenor: 5, grace: 5, method: 'annuity', feePct: 0 }, 20);
+    expect(s.principal.slice(0, 4).every((p) => p === 0)).toBe(true);
+    expect(s.principal[4]).toBeCloseTo(1000, 6);
+    expect(s.balance[4]).toBeCloseTo(0, 6);
+    const r = runInvestment({ revenue: rv, cost: lumpCost(2_500_000_000, 30_000_000), q, inv: pfInv(20, 5, 5) });
+    expect(sumP(r)).toBeCloseTo(r.debt, 0);
+  });
+
+  it('마지막 현금흐름이 음수여도 IRR 을 찾는다', () => {
+    const r = irr([-100, 50, 50, 50, -1])!;
+    expect(r).not.toBeNull();
+    expect(Math.abs(npv(r, [-100, 50, 50, 50, -1]))).toBeLessThan(1e-6);
+    expect(r).toBeGreaterThan(0.2);
+    expect(r).toBeLessThan(0.25);
+    // 늘 있던 모양은 그대로
+    const plainIrr = irr([-1000, ...Array(20).fill(100)])!;
+    expect(Math.abs(npv(plainIrr, [-1000, ...Array(20).fill(100)]))).toBeLessThan(1e-6);
+    expect(irr([100, 50])).toBeNull();
+    expect(irr([-100, -50])).toBeNull();
+    // 손해 보는 보통 흐름은 음의 IRR 그대로
+    expect(irr([-100, 30, 30, 30])!).toBeLessThan(0);
+  });
+
+  it('할인 없이도 돈이 안 돌아오면 양의 IRR · 회수기간을 내지 않는다 — 마지막 해에 대출 잔액을 한꺼번에 갚는 흐름', () => {
+    // 1~9년차 +, 10년차 잔액 상환으로 큰 − — 합은 마이너스인데 3~18% 에서는 NPV 가 + 라 18% 언저리에 「근」이 하나 더 있다
+    const flows = [-17_306, ...Array(9).fill(5_550), -34_167];
+    expect(flows.reduce((a, b) => a + b, 0)).toBeLessThan(0);
+    expect(npv(0.1, flows)).toBeGreaterThan(0);
+    expect(npv(0.2, flows)).toBeLessThan(0);
+    expect(irr(flows)).toBeNull();
+    const r = runInvestment({ revenue: rv, cost: lumpCost(2_500_000_000, 30_000_000), q, inv: { ...pfInv(10, 15, 1), years: 10 } });
+    expect(r.rows.reduce((a, x) => a + x.equityCf, -r.equity)).toBeLessThan(0);
+    expect(r.equityIrr === null || r.equityIrr <= 0).toBe(true);
+    expect(r.equityPayback).toBeNull();
+  });
+
+  it('LCOE 에 땅 매입비가 든다 — 잔존가치가 없으면 매입 부지의 LCOE 가 더 높다', () => {
+    const base = lumpCost(1_000_000_000, 30_000_000);
+    const lease = runInvestment({ revenue: rv, cost: base, q, inv: plain });
+    const buyCost: CostConfig = { ...base, land: { ...base.land, mode: 'buy', buyPricePerM2: 100_000, acquisitionTaxPct: 0, residual: false } };
+    const buy = runInvestment({ revenue: rv, cost: buyCost, q, inv: plain });
+    expect(buy.capex).toBeGreaterThan(lease.capex);
+    expect(buy.lcoe).toBeGreaterThan(lease.lcoe);
+    // 잔존가치를 켜면 그 현재가치만큼만 낮아진다
+    const kept = runInvestment({ revenue: rv, cost: { ...buyCost, land: { ...buyCost.land, residual: true, landGrowthPct: 0 } }, q, inv: plain });
+    expect(kept.lcoe).toBeLessThan(buy.lcoe);
+    expect(kept.lcoe).toBeGreaterThan(lease.lcoe);
+  });
+
+  it('고정가격계약: SMP 가 계약 단가를 넘으면 REC 몫은 0 — 판매 단가는 SMP 밑으로 안 내려간다', () => {
+    const hot: RevenueInput = { kwhY1: 1_000_000, saleMode: 'fixed', fixedPrice: 146.92, smp: 160, recPrice: 0, weight: 1.5 };
+    const r = runInvestment({ revenue: hot, cost: lumpCost(1_000_000_000, 0), q, inv: plain });
+    expect(r.rows[0].price).toBeCloseTo(160, 9);
+  });
+});
+

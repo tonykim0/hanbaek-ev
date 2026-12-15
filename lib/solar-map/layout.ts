@@ -248,20 +248,31 @@ export function computeLayout(opts: {
     for (const c of slope.cells) if (c.slope > cfg.maxSlope && pointInRings([c.x, c.y], inset)) steepArea += slope.cell * slope.cell;
   }
 
+  // 테이블 띠(tb ~ tf) 안에서 부지 안인 구간 — 띠의 두 끝과 띠 안의 꼭짓점 바로 위아래에서 잘라 겹친다. 구간의 끝은 꼭짓점 사이에서 곧게
+  // 움직이므로 이것이 띠 전체에서 겹친 것과 같다. 그전에는 앞 · 가운데 · 뒤 세 줄만 봐서(주차장 4단이면 4.8m 간격) 그 사이로 빠지는
+  // 좁은 홈 · 뾰족한 끝 · 구멍 위에도 모듈이 깔렸다
+  const vts = [...new Set(st.flatMap((r) => r.map((p) => p[1])))].sort((a, b) => a - b);
+  const eps = 0.01;
+  const bandIntervals = (tb: number, tf: number) => {
+    let iv = intersectIntervals(scanlineIntervals(st, tf - eps), scanlineIntervals(st, tb + eps));
+    let i = 0;
+    while (i < vts.length && vts[i] <= tb + eps) i++;
+    for (; i < vts.length && vts[i] < tf - eps && iv.length; i++) {
+      for (const t of [vts[i] - eps, vts[i] + eps]) if (t > tb + eps && t < tf - eps) iv = intersectIntervals(iv, scanlineIntervals(st, t));
+    }
+    return iv;
+  };
+
   const run = (offset: number) => {
     const tables: Table[] = [];
     let count = 0,
       rows = 0,
       dropped = 0;
-    const eps = 0.01;
     for (let k = 0; ; k++) {
       const tf = tMax - offset - k * pitch;
       const tb = tf - geom.depth;
       if (tb < tMin) break;
-      const iv = intersectIntervals(
-        intersectIntervals(scanlineIntervals(st, tf - eps), scanlineIntervals(st, tb + eps)),
-        scanlineIntervals(st, (tf + tb) / 2),
-      );
+      const iv = bandIntervals(tb, tf);
       let rowHas = false;
       for (const [s0, s1] of iv) {
         const cols = Math.floor((s1 - s0 + 0.02) / geom.colWidth);
