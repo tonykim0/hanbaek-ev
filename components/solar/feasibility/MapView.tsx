@@ -9,7 +9,7 @@ import { useEffect, useRef } from 'react';
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type SourceSpecification, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { TERRARIUM_URL } from '@/lib/solar-map/dem';
-import { EMPTY_FC, MAP_SOURCES, SLOPE_STEPS, type MapLayers, type MapMode } from './layers';
+import { BUILDING_FILL, EMPTY_FC, MAP_SOURCES, SAMPLE_KEYS, SHADOW_FILL, SLOPE_STEPS, type MapLayers, type MapMode } from './layers';
 
 export type MapViewProps = {
   basemap: 'satellite' | 'map';
@@ -52,7 +52,7 @@ function buildStyle(): StyleSpecification {
         'fill-opacity': 0.45,
       },
     },
-    { id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-color': '#0b1220', 'fill-opacity': 0.42 } },
+    { id: 'shadows', type: 'fill', source: 'shadows', paint: { 'fill-color': SHADOW_FILL.color, 'fill-opacity': SHADOW_FILL.opacity } },
     { id: 'site-fill', type: 'fill', source: 'site', paint: { 'fill-color': '#38bdf8', 'fill-opacity': 0.08 } },
     { id: 'site-line', type: 'line', source: 'site', paint: { 'line-color': '#2563eb', 'line-width': 2.5 } },
     { id: 'inset-line', type: 'line', source: 'inset', paint: { 'line-color': '#f8fafc', 'line-width': 1.2, 'line-dasharray': [2, 2] } },
@@ -71,13 +71,13 @@ function buildStyle(): StyleSpecification {
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 1.5, 18, 4],
         // 0 햇빛 · 1 건물 그늘 · 2 지형 그늘 · 3 둘 다(또는 해 진 시간)
-        'circle-color': ['match', ['get', 's'], 0, '#fde047', 2, '#ea580c', '#0f172a'],
+        'circle-color': ['match', ['get', 's'], 0, SAMPLE_KEYS.sun.color, 2, SAMPLE_KEYS.terrain.color, SAMPLE_KEYS.shade.color],
         'circle-stroke-color': '#ffffff',
         'circle-stroke-width': 0.4,
         'circle-pitch-alignment': 'map',
       },
     },
-    { id: 'bld-flat', type: 'fill', source: 'buildings', paint: { 'fill-color': '#e2e8f0', 'fill-opacity': 0.35, 'fill-outline-color': '#f8fafc' } },
+    { id: 'bld-flat', type: 'fill', source: 'buildings', paint: { 'fill-color': BUILDING_FILL.color, 'fill-opacity': BUILDING_FILL.opacity, 'fill-outline-color': BUILDING_FILL.outline } },
     {
       id: 'bld-3d',
       type: 'fill-extrusion',

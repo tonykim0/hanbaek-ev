@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature } from 'geojson';
 import type { Map as MlMap } from 'maplibre-gl';
 import { SearchBox } from '@/components/solar/Checker';
-import { Btn, Choice, Clear, Empty, Note, PANEL, TEXT } from '@/components/ui';
+import { Btn, Clear, Empty, Note, PANEL } from '@/components/ui';
 import { fetchBuildings, fetchParcel, fetchZoning, loadDem } from '@/lib/solar-map/client';
 import { computeCosts, defaultCosts, type CostConfig, type Quantities } from '@/lib/solar-map/costs';
 import { FlatDem } from '@/lib/solar-map/dem';
@@ -48,7 +48,8 @@ import CostPanel, { loadPreset } from './CostPanel';
 import DesignPanel from './DesignPanel';
 import { Block } from './fields';
 import InvestPanel from './InvestPanel';
-import { SLOPE_STEPS, emptyLayers, type MapLayers, type MapMode } from './layers';
+import { emptyLayers, type MapLayers, type MapMode } from './layers';
+import { LayerLegend, MapSwitch, ToolBar, type MapShow } from './MapTools';
 import Report from './Report';
 import RevenuePanel from './RevenuePanel';
 import SunBar from './SunBar';
@@ -80,12 +81,6 @@ const TABS: { key: Tab; step: number; label: string }[] = [
  * 판의 최소 폭에 밀려 지도가 100px 밑까지 줄었다) 판의 표도 안에서 밀렸다. Tailwind 는 글을 통째로 읽으므로 클래스 이름을 잘라 짓지 않는다.
  */
 const SPLIT = 'xl:grid-cols-[minmax(0,1fr)_clamp(26rem,58%,52rem)]';
-const MODES: { key: MapMode; label: string }[] = [
-  { key: 'pan', label: '이동' },
-  { key: 'parcel', label: '필지 고르기' },
-  { key: 'draw', label: '직접 그리기' },
-  { key: 'building', label: '건물 지붕' },
-];
 
 /** 입력칸에서 친 키는 지도 그리기로 받지 않는다(단가 칸의 Enter 가 그리기를 끝내지 않게) */
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -108,7 +103,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const [annualProgress, setAnnualProgress] = useState<number | null>(null);
   const [view3d, setView3d] = useState(false);
   const [basemap, setBasemap] = useState<'satellite' | 'map'>('satellite');
-  const [show, setShow] = useState({ shadows: true, slope: false, buildings: true, samples: true });
+  const [show, setShow] = useState<MapShow>({ shadows: true, slope: false, buildings: true, samples: true });
   const [flyTo, setFlyTo] = useState<{ lon: number; lat: number; zoom: number; key: number } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('design');
@@ -526,61 +521,18 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
 
       <div className={`space-y-4 xl:grid xl:items-start xl:gap-4 xl:space-y-0 ${SPLIT}`}>
         <div className="min-w-0 space-y-2 xl:sticky xl:top-[calc(var(--console-top)+1rem)]">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <div role="group" aria-label="지도에서 하는 일" className="flex flex-wrap gap-1">
-              {MODES.map((m) => (
-                <Choice
-                  key={m.key}
-                  on={mode === m.key}
-                  onClick={() => {
-                    setMode(m.key);
-                    if (m.key !== 'draw') setDrawPts([]);
-                  }}
-                >
-                  {m.label}
-                </Choice>
-              ))}
-            </div>
-            <div role="group" aria-label="지도 보기" className="flex flex-wrap gap-1">
-              <Choice on={!view3d} onClick={() => setView3d(false)}>
-                2D
-              </Choice>
-              <Choice on={view3d} onClick={() => setView3d(true)}>
-                3D
-              </Choice>
-              <Choice on={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>
-                위성
-              </Choice>
-              <Choice on={basemap === 'map'} onClick={() => setBasemap('map')}>
-                지도
-              </Choice>
-            </div>
-            <div role="group" aria-label="지도에 보일 것" className="flex flex-wrap gap-1">
-              <Choice on={show.shadows} onClick={() => setShow((s) => ({ ...s, shadows: !s.shadows }))}>
-                그림자
-              </Choice>
-              <Choice on={show.samples} onClick={() => setShow((s) => ({ ...s, samples: !s.samples }))}>
-                음영점
-              </Choice>
-              <Choice on={show.buildings} onClick={() => setShow((s) => ({ ...s, buildings: !s.buildings }))}>
-                건물
-              </Choice>
-              <Choice on={show.slope && terrainSlope} disabled={!terrainSlope} onClick={() => setShow((s) => ({ ...s, slope: !s.slope }))}>
-                {terrainSlope ? '경사도' : '경사도 — 지상형만'}
-              </Choice>
-            </div>
-          </div>
-          {mode === 'draw' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={TEXT.label}>꼭짓점 {drawPts.length}개</span>
-              <Btn kind="do" size="sm" disabled={drawPts.length < 3} onClick={finishDraw} title="Enter · 지도를 두 번 눌러도 끝난다">
-                {drawPts.length < 3 ? '꼭짓점 3개부터 — 완료 불가' : '그리기 완료'}
-              </Btn>
-              <Clear size="chip" disabled={!drawPts.length} onClick={() => setDrawPts([])}>
-                지우기
-              </Clear>
-            </div>
-          )}
+          {/* 지도의 조작은 하는 일로 셋 — 도구(여기) · 보기(지도 안 왼쪽 위) · 지도에 표시(지도 밑). 까닭은 MapTools 머리 */}
+          <ToolBar
+            mode={mode}
+            onMode={(m) => {
+              setMode(m);
+              if (m !== 'draw') setDrawPts([]);
+            }}
+            view3d={view3d}
+            drawCount={drawPts.length}
+            onFinishDraw={finishDraw}
+            onClearDraw={() => setDrawPts([])}
+          />
           {/* 두 칸일 때 지도는 4:3 — 폭에서 높이가 나온다(화면 높이를 다 쓰던 것이 「너무 커 보인다」였다) · 22rem 밑으로는 안 줄고 낮은 화면에서는
               화면 높이에 걸린다. ★폭은 w-full 로 못 박는다★ — 폭이 auto 면 4:3 이 높이의 최소 · 최대를 폭으로 옮겨, 1,280 에서는 지도가 제 칸보다
               넓어져 판의 왼쪽을 덮었고 낮고 넓은 창에서는 칸보다 좁아졌다 */}
@@ -601,25 +553,19 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 mapRef.current = m;
               }}
             />
+            <MapSwitch basemap={basemap} onBasemap={setBasemap} view3d={view3d} onView3d={setView3d} />
+            {/* 받는 중 — 아래쪽 가운데(SiteMap 의 지도 위 말과 같은 자리). 위 가운데에 두면 좁은 지도(1,280 에서 421px)에서 왼쪽 위의 보기 칩과 겹친다 ·
+                왼쪽 아래 축척보다 위 */}
             {loading && (
               <p
                 role="status"
-                className="absolute left-1/2 top-3 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-small font-bold text-slate-700 shadow-sm"
+                className="absolute bottom-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-small font-bold text-slate-700 shadow-sm"
               >
                 {loading}
               </p>
             )}
-            {show.slope && terrainSlope && (
-              <p className="absolute bottom-8 right-2 z-10 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-box border border-slate-200 bg-white/95 px-2 py-1 text-tiny font-semibold text-slate-600 shadow-sm">
-                {SLOPE_STEPS.map((s) => (
-                  <span key={s.label} className="inline-flex items-center gap-1">
-                    <i aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: s.color }} />
-                    {s.label}
-                  </span>
-                ))}
-              </p>
-            )}
           </div>
+          <LayerLegend show={show} onShow={(p) => setShow((s) => ({ ...s, ...p }))} slopeOk={terrainSlope} />
           {geo && sun && <SunBar season={season} minutes={minutes} onSeason={setSeason} onMinutes={setMinutes} sun={sun} instant={instant} />}
         </div>
 

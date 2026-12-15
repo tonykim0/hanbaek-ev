@@ -192,6 +192,47 @@ export const IcCircleX = ({ className = INLINE }: IconProps) => (
   </Svg>
 );
 
+/**
+ * 지도 도구 넷 — 태양광 사업성 검토 지도 위의 도구 칩(2026-12-15 사용자 「이동부터 경사도까지 … 한줄로 나열되어있어서 직관적으로 어떤 기능을
+ * 어떻게 이용해야하는지 알기 어려워」 — components/solar/feasibility/MapTools). 손은 지도를 옮기기만 하는 도구 · 깃발 꽂은 땅은 필지 · 펜은
+ * 모서리를 찍어 그리기(값 뒤의 연필 「고치기」와 다른 그림이다) · 창고 지붕은 건물 지붕.
+ */
+export const IcHand = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
+    <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
+    <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
+    <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+  </Svg>
+);
+
+export const IcLandPlot = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="m12 8 6-3-6-3v10" />
+    <path d="m8 11.99-5.5 3.14a1 1 0 0 0 0 1.74l8.5 4.86a2 2 0 0 0 2 0l8.5-4.86a1 1 0 0 0 0-1.74L16 12" />
+    <path d="m6.49 12.85 11.02 6.3" />
+    <path d="M17.51 12.85 6.5 19.15" />
+  </Svg>
+);
+
+export const IcPenTool = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z" />
+    <path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18" />
+    <path d="m2.3 2.3 7.286 7.286" />
+    <circle cx="11" cy="11" r="2" />
+  </Svg>
+);
+
+export const IcWarehouse = ({ className = INLINE }: IconProps) => (
+  <Svg className={className}>
+    <path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z" />
+    <path d="M6 18h12" />
+    <path d="M6 14h12" />
+    <rect width="12" height="12" x="6" y="10" />
+  </Svg>
+);
+
 /** /design 「아이콘」이 그린다 — 뜻과 함께 */
 export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['운영사', IcBuilding],
@@ -213,4 +254,8 @@ export const ICONS: Array<[string, (p: IconProps) => ReactNode]> = [
   ['통과(체크리스트 답)', IcCheck],
   ['확인할 것', IcTriangleAlert],
   ['위험', IcCircleX],
+  ['지도 옮기기(이동)', IcHand],
+  ['필지 고르기', IcLandPlot],
+  ['직접 그리기', IcPenTool],
+  ['건물 지붕', IcWarehouse],
 ];

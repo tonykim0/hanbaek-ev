@@ -109,12 +109,46 @@ export function Pick<T extends string>({
   );
 }
 
-export function Check({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: ReactNode }) {
+/**
+ * 켜고 끄는 칸 — 체크. mark 는 이름 앞의 작은 그림(지도 겹의 색 — MapTools 범례). 못 켜는 칸은 왜 못 켜는지를 이름에 적는다(화면 규칙 3)
+ */
+export function Check({
+  on,
+  onChange,
+  label,
+  hint,
+  mark,
+  disabled = false,
+  className = '',
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  hint?: ReactNode;
+  mark?: ReactNode;
+  disabled?: boolean;
+  /** 바깥 칸 — 가로 줄(지도 범례)에서는 shrink-0 을 준다. 안 주면 줄이 모자랄 때 이름이 칸 밖으로 삐져나간다 */
+  className?: string;
+}) {
+  const name = `text-small font-bold ${disabled ? 'text-slate-500' : 'text-slate-700'}`;
   return (
-    <label className="flex cursor-pointer items-start gap-2">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600" />
+    <label className={`flex items-start gap-2 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'} ${className}`}>
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600 disabled:cursor-not-allowed"
+      />
       <span className="min-w-0">
-        <span className="text-small font-bold text-slate-700">{label}</span>
+        {mark ? (
+          <span className={`inline-flex items-center gap-1.5 ${name}`}>
+            {mark}
+            {label}
+          </span>
+        ) : (
+          <span className={name}>{label}</span>
+        )}
         {hint && <span className={`block ${TEXT.meta}`}>{hint}</span>}
       </span>
     </label>

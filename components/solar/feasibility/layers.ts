@@ -17,6 +17,20 @@ export function emptyLayers(): MapLayers {
   return { buildings: EMPTY_FC, shadows: EMPTY_FC, site: EMPTY_FC, inset: EMPTY_FC, tables: EMPTY_FC, samples: EMPTY_FC, slope: EMPTY_FC, draft: EMPTY_FC };
 }
 
+/*
+ * 겹의 색 — 지도(MapView 의 paint)와 지도 밑 범례(MapTools LayerLegend)가 같이 읽는다. 범례의 색이 지도와 갈리면 범례가 틀린 말을 한다.
+ */
+/** 그림자 — 겹친 그림자는 한 덩이로 칠한다(FeasibilityTool) */
+export const SHADOW_FILL = { color: '#0b1220', opacity: 0.42 } as const;
+/** 둘레 건물(2D) — 옅은 칸 + 흰 테두리. 3D 는 높이로 세운다 */
+export const BUILDING_FILL = { color: '#e2e8f0', opacity: 0.35, outline: '#f8fafc' } as const;
+/** 음영점 — 상태 s: 0 햇빛 · 2 지형 그늘 · 그 밖(1 건물 그늘 · 3 둘 다 · 해 진 시간)은 진한 색 */
+export const SAMPLE_KEYS = {
+  sun: { color: '#fde047', label: '햇빛' },
+  terrain: { color: '#ea580c', label: '지형 그늘' },
+  shade: { color: '#0f172a', label: '건물 그늘' },
+} as const;
+
 /** 경사도 칸의 색 — 지도의 step 식과 같은 경계(범례도 이것을 읽는다) */
 export const SLOPE_STEPS: ReadonlyArray<{ color: string; label: string }> = [
   { color: '#22c55e', label: '5° 미만' },
