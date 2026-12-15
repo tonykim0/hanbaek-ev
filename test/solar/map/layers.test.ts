@@ -4,7 +4,9 @@
  * 둘레 건물이 지도에 하나도 서지 않았다(2026-12-15). 번호 · 좌표는 지어낸 것이다
  */
 import { describe, expect, it } from 'vitest';
-import { withoutIds } from '@/components/solar/feasibility/layers';
+import { EMPTY_FC, draftLayer, shapeLayer, tablesLayer, withoutIds } from '@/components/solar/feasibility/layers';
+import { LocalProjection } from '@/lib/solar-map/geo';
+import type { LayoutResult } from '@/lib/solar-map/layout';
 import type { BuildingFeature } from '@/lib/solar-map/shading';
 
 const building: BuildingFeature = {
@@ -43,3 +45,48 @@ describe('지도에 넘기는 겹', () => {
     expect(withoutIds([]).features).toEqual([]);
   });
 });
+
+describe('겹 짓기 — 지도는 바뀐 겹만 다시 받는다', () => {
+  it('비면 늘 같은 빈 모음 — 객체가 같아 지도에 다시 넘기지 않는다', () => {
+    expect(draftLayer([])).toBe(EMPTY_FC);
+    expect(shapeLayer(null)).toBe(EMPTY_FC);
+  });
+
+  it('그리는 중: 점 둘은 선, 셋부터 닫힌 선', () => {
+    const two = draftLayer([
+      [127, 36],
+      [127.001, 36],
+    ]);
+    expect(two.features.map((f) => f.geometry.type)).toEqual(['Point', 'Point', 'LineString']);
+    const three = draftLayer([
+      [127, 36],
+      [127.001, 36],
+      [127.001, 36.001],
+    ]);
+    const line = three.features.find((f) => f.geometry.type === 'LineString')!.geometry as { coordinates: number[][] };
+    expect(line.coordinates).toHaveLength(4);
+    expect(line.coordinates[3]).toEqual(line.coordinates[0]);
+  });
+
+  it('모듈 테이블의 3D 높이 — 바닥은 지붕 + 가대 높이 − 테이블 높이 절반, 꼭대기는 바닥 + 테이블 높이', () => {
+    const proj = new LocalProjection(127, 36);
+    const layout = {
+      tables: [
+        {
+          ring: [
+            [0, 0],
+            [5, 0],
+            [5, 2],
+            [0, 2],
+          ],
+          modules: 4,
+        },
+      ],
+      geom: { rise: 1.2 },
+    } as unknown as LayoutResult;
+    const fc = tablesLayer(layout, proj, 10, 1.5);
+    expect(fc.features).toHaveLength(1);
+    expect(fc.features[0].properties).toEqual({ base: 10 + 1.5 - 0.6, top: 10 + 1.5 - 0.6 + 1.2 });
+  });
+});
+

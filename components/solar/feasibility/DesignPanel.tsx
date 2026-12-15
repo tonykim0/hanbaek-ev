@@ -29,6 +29,7 @@ export default function DesignPanel({
   layout,
   annual,
   annualProgress,
+  annualFailed,
   orient,
   slope,
 }: {
@@ -44,6 +45,8 @@ export default function DesignPanel({
   layout: LayoutResult | null;
   annual: AnnualShading | null;
   annualProgress: number | null;
+  /** 연간 음영 셈이 실패 — 발전량은 음영 0% 로 셌다 */
+  annualFailed: boolean;
   orient: number;
   slope: SlopeGrid | null;
 }) {
@@ -191,8 +194,16 @@ export default function DesignPanel({
               />
               <Stat
                 label="연간 음영 손실"
-                value={annual ? `${(annual.loss * 100).toFixed(1)}%` : annualProgress != null ? `세는 중 ${Math.round(annualProgress * 100)}%` : '—'}
-                sub={annual ? `건물 ${(annual.lossBuilding * 100).toFixed(1)}% · 지형 ${(annual.lossTerrain * 100).toFixed(1)}%` : '1년 치 해 위치로 세는 중'}
+                value={
+                  annual ? `${(annual.loss * 100).toFixed(1)}%` : annualFailed ? '셈 못 함' : annualProgress != null ? `세는 중 ${Math.round(annualProgress * 100)}%` : '—'
+                }
+                sub={
+                  annual
+                    ? `건물 ${(annual.lossBuilding * 100).toFixed(1)}% · 지형 ${(annual.lossTerrain * 100).toFixed(1)}%`
+                    : annualFailed
+                      ? '발전량은 음영 0% 로 셈'
+                      : '1년 치 해 위치로 세는 중'
+                }
                 tag={annual ? lossTag(annual.loss) : null}
               />
             </div>

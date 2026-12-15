@@ -2,8 +2,13 @@
  * 사업성 검토 지도의 겹 — 부모(FeasibilityTool)가 짓고 지도(MapView)가 그린다. 겹 이름 하나가 지도 소스 하나다.
  * 지도 파일은 maplibre 를 불러 무거우므로(브라우저에서만) 이름 · 모양은 여기 따로 둔다 — 부모가 지도 묶음 없이 쓴다.
  */
-import type { Feature, FeatureCollection } from 'geojson';
+import type { Feature, FeatureCollection, Geometry } from 'geojson';
 import type { Map as MlMap } from 'maplibre-gl';
+import { ringToLngLat, type LocalProjection, type Ring, type XY } from '@/lib/solar-map/geo';
+import type { LayoutResult, SlopeGrid } from '@/lib/solar-map/layout';
+import { unionGeometries, type PolygonGeometry } from '@/lib/solar-map/polygon';
+import { shadowRings, type Building } from '@/lib/solar-map/shading';
+import type { SunPos } from '@/lib/solar-map/sun';
 
 export type MapMode = 'pan' | 'parcel' | 'draw' | 'building';
 
@@ -13,10 +18,6 @@ export type MapLayers = Record<MapSource, FeatureCollection>;
 
 export const EMPTY_FC: FeatureCollection = { type: 'FeatureCollection', features: [] };
 
-export function emptyLayers(): MapLayers {
-  return { buildings: EMPTY_FC, shadows: EMPTY_FC, site: EMPTY_FC, inset: EMPTY_FC, tables: EMPTY_FC, samples: EMPTY_FC, slope: EMPTY_FC, draft: EMPTY_FC };
-}
-
 /**
  * 지도에 넘길 겹 — ★겉의 id 를 뗀다★. maplibre 는 GeoJSON 을 타일로 구울 때 글 id 를 parseInt 해 varint 로 쓰는데, 둘레 건물의 id(도로명주소
  * 건물관리번호 — 25자리 숫자 글 · vworld-data 가 겹친 건물을 거르는 열쇠)는 2^64 를 넘어 「Given varint doesn't fit into 10 bytes」로 그 타일을
@@ -25,6 +26,61 @@ export function emptyLayers(): MapLayers {
  */
 export function withoutIds(fs: ReadonlyArray<{ properties: unknown; geometry: unknown }>): FeatureCollection {
   return { type: 'FeatureCollection', features: fs.map((f) => ({ type: 'Feature', properties: f.properties, geometry: f.geometry }) as Feature) };
+}
+
+/*
+ * 겹 짓기 — 겹마다 따로 짓는다. ★지도는 바뀐 겹만 다시 받는다★(MapView sync 가 겹을 그 객체로 견준다). 그전에는 겹 여덟을 한 묶음으로
+ * 지어, 해 시각 막대를 움직일 때마다(재생은 0.18초마다) 모듈 수만 장 · 둘레 건물 천여 동까지 새로 지어 지도에 다시 넘겼다 — 지도는 넘겨받은
+ * 겹을 그때마다 타일로 다시 굽는다. 시각이 바꾸는 겹은 그림자 · 음영점 둘이다.
+ */
+const fc = (features: Feature[]): FeatureCollection => (features.length ? { type: 'FeatureCollection', features } : EMPTY_FC);
+const feature = (geometry: Geometry, properties: Record<string, unknown> = {}): Feature => ({ type: 'Feature', properties, geometry });
+
+/** 그리는 중인 꼭짓점과 이은 선(셋부터 닫는다) */
+export function draftLayer(pts: [number, number][]): FeatureCollection {
+  const feats: Feature[] = pts.map((p) => feature({ type: 'Point', coordinates: p }));
+  if (pts.length > 1) feats.push(feature({ type: 'LineString', coordinates: pts.length > 2 ? [...pts, pts[0]] : pts }));
+  return fc(feats);
+}
+
+/** 도형 하나(부지 · 이격선) */
+export function shapeLayer(g: PolygonGeometry | null | undefined): FeatureCollection {
+  return g ? fc([feature(g)]) : EMPTY_FC;
+}
+
+/** 모듈 테이블 — 3D 는 바닥(base) · 꼭대기(top) 높이로 세운다. 바닥은 지붕 위(surface) + 가대 높이에서 테이블 높이의 절반을 내린 자리 */
+export function tablesLayer(layout: LayoutResult, proj: LocalProjection, surface: number, mountHeight: number): FeatureCollection {
+  const base = surface + Math.max(0.2, mountHeight - layout.geom.rise / 2);
+  const top = base + Math.max(0.25, layout.geom.rise);
+  return fc(layout.tables.map((t) => feature({ type: 'Polygon', coordinates: [ringToLngLat(t.ring, proj)] }, { base, top })));
+}
+
+/** 음영점 — 상태 s 는 instantShading 의 states(색은 SAMPLE_KEYS) */
+export function samplesLayer(samples: XY[], states: ArrayLike<number>, proj: LocalProjection): FeatureCollection {
+  return fc(samples.map((p, i) => feature({ type: 'Point', coordinates: proj.toLngLat(p) }, { s: states[i] })));
+}
+
+/** 경사도 칸 */
+export function slopeLayer(slope: SlopeGrid, proj: LocalProjection): FeatureCollection {
+  const h = slope.cell / 2;
+  return fc(
+    slope.cells.map((c) => {
+      const ring: Ring = [
+        [c.x - h, c.y - h],
+        [c.x + h, c.y - h],
+        [c.x + h, c.y + h],
+        [c.x - h, c.y + h],
+      ];
+      return feature({ type: 'Polygon', coordinates: [ringToLngLat(ring, proj)] }, { slope: c.slope });
+    }),
+  );
+}
+
+/** 둘레 건물의 그림자 — 겹친 그림자는 한 덩이로(겹친 곳이 진해지지 않게). 너무 많으면(400 넘게) 겹친 채 둔다 */
+export function shadowsLayer(buildings: Building[], sun: SunPos, proj: LocalProjection): FeatureCollection {
+  const polys: PolygonGeometry[] = shadowRings(buildings, sun, 0).map((r) => ({ type: 'Polygon', coordinates: [ringToLngLat(r, proj)] }));
+  const merged = polys.length > 1 && polys.length < 400 ? unionGeometries(polys) : null;
+  return fc((merged ? [merged] : polys).map((g) => feature(g)));
 }
 
 /*

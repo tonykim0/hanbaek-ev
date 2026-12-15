@@ -11,7 +11,6 @@
  */
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Feature } from 'geojson';
 import type { Map as MlMap } from 'maplibre-gl';
 import { SearchBox } from '@/components/solar/Checker';
 import { Btn, Clear, Empty, Note, PANEL } from '@/components/ui';
@@ -19,7 +18,7 @@ import { fetchBuildings, fetchParcel, fetchZoning, loadDem } from '@/lib/solar-m
 import { computeCosts, defaultCosts, type CostConfig, type Quantities } from '@/lib/solar-map/costs';
 import { FlatDem } from '@/lib/solar-map/dem';
 import { autoRecWeight, defaultFinance, type FinanceConfig } from '@/lib/solar-map/finance';
-import { LocalProjection, geometryToRings, ringToLngLat, ringsArea, type Ring } from '@/lib/solar-map/geo';
+import { LocalProjection, geometryToRings, ringsArea, type Ring } from '@/lib/solar-map/geo';
 import { defaultInvest, runInvestment, sensitivity, type InvestConfig } from '@/lib/solar-map/invest';
 import {
   MODULES,
@@ -32,15 +31,7 @@ import {
   type SiteType,
 } from '@/lib/solar-map/layout';
 import { bboxOf, expandBbox, insetGeometry, pointInGeometry, unionGeometries, vertexMean, type PolygonGeometry } from '@/lib/solar-map/polygon';
-import {
-  annualShading,
-  buildShadingContext,
-  instantShading,
-  prepareBuildings,
-  shadowRings,
-  type AnnualShading,
-  type BuildingFeature,
-} from '@/lib/solar-map/shading';
+import { annualShading, buildShadingContext, instantShading, prepareBuildings, type AnnualShading, type BuildingFeature } from '@/lib/solar-map/shading';
 import { orientationFactor, seasonDate, sunPosition, type Season } from '@/lib/solar-map/sun';
 import type { ParcelFeature } from '@/lib/solar-map/vworld-data';
 import type { Mode, Suggestion } from '@/lib/solar/types';
@@ -48,7 +39,7 @@ import CostPanel, { loadPreset } from './CostPanel';
 import DesignPanel from './DesignPanel';
 import { Block } from './fields';
 import InvestPanel from './InvestPanel';
-import { emptyLayers, withoutIds, type MapLayers, type MapMode } from './layers';
+import { EMPTY_FC, draftLayer, samplesLayer, shadowsLayer, shapeLayer, slopeLayer, tablesLayer, withoutIds, type MapLayers, type MapMode } from './layers';
 import { LayerLegend, MapSwitch, ToolBar, type MapShow } from './MapTools';
 import Report from './Report';
 import RevenuePanel from './RevenuePanel';
@@ -101,6 +92,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const [minutes, setMinutes] = useState(12 * 60 + 30);
   const [annual, setAnnual] = useState<AnnualShading | null>(null);
   const [annualProgress, setAnnualProgress] = useState<number | null>(null);
+  const [annualFailed, setAnnualFailed] = useState(false);
   const [view3d, setView3d] = useState(false);
   const [basemap, setBasemap] = useState<'satellite' | 'map'>('satellite');
   const [show, setShow] = useState<MapShow>({ shadows: true, slope: false, buildings: true, samples: true });
@@ -205,6 +197,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   useEffect(() => {
     setAnnual(null);
     setAnnualProgress(null);
+    setAnnualFailed(false);
     if (!shadeCtx || !geo) return;
     let cancelled = false;
     const t = setTimeout(() => {
@@ -218,6 +211,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
         .catch((e: unknown) => {
           if (cancelled) return;
           setAnnualProgress(null);
+          setAnnualFailed(true);
           addNote(`연간 음영을 셈하지 못함 — ${e instanceof Error ? e.message : String(e)}`);
         });
     }, 300);
@@ -233,6 +227,12 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const autoW = layout ? autoRecWeight(cfg.siteType, layout.capacityKw, jimok) : null;
   const weight = fin.recWeightOverride ?? autoW?.weight ?? 1;
   const kwhY1 = layout ? layout.capacityKw * fin.baseHours * 365 * orient * (1 - (annual?.loss ?? 0)) : 0;
+  /**
+   * 연간 음영이 아직 발전량에 안 들었다 — 세는 중(둘레 자료를 받는 동안도). 그동안 발전량 · 매출 · IRR 은 음영 0% 로 센 값이라 「음영 반영 전」을
+   * 달고 보고서는 막는다(그전에는 큰 부지에서 몇 초 동안 음영 없는 숫자가 끝 값처럼 보였고 그때 뽑은 보고서에 그대로 실렸다). 셈이 실패하면 0% 가
+   * 끝 값이다 — 그때는 「셈 못 함」으로 적고 막지 않는다
+   */
+  const shadePending = !!layout && layout.capacityKw > 0 && !annual && !annualFailed;
   const perimeter = useMemo(() => {
     if (!geo) return 0;
     let p = 0;
@@ -272,71 +272,20 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   );
   const costRes = useMemo(() => computeCosts(cost, quantities, invest?.revenueY1 ?? 0), [cost, quantities, invest]);
 
-  // ── 지도 겹
-  const layers: MapLayers = useMemo(() => {
-    const L = emptyLayers();
-    if (drawPts.length) {
-      const feats: Feature[] = drawPts.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } }));
-      if (drawPts.length > 1)
-        feats.push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: drawPts.length > 2 ? [...drawPts, drawPts[0]] : drawPts } });
-      L.draft = { type: 'FeatureCollection', features: feats };
-    }
-    // 둘레 건물은 id(건물관리번호)를 떼고 넘긴다 — 그대로 넘기면 maplibre 가 타일을 버려 지도에 안 섰다(까닭은 layers withoutIds)
-    if (ctx) L.buildings = withoutIds(ctx.buildings);
-    if (!site || !geo) return L;
-    L.site = { type: 'FeatureCollection', features: [site.feature as Feature] };
-    if (inset?.geometry && cfg.setback > 0) L.inset = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: inset.geometry }] };
-    if (layout) {
-      const base = surface + Math.max(0.2, cfg.mountHeight - layout.geom.rise / 2);
-      L.tables = {
-        type: 'FeatureCollection',
-        features: layout.tables.map((t) => ({
-          type: 'Feature',
-          properties: { base, top: base + Math.max(0.25, layout.geom.rise) },
-          geometry: { type: 'Polygon', coordinates: [ringToLngLat(t.ring, geo.proj)] },
-        })),
-      };
-    }
-    if (shadeCtx && instant)
-      L.samples = {
-        type: 'FeatureCollection',
-        features: shadeCtx.samples.map((p, i) => ({ type: 'Feature', properties: { s: instant.states[i] }, geometry: { type: 'Point', coordinates: geo.proj.toLngLat(p) } })),
-      };
-    if (slope) {
-      const h = slope.cell / 2;
-      L.slope = {
-        type: 'FeatureCollection',
-        features: slope.cells.map((c) => ({
-          type: 'Feature',
-          properties: { slope: c.slope },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [
-              ringToLngLat(
-                [
-                  [c.x - h, c.y - h],
-                  [c.x + h, c.y - h],
-                  [c.x + h, c.y + h],
-                  [c.x - h, c.y + h],
-                ],
-                geo.proj,
-              ),
-            ],
-          },
-        })),
-      };
-    }
-    if (sun && prepared.length) {
-      const polys: PolygonGeometry[] = shadowRings(prepared, sun, 0).map((r) => ({ type: 'Polygon', coordinates: [ringToLngLat(r, geo.proj)] }));
-      // 겹친 그림자는 한 덩이로(겹친 곳이 진해지지 않게). 너무 많으면 겹친 채 둔다
-      const merged = polys.length > 1 && polys.length < 400 ? unionGeometries(polys) : null;
-      L.shadows = {
-        type: 'FeatureCollection',
-        features: (merged ? [merged] : polys).map((g) => ({ type: 'Feature', properties: {}, geometry: g })),
-      };
-    }
-    return L;
-  }, [drawPts, ctx, site, geo, inset, cfg.setback, cfg.mountHeight, layout, surface, shadeCtx, instant, slope, sun, prepared]);
+  // ── 지도 겹 — 겹마다 따로 짓는다(까닭은 layers.ts 「겹 짓기」). 부지가 없으면 그리는 중인 선 · 둘레 건물만
+  const draftL = useMemo(() => draftLayer(drawPts), [drawPts]);
+  // 둘레 건물은 id(건물관리번호)를 떼고 넘긴다 — 그대로 넘기면 maplibre 가 타일을 버려 지도에 안 섰다(까닭은 layers withoutIds)
+  const buildingsL = useMemo(() => (ctx ? withoutIds(ctx.buildings) : EMPTY_FC), [ctx]);
+  const siteL = useMemo(() => shapeLayer(site?.feature.geometry), [site]);
+  const insetL = useMemo(() => shapeLayer(cfg.setback > 0 ? inset?.geometry : null), [inset, cfg.setback]);
+  const tablesL = useMemo(() => (layout && geo ? tablesLayer(layout, geo.proj, surface, cfg.mountHeight) : EMPTY_FC), [layout, geo, surface, cfg.mountHeight]);
+  const samplesL = useMemo(() => (shadeCtx && instant && geo ? samplesLayer(shadeCtx.samples, instant.states, geo.proj) : EMPTY_FC), [shadeCtx, instant, geo]);
+  const slopeL = useMemo(() => (slope && geo ? slopeLayer(slope, geo.proj) : EMPTY_FC), [slope, geo]);
+  const shadowsL = useMemo(() => (sun && geo && prepared.length ? shadowsLayer(prepared, sun, geo.proj) : EMPTY_FC), [sun, geo, prepared]);
+  const layers: MapLayers = useMemo(
+    () => ({ draft: draftL, buildings: buildingsL, site: siteL, inset: insetL, tables: tablesL, samples: samplesL, slope: slopeL, shadows: shadowsL }),
+    [draftL, buildingsL, siteL, insetL, tablesL, samplesL, slopeL, shadowsL],
+  );
 
   // ── 지도 누르기
   const pickParcel = useCallback(
@@ -502,8 +451,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
       {/* 보고서는 이 화면 전체(부지 · 배치 · 수익 · 투자)를 한 장으로 — 페이지의 일이라 제목 줄에 둔다 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 font-black text-slate-900">사업성 검토</h1>
-        <Btn kind="side" size="sm" disabled={!layout || !geo} onClick={() => setReportOpen(true)}>
-          {layout && geo ? '검토 보고서' : '부지 고르기 전 — 보고서 불가'}
+        <Btn kind="side" size="sm" disabled={!layout || !geo || shadePending} onClick={() => setReportOpen(true)}>
+          {!layout || !geo ? '부지 고르기 전 — 보고서 불가' : shadePending ? '연간 음영 세는 중 — 보고서 불가' : '검토 보고서'}
         </Btn>
       </div>
       <SearchBox
@@ -619,6 +568,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 layout={layout}
                 annual={annual}
                 annualProgress={annualProgress}
+                annualFailed={annualFailed}
                 orient={orient}
                 slope={slope}
               />
@@ -631,6 +581,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 setF={setF}
                 orient={orient}
                 annual={annual}
+                annualFailed={annualFailed}
                 cfg={cfg}
                 inv={inv}
                 autoW={autoW}
@@ -647,13 +598,20 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 setInv={setInv}
                 q={quantities}
                 res={costRes}
-                revenueY1={invest?.revenueY1 ?? 0}
                 jigaAvg={jigaAvg}
               />
             )}
             {tab === 'invest' &&
               (invest && sens ? (
-                <InvestPanel res={invest} inv={inv} sens={sens} sensStep={sensStep} setSensStep={setSensStep} siteLabel={site?.label ?? '부지'} />
+                <InvestPanel
+                  res={invest}
+                  inv={inv}
+                  sens={sens}
+                  sensStep={sensStep}
+                  setSensStep={setSensStep}
+                  siteLabel={site?.label ?? '부지'}
+                  shadePending={shadePending}
+                />
               ) : (
                 <Block title="투자 지표" meta="모듈 배치 전">
                   <Empty kind="wait" />
@@ -689,6 +647,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
           module={mod}
           layout={layout}
           annual={annual}
+          annualFailed={annualFailed}
           orient={orient}
           invest={invest}
           inv={inv}

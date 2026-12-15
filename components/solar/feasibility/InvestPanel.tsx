@@ -26,6 +26,7 @@ export default function InvestPanel({
   sensStep,
   setSensStep,
   siteLabel,
+  shadePending,
 }: {
   res: InvestResult;
   inv: InvestConfig;
@@ -33,6 +34,8 @@ export default function InvestPanel({
   sensStep: number;
   setSensStep: (v: number) => void;
   siteLabel: string;
+  /** 연간 음영을 아직 세는 중 — 지표는 음영 0% 로 센 값이다 */
+  shadePending: boolean;
 }) {
   const [view, setView] = useState<View>('summary');
   const pf = inv.financing.mode === 'pf';
@@ -45,7 +48,7 @@ export default function InvestPanel({
     <>
       <Block
         title="투자 지표"
-        meta={`${inv.years}년 · ${irrLabel}`}
+        meta={`${inv.years}년 · ${irrLabel}${shadePending ? ' · 음영 반영 전' : ''}`}
         action={
           <Btn kind="quiet" size="sm" onClick={() => download(`사업성_연도별_${siteLabel.replace(/[\\/:*?"<>|\s]+/g, '_')}.csv`, rowsToCsv(res.rows), 'text/csv;charset=utf-8')}>
             연도별 CSV 받기

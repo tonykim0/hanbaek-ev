@@ -19,6 +19,7 @@ export default function RevenuePanel({
   setF,
   orient,
   annual,
+  annualFailed,
   cfg,
   inv,
   autoW,
@@ -31,6 +32,8 @@ export default function RevenuePanel({
   setF: <K extends keyof FinanceConfig>(k: K, v: FinanceConfig[K]) => void;
   orient: number;
   annual: AnnualShading | null;
+  /** 연간 음영 셈이 실패 — 음영 0% 로 셌다 */
+  annualFailed: boolean;
   cfg: DesignConfig;
   inv: InvestConfig;
   autoW: { weight: number; basis: string } | null;
@@ -48,7 +51,12 @@ export default function RevenuePanel({
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2">
-              <Stat label="1년차 발전량" value={`${fmt(kwhY1 / 1000)} MWh`} sub={`설비 ${fmt(kw, 1)} kWp`} />
+              <Stat
+                label="1년차 발전량"
+                value={`${fmt(kwhY1 / 1000)} MWh`}
+                sub={`설비 ${fmt(kw, 1)} kWp`}
+                tag={annual ? null : annualFailed ? { tone: 'stop', text: '음영 셈 못 함' } : { tone: 'warn', text: '음영 반영 전' }}
+              />
               <Stat
                 label="이용률"
                 value={`${((kwhY1 / (kw * 8760)) * 100).toFixed(2)}%`}
@@ -64,7 +72,11 @@ export default function RevenuePanel({
                 ['× 경사 · 방위 보정', `${(orient * 100).toFixed(1)}% · 경사 ${cfg.tilt}° · 방위 ${cfg.azimuth}°`],
                 [
                   '× (1 − 연간 음영 손실)',
-                  annual ? `${(100 - annual.loss * 100).toFixed(1)}% · 건물 ${(annual.lossBuilding * 100).toFixed(1)} · 지형 ${(annual.lossTerrain * 100).toFixed(1)}` : '세는 중…',
+                  annual
+                    ? `${(100 - annual.loss * 100).toFixed(1)}% · 건물 ${(annual.lossBuilding * 100).toFixed(1)} · 지형 ${(annual.lossTerrain * 100).toFixed(1)}`
+                    : annualFailed
+                      ? '셈 못 함 — 100% 로 셈'
+                      : '세는 중 — 아직 100% 로 셈',
                 ],
                 ['효율 저하(연차마다)', `${inv.degradation}%/년`],
               ]}

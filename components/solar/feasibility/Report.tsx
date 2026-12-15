@@ -33,6 +33,7 @@ export default function Report(props: {
   module: ModuleSpec;
   layout: LayoutResult;
   annual: AnnualShading | null;
+  annualFailed: boolean;
   orient: number;
   invest: InvestResult | null;
   inv: InvestConfig;
@@ -69,7 +70,7 @@ export default function Report(props: {
     ['설계', `방위 ${cfg.azimuth}° · 경사 ${cfg.tilt}° · ${cfg.rowsPerTable}단 ${cfg.orientation === 'portrait' ? '세로' : '가로'} · 피치 ${layout.pitch.toFixed(2)}m`],
     ['모듈', `${props.module.label} × ${fmt(layout.moduleCount)}장`],
     ['설치 용량', `${fmt(layout.capacityKw, 1)} kW`],
-    ['연간 음영 손실', annual ? `${pct(annual.loss)} (건물 ${pct(annual.lossBuilding)} · 지형 ${pct(annual.lossTerrain)})` : '셈하는 중'],
+    ['연간 음영 손실', annual ? `${pct(annual.loss)} (건물 ${pct(annual.lossBuilding)} · 지형 ${pct(annual.lossTerrain)})` : props.annualFailed ? '셈하지 못함 — 0% 로 셈' : '셈하는 중'],
     ['경사 · 방위 보정', pct(props.orient)],
   ];
   const money: [string, string][] = invest

@@ -107,6 +107,8 @@ export default function MapView(props: MapViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const loaded = useRef(false);
+  /** 지도에 마지막으로 넘긴 겹 — 같은 객체면 다시 안 넘긴다(넘길 때마다 지도가 타일로 다시 굽는다) */
+  const sent = useRef<Partial<MapLayers>>({});
   const cb = useRef(props);
   cb.current = props;
 
@@ -126,7 +128,8 @@ export default function MapView(props: MapViewProps) {
     map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
     map.on('load', () => {
       loaded.current = true;
-      sync(map, cb.current);
+      sent.current = {};
+      sync(map, cb.current, sent.current);
       cb.current.onReady?.(map);
     });
     // 판 폭이 바뀌면(탭마다 오른쪽 판 폭이 다르다) 지도 크기를 다시 맞춘다
@@ -148,7 +151,7 @@ export default function MapView(props: MapViewProps) {
   // 겹 · 보이기를 그릴 때마다 맞춘다
   useEffect(() => {
     const map = mapRef.current;
-    if (map && loaded.current) sync(map, props);
+    if (map && loaded.current) sync(map, props, sent.current);
   });
 
   useEffect(() => {
@@ -209,8 +212,14 @@ export default function MapView(props: MapViewProps) {
   return <div ref={ref} style={{ position: 'absolute', inset: 0 }} />;
 }
 
-function sync(map: maplibregl.Map, p: MapViewProps) {
-  for (const s of MAP_SOURCES) (map.getSource(s) as GeoJSONSource | undefined)?.setData(p.layers[s]);
+function sync(map: maplibregl.Map, p: MapViewProps, sent: Partial<MapLayers>) {
+  for (const s of MAP_SOURCES) {
+    if (sent[s] === p.layers[s]) continue;
+    const src = map.getSource(s) as GeoJSONSource | undefined;
+    if (!src) continue;
+    src.setData(p.layers[s]);
+    sent[s] = p.layers[s];
+  }
   const vis = (id: string, on: boolean) => {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
   };

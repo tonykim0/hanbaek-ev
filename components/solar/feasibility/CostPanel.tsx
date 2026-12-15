@@ -48,7 +48,6 @@ export default function CostPanel({
   setInv,
   q,
   res,
-  revenueY1,
   jigaAvg,
 }: {
   siteType: SiteType;
@@ -58,7 +57,6 @@ export default function CostPanel({
   setInv: (f: (c: InvestConfig) => InvestConfig) => void;
   q: Quantities;
   res: CostResult;
-  revenueY1: number;
   jigaAvg: number | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -97,8 +95,11 @@ export default function CostPanel({
     }
   };
 
-  const leaseY1 = cost.land.leaseBasis === 'revenuePct' ? (revenueY1 * cost.land.leaseRate) / 100 : res.leaseY1;
+  const leaseY1 = res.leaseY1;
   const fin = inv.financing;
+  // 빚은 분석 기간 안에 다 갚는다고 센다(lib/solar-map/invest debtSchedule) — 그 자리를 칸 밑에 적는다
+  const tenorPast = fin.tenor > inv.years;
+  const graceAll = fin.grace >= fin.tenor;
 
   return (
     <>
@@ -197,10 +198,13 @@ export default function CostPanel({
             <Field label="취급 수수료 (%)">
               <NumInput label="취급 수수료" value={fin.feePct} min={0} max={10} onChange={(v) => setFin('feePct', v)} />
             </Field>
-            <Field label="대출 기간 (년)" hint="거치 포함">
+            <Field
+              label="대출 기간 (년)"
+              hint={tenorPast ? <span className="text-amber-900">분석 {inv.years}년 넘음 — 남은 잔액은 {inv.years}년차에 한 번에 갚음</span> : '거치 포함'}
+            >
               <NumInput label="대출 기간" value={fin.tenor} min={1} max={40} int onChange={(v) => setFin('tenor', v)} />
             </Field>
-            <Field label="거치 (년)">
+            <Field label="거치 (년)" hint={graceAll ? <span className="text-amber-900">대출 기간 이상 — {fin.tenor}년차에 한 번에 갚음</span> : undefined}>
               <NumInput label="거치" value={fin.grace} min={0} max={10} int onChange={(v) => setFin('grace', v)} />
             </Field>
             <Field label="상환 방식">
