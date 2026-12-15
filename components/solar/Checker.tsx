@@ -144,14 +144,17 @@ export function SearchBox({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const seq = useRef(0);
-  /** 후보를 고른 직후(그리고 들고 온 주소로 시작할 때)는 입력칸 글자가 있어도 후보를 찾지 않는다 */
-  const skipNext = useRef(initialQuery !== '');
+  /**
+   * 사람이 친 글이 아니라 이쪽이 넣은 글(들고 온 주소 · 고른 후보 · 맞춘 주소) — 입력칸이 이 글이면 후보를 찾지 않는다. 그전에는 「다음 한 번 건너뛰기」
+   * 표시였는데, 개발 모드는 효과를 두 번 돌려 둘째에 후보를 찾아 목록이 열린 채 남았다(?q= 로 오면 탭 · 지도를 덮었다). 글로 견주면 몇 번 돌아도 같다
+   */
+  const quiet = useRef<string | null>(initialQuery || null);
   const boxRef = useRef<HTMLDivElement>(null);
   const listId = `suggest-${mode}`;
 
   useEffect(() => {
     if (!sync) return;
-    skipNext.current = true;
+    quiet.current = sync.q;
     setQuery(sync.q);
     // 앞 글의 후보가 열린 채 남으면 밑의 불러온 현장 줄(필지)을 가린다
     setItems([]);
@@ -159,10 +162,8 @@ export function SearchBox({
   }, [sync]);
 
   useEffect(() => {
-    if (skipNext.current) {
-      skipNext.current = false;
-      return;
-    }
+    if (query === quiet.current) return;
+    quiet.current = null;
     const q = query.trim();
     if (q.length < 2) {
       setItems([]);
@@ -198,13 +199,15 @@ export function SearchBox({
   }, []);
 
   function go(q: string, picked?: Suggestion) {
+    // 치고 0.25초 안에 누르면 뒤늦게 온 후보가 목록을 다시 열었다 — 들고 있는 물음을 버린다
+    seq.current++;
     setOpen(false);
     onRun(mode, q, picked);
   }
 
   function pick(s: Suggestion) {
     const { main } = linesOf(s);
-    skipNext.current = true;
+    quiet.current = main;
     setQuery(main);
     setItems([]);
     go(main, s);
