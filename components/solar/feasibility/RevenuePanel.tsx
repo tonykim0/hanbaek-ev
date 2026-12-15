@@ -4,6 +4,8 @@
  * 「3 발전량 · 수익」 — 1년차 발전량과 판매 단가 · 매출.
  * 발전량 = 설치 용량 × 기준 일 발전시간 × 365 × 경사 · 방위 보정 × (1 − 연간 음영 손실). 기준 시간은 발전시간 검토의 설계 기준(3.6h)이 처음 값이다 —
  * 이 부지의 h 는 발전시간 검토가 잰다(고리).
+ * 판매 방식은 셋이다(finance SaleMode) — 2027년부터 신규 설비는 계약시장이 기본이고 REC 가중치는 기존 RPS 설비에만 선다. 계약시장에서는 입찰가가
+ * 사업성을 정하므로 「최저 입찰가」(목표 프로젝트 IRR 에 닿는 가장 낮은 입찰가 — invest minBidPrice)를 입찰가 곁에 둔다.
  */
 import { Btn, BtnLink, Empty } from '@/components/ui';
 import type { DesignConfig, LayoutResult } from '@/lib/solar-map/layout';
@@ -24,6 +26,7 @@ export default function RevenuePanel({
   inv,
   autoW,
   weight,
+  minBid,
   yieldHref,
 }: {
   layout: LayoutResult | null;
@@ -38,11 +41,15 @@ export default function RevenuePanel({
   inv: InvestConfig;
   autoW: { weight: number; basis: string } | null;
   weight: number;
+  /** 계약시장의 최저 입찰가(원/kWh) — 배치 전이면 undefined · 1,000원 안에서 목표 IRR 에 못 닿으면 null */
+  minBid: number | null | undefined;
   /** 같은 위치로 여는 발전시간 검토 — 주소를 모르면 null */
   yieldHref: string | null;
 }) {
   const kw = layout?.capacityKw ?? 0;
   const price = unitPrice(fin, weight);
+  const term = Math.max(0, Math.round(fin.termYears));
+  const mode = fin.saleMode;
   return (
     <>
       <Block title="연간 발전량" action={yieldHref && <BtnLink href={yieldHref}>발전시간 검토에서 재기 →</BtnLink>}>
@@ -88,53 +95,140 @@ export default function RevenuePanel({
       <Block title="판매 단가">
         <Pick
           label="판매 방식"
-          value={fin.saleMode}
+          value={mode}
           onPick={(v) => setF('saleMode', v)}
           options={[
-            { value: 'fixed', label: '고정가격계약 (SMP + 1REC)' },
-            { value: 'spot', label: '현물 (SMP + REC)' },
+            { value: 'contract', label: '계약시장 (2027년~ 신규)' },
+            { value: 'smp', label: 'SMP만' },
+            { value: 'rps', label: '기존 RPS 설비 (REC)' },
           ]}
         />
+        {mode === 'rps' && (
+          <Pick
+            label="기존 RPS 판매"
+            value={fin.rpsMode}
+            onPick={(v) => setF('rpsMode', v)}
+            options={[
+              { value: 'fixed', label: '고정가격계약 (SMP + 1REC)' },
+              { value: 'spot', label: '현물 (SMP + REC)' },
+            ]}
+          />
+        )}
         <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-          {fin.saleMode === 'fixed' ? (
-            <Field label="계약 단가 (원/kWh)" hint="2026 상반기 낙찰 평균 146.92원">
-              <NumInput label="계약 단가" value={fin.fixedPrice} min={0} max={1000} onChange={(v) => setF('fixedPrice', v)} />
-            </Field>
-          ) : (
-            <Field label="REC (원/REC)" hint="1 REC = 1MWh">
-              <NumInput label="REC 단가" value={fin.recPrice} min={0} max={1_000_000} onChange={(v) => setF('recPrice', v)} />
+          {mode === 'contract' && (
+            <>
+              <Field label="입찰가 (원/kWh)" hint="2026년 2차 입찰 상한 146.915원 · 계약시장 상한가는 고시 전">
+                <NumInput label="입찰가" value={fin.contractPrice} min={0} max={1000} onChange={(v) => setF('contractPrice', v)} />
+              </Field>
+              <Field label="우대가격 (원/kWh)" hint="탄소검증 모듈 1등급 +16 · 2등급 +7">
+                <NumInput label="우대가격" value={fin.bonusPrice} min={0} max={500} onChange={(v) => setF('bonusPrice', v)} />
+              </Field>
+            </>
+          )}
+          {mode === 'rps' &&
+            (fin.rpsMode === 'fixed' ? (
+              <Field label="계약 단가 (원/kWh)" hint="SMP + 1REC 기준">
+                <NumInput label="계약 단가" value={fin.fixedPrice} min={0} max={1000} onChange={(v) => setF('fixedPrice', v)} />
+              </Field>
+            ) : (
+              <Field label="REC (원/REC)" hint="1 REC = 1MWh · 현물시장은 2029년 말에 닫힌다">
+                <NumInput label="REC 단가" value={fin.recPrice} min={0} max={1_000_000} onChange={(v) => setF('recPrice', v)} />
+              </Field>
+            ))}
+          {mode !== 'smp' && (
+            <Field
+              label={mode === 'contract' ? '계약 기간 (년)' : 'REC 남은 해 (년)'}
+              hint={term < inv.years ? `${term + 1}년차부터 SMP 로 판다` : mode === 'contract' ? '원칙 20년' : '처음 REC 를 받은 날부터 최대 20년'}
+            >
+              <NumInput
+                label={mode === 'contract' ? '계약 기간' : 'REC 남은 해'}
+                value={fin.termYears}
+                min={0}
+                max={40}
+                int
+                onChange={(v) => setF('termYears', v)}
+              />
             </Field>
           )}
-          <Field label="SMP (원/kWh)" hint={fin.saleMode === 'fixed' ? 'REC 몫 = 계약 단가 − SMP' : undefined}>
-            <NumInput label="SMP" value={fin.smp} min={0} max={1000} onChange={(v) => setF('smp', v)} />
-          </Field>
           <Field
-            label="REC 가중치"
+            label="SMP (원/kWh)"
             hint={
-              fin.recWeightOverride != null ? (
-                <span className="inline-flex flex-wrap items-center gap-x-2">
-                  직접 넣음{autoW ? ` · 자동이면 ${autoW.weight.toFixed(4)}` : ''}
-                  <Btn kind="quiet" size="sm" onClick={() => setF('recWeightOverride', null)}>
-                    자동으로
-                  </Btn>
-                </span>
-              ) : autoW ? (
-                `자동 · ${autoW.basis}`
-              ) : undefined
+              mode === 'contract'
+                ? term < inv.years
+                  ? '계약 기간 뒤 — 기간 안에는 SMP 와 상관없이 입찰가'
+                  : '계약 기간 안에는 쓰지 않는다'
+                : mode === 'rps' && fin.rpsMode === 'fixed'
+                  ? 'REC 몫 = 계약 단가 − SMP'
+                  : undefined
             }
           >
-            <NumInput label="REC 가중치" value={Number(weight.toFixed(4))} min={0} max={5} onChange={(v) => setF('recWeightOverride', v)} />
+            <NumInput label="SMP" value={fin.smp} min={0} max={1000} onChange={(v) => setF('smp', v)} />
           </Field>
+          {mode === 'rps' && (
+            <Field
+              label="REC 가중치"
+              hint={
+                fin.recWeightOverride != null ? (
+                  <span className="inline-flex flex-wrap items-center gap-x-2">
+                    직접 넣음{autoW ? ` · 자동이면 ${autoW.weight.toFixed(4)}` : ''}
+                    <Btn kind="quiet" size="sm" onClick={() => setF('recWeightOverride', null)}>
+                      자동으로
+                    </Btn>
+                  </span>
+                ) : autoW ? (
+                  `자동 · ${autoW.basis}`
+                ) : undefined
+              }
+            >
+              <NumInput label="REC 가중치" value={Number(weight.toFixed(4))} min={0} max={5} onChange={(v) => setF('recWeightOverride', v)} />
+            </Field>
+          )}
+          {mode === 'contract' && (
+            <Field label="목표 프로젝트 IRR (%)" hint="최저 입찰가를 세는 기준">
+              <NumInput label="목표 프로젝트 IRR" value={fin.targetIrr} min={0} max={30} onChange={(v) => setF('targetIrr', v)} />
+            </Field>
+          )}
         </div>
         {kw > 0 && (
-          <div className="grid grid-cols-2 gap-2">
-            <Stat label="1년차 판매 단가" value={`${price.toFixed(1)}원/kWh`} sub={`SMP ${fin.smp} + REC ${(price - fin.smp).toFixed(1)}`} />
+          <div className={`grid grid-cols-2 gap-2 ${mode === 'contract' ? 'sm:grid-cols-3' : ''}`}>
+            {mode === 'contract' && (
+              <Stat
+                label="최저 입찰가"
+                value={minBid == null ? (minBid === null ? '못 닿음' : '—') : `${minBid.toFixed(1)}원/kWh`}
+                sub={
+                  minBid == null
+                    ? minBid === null
+                      ? `1,000원으로도 IRR ${fin.targetIrr}% 미만`
+                      : undefined
+                    : `IRR ${fin.targetIrr}% · 우대가격 별도 · 입찰가 ${fin.contractPrice >= minBid ? `−${(fin.contractPrice - minBid).toFixed(1)}원까지` : `+${(minBid - fin.contractPrice).toFixed(1)}원 필요`}`
+                }
+                tag={
+                  !annual && !annualFailed
+                    ? { tone: 'warn', text: '음영 반영 전' }
+                    : minBid != null && minBid > fin.contractPrice
+                      ? { tone: 'warn', text: '입찰가로는 미달' }
+                      : null
+                }
+              />
+            )}
+            <Stat
+              label="1년차 판매 단가"
+              value={`${price.toFixed(1)}원/kWh`}
+              sub={
+                mode === 'contract'
+                  ? `입찰가 ${fin.contractPrice} + 우대가격 ${fin.bonusPrice}`
+                  : mode === 'smp'
+                    ? 'SMP'
+                    : `SMP ${fin.smp} + REC ${(price - fin.smp).toFixed(1)}`
+              }
+            />
             <Stat label="1년차 매출" value={won(kwhY1 * price)} sub={`MW당 ${won((kwhY1 * price) / (kw / 1000))}`} />
           </div>
         )}
         <p className="text-tiny font-semibold text-slate-500">
-          처음 값은 2026년 하반기 공개 자료 수준의 가정 — 고정가격 146.92원 · SMP 110원 · REC 71,000원. REC 가중치는 용량 구간 가중평균(일반부지 ~100kW 1.2 · ~3MW 1.0 · 넘으면 0.8 ·
-          건축물 ~3MW 1.5 · 넘으면 1.0 · 수상 1.6 · 1.4 · 1.2 · 임야 0.5) — 최신 고시로 확인한다.
+          처음 값은 공개 자료 수준의 가정 — 입찰가 146.915원(RPS 마지막 입찰 상한 · 계약시장 상한가 · 우대가격은 고시 전) · SMP 110원 · RPS 고정가격
+          146.92원 · REC 71,000원. 기존 RPS 의 REC 가중치는 용량 구간 가중평균(일반부지 ~100kW 1.2 · ~3MW 1.0 · 넘으면 0.8 · 건축물 ~3MW 1.5 · 넘으면
+          1.0 · 수상 1.6 · 1.4 · 1.2 · 임야 0.5).
         </p>
       </Block>
     </>

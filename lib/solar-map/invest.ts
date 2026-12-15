@@ -1,6 +1,6 @@
 // 5단계 투자분석 — 연도별 손익·현금흐름, 대출, 법인세, 지표, 민감도
 import { type CostConfig, type CostResult, type Quantities, computeCosts } from './costs';
-import { fixedRecPart } from './finance';
+import { priceInYear, type PriceInput } from './finance';
 
 export interface InvestConfig {
   years: number;
@@ -8,8 +8,9 @@ export interface InvestConfig {
   discountRate: number;
   /** 연 효율저하 % */
   degradation: number;
-  /** SMP·REC 단가 상승률 %/년 (현물 판매일 때만) */
+  /** SMP 상승률 %/년 — SMP 로 파는 해(계약이 끝난 뒤 · SMP 만 · 기존 RPS) */
   smpEscalation: number;
+  /** REC 상승률 %/년 — 기존 RPS 현물만 */
   recEscalation: number;
   financing: {
     mode: 'equity' | 'pf';
@@ -40,17 +41,11 @@ export function defaultInvest(): InvestConfig {
   };
 }
 
-export interface RevenueInput {
+/** 매출의 입력 — 판매 단가(finance PriceInput)와 1년차 발전량 */
+export type RevenueInput = PriceInput & {
   /** 1년차 발전량 kWh */
   kwhY1: number;
-  saleMode: 'fixed' | 'spot';
-  /** 고정가격 (SMP+1REC, 원/kWh) */
-  fixedPrice: number;
-  smp: number;
-  /** REC 원/REC */
-  recPrice: number;
-  weight: number;
-}
+};
 
 /** 2026년 이후 개시 사업연도 법인세 + 지방소득세(10%) 합산 누진세율 */
 export const TAX_BRACKETS: [number, number][] = [
@@ -76,6 +71,8 @@ export interface YearRow {
   year: number;
   kwh: number;
   price: number;
+  /** 계약시장 매출(계약 단가 + 우대가격) */
+  revContract: number;
   revSmp: number;
   revRec: number;
   revenue: number;
@@ -237,15 +234,16 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
   const kwhY1 = rv.kwhY1 * (adj.kwh ?? 1);
   const priceMul = adj.price ?? 1;
 
+  // 판매단가 민감도(adjust.price) — 계약시장은 입찰가만 바꾼다(우대가격 · 계약 뒤 SMP 는 그대로), 그 밖은 판매 단가 전부
+  const bid = rv.saleMode === 'contract';
+  const rvAt = bid ? { ...rv, contractPrice: rv.contractPrice * priceMul } : rv;
+  const mul = bid ? 1 : priceMul;
   const priceAt = (y: number) => {
-    if (rv.saleMode === 'fixed') return { smp: rv.smp * priceMul, rec: fixedRecPart(rv.fixedPrice, rv.smp) * rv.weight * priceMul };
-    return {
-      smp: rv.smp * (1 + inv.smpEscalation / 100) ** (y - 1) * priceMul,
-      rec: (rv.recPrice / 1000) * rv.weight * (1 + inv.recEscalation / 100) ** (y - 1) * priceMul,
-    };
+    const p = priceInYear(rvAt, y, { smp: inv.smpEscalation, rec: inv.recEscalation });
+    return { contract: p.contract * mul, smp: p.smp * mul, rec: p.rec * mul };
   };
   const p1 = priceAt(1);
-  const revenueY1 = kwhY1 * (p1.smp + p1.rec);
+  const revenueY1 = kwhY1 * (p1.contract + p1.smp + p1.rec);
   const costs = computeCosts(cost, q, revenueY1);
   const capexMul = adj.capex ?? 1;
   const capex = costs.totalCapex * capexMul;
@@ -267,9 +265,10 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
   for (let y = 1; y <= N; y++) {
     const kwh = kwhY1 * (1 - inv.degradation / 100) ** (y - 1);
     const p = priceAt(y);
-    const revSmp = kwh * p.smp,
+    const revContract = kwh * p.contract,
+      revSmp = kwh * p.smp,
       revRec = kwh * p.rec;
-    const revenue = revSmp + revRec;
+    const revenue = revContract + revSmp + revRec;
     const opexBase = costs.opexY1 * (1 + cost.opexEscalationPct / 100) ** (y - 1) * (adj.opex ?? 1);
     const lease =
       cost.land.mode !== 'lease'
@@ -324,7 +323,8 @@ export function runInvestment(opts: { revenue: RevenueInput; cost: CostConfig; q
     rows.push({
       year: y,
       kwh,
-      price: p.smp + p.rec,
+      price: p.contract + p.smp + p.rec,
+      revContract,
       revSmp,
       revRec,
       revenue,
@@ -394,7 +394,7 @@ export function sensitivity(base: Parameters<typeof runInvestment>[0], step = 0.
   const pct = `${Math.round(step * 100)}%`;
   const rows: SensitivityRow[] = [
     { key: 'kwh', label: '발전량', low: run({ kwh: 1 - step }), high: run({ kwh: 1 + step }), lowLabel: `-${pct}`, highLabel: `+${pct}` },
-    { key: 'price', label: '판매단가', low: run({ price: 1 - step }), high: run({ price: 1 + step }), lowLabel: `-${pct}`, highLabel: `+${pct}` },
+    { key: 'price', label: base.revenue.saleMode === 'contract' ? '입찰가' : '판매단가', low: run({ price: 1 - step }), high: run({ price: 1 + step }), lowLabel: `-${pct}`, highLabel: `+${pct}` },
     { key: 'capex', label: '총투자비', low: run({ capex: 1 + step }), high: run({ capex: 1 - step }), lowLabel: `+${pct}`, highLabel: `-${pct}` },
     { key: 'opex', label: '운영비', low: run({ opex: 1 + step }), high: run({ opex: 1 - step }), lowLabel: `+${pct}`, highLabel: `-${pct}` },
   ];
@@ -403,11 +403,35 @@ export function sensitivity(base: Parameters<typeof runInvestment>[0], step = 0.
   return { base: pick(runInvestment(base)), rows };
 }
 
+/**
+ * 최저 입찰가 — 계약시장에서 프로젝트 IRR 이 목표(target, 0.07 = 7%)에 닿는 가장 낮은 계약 단가(원/kWh, 우대가격 별도).
+ * 계약시장은 입찰가가 사업성을 정한다(낮게 써야 낙찰되고 높아야 남는다). 계약 단가만 바꿔 다시 세고 반으로 갈라 찾는다 — 0 ~ 1,000원 안에서
+ * 못 닿으면 null. 계약시장이 아니면 null
+ */
+export const BID_CEIL = 1000;
+export function minBidPrice(base: Parameters<typeof runInvestment>[0], target: number): number | null {
+  if (base.revenue.saleMode !== 'contract') return null;
+  const reaches = (price: number) => {
+    const r = runInvestment({ ...base, revenue: { ...base.revenue, contractPrice: price } }).projectIrr;
+    return r != null && r >= target;
+  };
+  if (!reaches(BID_CEIL)) return null;
+  if (reaches(0)) return 0;
+  let lo = 0,
+    hi = BID_CEIL;
+  while (hi - lo > 0.005) {
+    const mid = (lo + hi) / 2;
+    if (reaches(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
 export function rowsToCsv(rows: YearRow[]): string {
-  const head = ['연차', '발전량(kWh)', '단가(원/kWh)', 'SMP매출', 'REC매출', '매출', '운영비', '임대료', 'EBITDA', '감가상각', '이자', '원금상환', '대출잔액', '과세표준', '법인세', '당기순이익', 'DSCR', '프로젝트CF', '자기자본CF', '자기자본누적'];
+  const head = ['연차', '발전량(kWh)', '단가(원/kWh)', '계약매출', 'SMP매출', 'REC매출', '매출', '운영비', '임대료', 'EBITDA', '감가상각', '이자', '원금상환', '대출잔액', '과세표준', '법인세', '당기순이익', 'DSCR', '프로젝트CF', '자기자본CF', '자기자본누적'];
   const fmt = (v: number | null) => (v == null ? '' : Math.round(v).toString());
   const lines = rows.map((r) =>
-    [r.year, fmt(r.kwh), r.price.toFixed(2), fmt(r.revSmp), fmt(r.revRec), fmt(r.revenue), fmt(r.opex), fmt(r.lease), fmt(r.ebitda), fmt(r.depreciation), fmt(r.interest), fmt(r.principal), fmt(r.debtBalance), fmt(r.taxableIncome), fmt(r.tax), fmt(r.netIncome), r.dscr == null ? '' : r.dscr.toFixed(2), fmt(r.projectCf), fmt(r.equityCf), fmt(r.equityCum)].join(','),
+    [r.year, fmt(r.kwh), r.price.toFixed(2), fmt(r.revContract), fmt(r.revSmp), fmt(r.revRec), fmt(r.revenue), fmt(r.opex), fmt(r.lease), fmt(r.ebitda), fmt(r.depreciation), fmt(r.interest), fmt(r.principal), fmt(r.debtBalance), fmt(r.taxableIncome), fmt(r.tax), fmt(r.netIncome), r.dscr == null ? '' : r.dscr.toFixed(2), fmt(r.projectCf), fmt(r.equityCf), fmt(r.equityCum)].join(','),
   );
   return '﻿' + [head.join(','), ...lines].join('\n');
 }

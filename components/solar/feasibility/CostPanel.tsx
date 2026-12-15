@@ -165,10 +165,10 @@ export default function CostPanel({
           <Field label="효율 저하 (%/년)">
             <NumInput label="효율 저하" value={inv.degradation} min={0} max={5} onChange={(v) => setInv((c) => ({ ...c, degradation: v }))} />
           </Field>
-          <Field label="SMP 상승률 (%/년)" hint="현물 판매일 때만">
+          <Field label="SMP 상승률 (%/년)" hint="SMP 로 파는 해 · 계약시장은 계약 기간 뒤">
             <NumInput label="SMP 상승률" value={inv.smpEscalation} min={-20} max={20} onChange={(v) => setInv((c) => ({ ...c, smpEscalation: v }))} />
           </Field>
-          <Field label="REC 상승률 (%/년)">
+          <Field label="REC 상승률 (%/년)" hint="기존 RPS 현물만">
             <NumInput label="REC 상승률" value={inv.recEscalation} min={-20} max={20} onChange={(v) => setInv((c) => ({ ...c, recEscalation: v }))} />
           </Field>
           <Field label="운영비 물가 (%/년)">

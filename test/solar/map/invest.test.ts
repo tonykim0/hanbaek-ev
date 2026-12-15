@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { type CostConfig, computeCosts, defaultCosts, restoreCosts } from '@/lib/solar-map/costs';
-import { corporateTax, debtSchedule, defaultInvest, irr, npv, runInvestment, sensitivity, type InvestConfig, type RevenueInput } from '@/lib/solar-map/invest';
+import { corporateTax, debtSchedule, defaultInvest, irr, minBidPrice, npv, runInvestment, sensitivity, type InvestConfig, type RevenueInput } from '@/lib/solar-map/invest';
 
 const lumpCost = (capex: number, opex: number): CostConfig => ({
   ...defaultCosts('rooftop'),
@@ -20,7 +20,9 @@ const lumpCost = (capex: number, opex: number): CostConfig => ({
 // 지어낸 1MW 현장
 const q = { kwp: 1000, kwac: 800, modules: 1613, siteArea: 20_000, perimeter: 600, steepArea: 0 };
 const plain: InvestConfig = { ...defaultInvest(), years: 20, discountRate: 6, degradation: 0, financing: { ...defaultInvest().financing, mode: 'equity' }, tax: { enabled: false } };
-const rv: RevenueInput = { kwhY1: 1_300_000, saleMode: 'spot', fixedPrice: 0, smp: 120, recPrice: 40_000, weight: 0.9 };
+// 판매 단가의 바탕 — 지어낸 값(한백 실제 단가가 아니다)
+const noSale = { contractPrice: 0, bonusPrice: 0, termYears: 20, rpsMode: 'fixed', fixedPrice: 0, recPrice: 0, weight: 1 } as const;
+const rv: RevenueInput = { ...noSale, kwhY1: 1_300_000, saleMode: 'rps', rpsMode: 'spot', smp: 120, recPrice: 40_000, weight: 0.9 };
 const annuity = (r: number, n: number) => (1 - (1 + r) ** -n) / r;
 
 describe('투자 지표', () => {
@@ -77,7 +79,7 @@ describe('투자 지표', () => {
     const c = computeCosts(cost, qq);
     expect(c.epc / qq.kwp).toBeGreaterThan(900_000);
     expect(c.epc / qq.kwp).toBeLessThan(1_300_000);
-    const revenue: RevenueInput = { kwhY1: 1000 * 3.6 * 365, saleMode: 'fixed', fixedPrice: 146.92, smp: 110, recPrice: 71_000, weight: 1.02 };
+    const revenue: RevenueInput = { ...noSale, kwhY1: 1000 * 3.6 * 365, saleMode: 'rps', rpsMode: 'fixed', fixedPrice: 146.92, smp: 110, recPrice: 71_000, weight: 1.02 };
     const r = runInvestment({ revenue, cost, q: qq, inv: defaultInvest() });
     expect(r.projectIrr!).toBeGreaterThan(0.02);
     expect(r.projectIrr!).toBeLessThan(0.2);
@@ -210,9 +212,55 @@ describe('투자 지표 — 2026-12-15 검토에서 바로잡은 것', () => {
   });
 
   it('고정가격계약: SMP 가 계약 단가를 넘으면 REC 몫은 0 — 판매 단가는 SMP 밑으로 안 내려간다', () => {
-    const hot: RevenueInput = { kwhY1: 1_000_000, saleMode: 'fixed', fixedPrice: 146.92, smp: 160, recPrice: 0, weight: 1.5 };
+    const hot: RevenueInput = { ...noSale, kwhY1: 1_000_000, saleMode: 'rps', rpsMode: 'fixed', fixedPrice: 146.92, smp: 160, weight: 1.5 };
     const r = runInvestment({ revenue: hot, cost: lumpCost(1_000_000_000, 0), q, inv: plain });
     expect(r.rows[0].price).toBeCloseTo(160, 9);
   });
 });
 
+describe('계약시장 (2027년~ RPS 폐지 뒤)', () => {
+  const bid: RevenueInput = { ...noSale, kwhY1: 1_000_000, saleMode: 'contract', contractPrice: 140, bonusPrice: 16, termYears: 20, smp: 100, weight: 1.5 };
+  const long: InvestConfig = { ...plain, years: 25, smpEscalation: 2 };
+
+  it('계약 기간 안에는 SMP · 가중치와 상관없이 입찰가 + 우대가격, 끝난 해부터 SMP', () => {
+    const r = runInvestment({ revenue: bid, cost: lumpCost(1_000_000_000, 0), q, inv: long });
+    expect(r.rows[0].price).toBeCloseTo(156, 9);
+    expect(r.rows[19].price).toBeCloseTo(156, 9);
+    expect(r.rows[19].revSmp).toBe(0);
+    expect(r.rows[19].revRec).toBe(0);
+    expect(r.rows[20].price).toBeCloseTo(100 * 1.02 ** 20, 9);
+    expect(r.rows[20].revContract).toBe(0);
+    // SMP 가 입찰가보다 높아도 입찰가까지만(차액정산)
+    const hot = runInvestment({ revenue: { ...bid, smp: 200 }, cost: lumpCost(1_000_000_000, 0), q, inv: long });
+    expect(hot.rows[0].price).toBeCloseTo(156, 9);
+  });
+
+  it('기존 RPS 설비는 REC 남은 해가 끝나면 SMP 만', () => {
+    const left: RevenueInput = { ...noSale, kwhY1: 1_000_000, saleMode: 'rps', rpsMode: 'spot', smp: 100, recPrice: 60_000, weight: 1.2, termYears: 5 };
+    const r = runInvestment({ revenue: left, cost: lumpCost(1_000_000_000, 0), q, inv: plain });
+    expect(r.rows[4].price).toBeCloseTo(100 + 60 * 1.2, 9);
+    expect(r.rows[5].price).toBeCloseTo(100, 9);
+    expect(r.rows[5].revRec).toBe(0);
+    const smp = runInvestment({ revenue: { ...left, saleMode: 'smp' }, cost: lumpCost(1_000_000_000, 0), q, inv: plain });
+    expect(smp.rows[0].price).toBeCloseTo(100, 9);
+  });
+
+  it('판매단가 민감도는 계약시장에서 입찰가만 바꾼다', () => {
+    const r = runInvestment({ revenue: bid, cost: lumpCost(1_000_000_000, 0), q, inv: long, adjust: { price: 1.1 } });
+    expect(r.rows[0].price).toBeCloseTo(140 * 1.1 + 16, 9);
+    expect(r.rows[20].price).toBeCloseTo(100 * 1.02 ** 20, 9);
+    expect(sensitivity({ revenue: bid, cost: lumpCost(1_000_000_000, 0), q, inv: long }).rows.find((x) => x.key === 'price')!.label).toBe('입찰가');
+  });
+
+  it('최저 입찰가 — 그 입찰가의 프로젝트 IRR 이 목표에 닿고, 조금만 낮아도 못 닿는다', () => {
+    const base = { revenue: bid, cost: lumpCost(1_500_000_000, 20_000_000), q, inv: plain };
+    const p = minBidPrice(base, 0.07)!;
+    expect(p).toBeGreaterThan(0);
+    const at = (price: number) => runInvestment({ ...base, revenue: { ...bid, contractPrice: price } }).projectIrr!;
+    expect(at(p)).toBeGreaterThanOrEqual(0.07);
+    expect(at(p - 0.05)).toBeLessThan(0.07);
+    // 계약시장이 아니면 없다 · 1,000원으로도 못 닿으면 없다
+    expect(minBidPrice({ ...base, revenue: { ...bid, saleMode: 'smp' } }, 0.07)).toBeNull();
+    expect(minBidPrice({ ...base, cost: lumpCost(1e13, 0) }, 0.07)).toBeNull();
+  });
+});

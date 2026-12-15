@@ -269,6 +269,7 @@ function YearTable({ res, view }: { res: InvestResult; view: View }) {
         ]
       : view === 'pl'
         ? [
+            { h: '계약 매출', f: (r) => m(r.revContract), money: true },
             { h: 'SMP 매출', f: (r) => m(r.revSmp), money: true },
             { h: 'REC 매출', f: (r) => m(r.revRec), money: true },
             { h: '운영비', f: (r) => m(r.opex), money: true },

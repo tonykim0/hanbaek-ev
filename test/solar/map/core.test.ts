@@ -7,7 +7,7 @@ import { LocalProjection, pointInRings, ringsArea, scanlineIntervals, type Ring 
 import { kstDate, orientationFactor, solarNoonMinutes, sunPosition } from '@/lib/solar-map/sun';
 import { MODULES, computeLayout, computeSlopeGrid, defaultConfig, winterDesignSuns } from '@/lib/solar-map/layout';
 import { annualShading, buildShadingContext, buildingBlocks, instantShading, prepareBuildings, shadowRings } from '@/lib/solar-map/shading';
-import { autoRecWeight, defaultFinance, parseJimok, unitPrice } from '@/lib/solar-map/finance';
+import { autoRecWeight, defaultFinance, parseJimok, saleSummary, unitPrice } from '@/lib/solar-map/finance';
 import { FlatDem, FunctionDem, TerrariumDem, decodeTerrarium } from '@/lib/solar-map/dem';
 
 // 지어낸 기준점 — 광주 광산구 부근(현장 아님)
@@ -185,7 +185,15 @@ describe('DEM · 판매단가', () => {
     expect(Math.abs(autoRecWeight('ground', 150).weight - (100 * 1.2 + 50) / 150)).toBeLessThan(1e-9);
     expect(autoRecWeight('ground', 80, '임').weight).toBe(0.5);
     expect(autoRecWeight('rooftop', 2000).weight).toBe(1.5);
-    const f = defaultFinance();
+    // 2027년부터는 계약시장이 기본 — 가중치 · SMP 와 상관없이 입찰가 + 우대가격
+    const c = defaultFinance();
+    expect(c.saleMode).toBe('contract');
+    expect(unitPrice(c, 1.5)).toBeCloseTo(146.915, 9);
+    expect(unitPrice({ ...c, smp: 200, bonusPrice: 16 }, 1.5)).toBeCloseTo(162.915, 9);
+    expect(unitPrice({ ...c, saleMode: 'smp' }, 1.5)).toBe(110);
+    expect(saleSummary({ ...c, termYears: 20 }, 1, 25)).toContain('21년차부터 SMP');
+    // 기존 RPS 고정가격(SMP + 1REC)
+    const f = { ...c, saleMode: 'rps' as const, rpsMode: 'fixed' as const };
     expect(Math.abs(unitPrice(f, 1) - 146.92)).toBeLessThan(1e-9);
     expect(unitPrice(f, 1.2)).toBeGreaterThan(146.92);
     // SMP 가 계약 단가를 넘으면 REC 몫은 0 — SMP 를 그대로 받는다

@@ -19,7 +19,7 @@ import { computeCosts, defaultCosts, type CostConfig, type Quantities } from '@/
 import { FlatDem } from '@/lib/solar-map/dem';
 import { autoRecWeight, defaultFinance, type FinanceConfig } from '@/lib/solar-map/finance';
 import { LocalProjection, geometryToRings, ringsArea, type Ring } from '@/lib/solar-map/geo';
-import { defaultInvest, runInvestment, sensitivity, type InvestConfig } from '@/lib/solar-map/invest';
+import { defaultInvest, minBidPrice, runInvestment, sensitivity, type InvestConfig, type RevenueInput } from '@/lib/solar-map/invest';
 import {
   MODULES,
   computeLayout,
@@ -254,9 +254,20 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     const ps = parcels.filter((p) => p.properties.jiga);
     return ps.length ? ps.reduce((s, p) => s + (p.properties.jiga ?? 0), 0) / ps.length : null;
   }, [parcels]);
-  const revenueInput = useMemo(
-    () => ({ kwhY1, saleMode: fin.saleMode, fixedPrice: fin.fixedPrice, smp: fin.smp, recPrice: fin.recPrice, weight }),
-    [kwhY1, fin.saleMode, fin.fixedPrice, fin.smp, fin.recPrice, weight],
+  const revenueInput: RevenueInput = useMemo(
+    () => ({
+      kwhY1,
+      saleMode: fin.saleMode,
+      contractPrice: fin.contractPrice,
+      bonusPrice: fin.bonusPrice,
+      termYears: fin.termYears,
+      smp: fin.smp,
+      rpsMode: fin.rpsMode,
+      fixedPrice: fin.fixedPrice,
+      recPrice: fin.recPrice,
+      weight,
+    }),
+    [kwhY1, fin.saleMode, fin.contractPrice, fin.bonusPrice, fin.termYears, fin.smp, fin.rpsMode, fin.fixedPrice, fin.recPrice, weight],
   );
   const invest = useMemo(
     () => (layout && layout.capacityKw > 0 ? runInvestment({ revenue: revenueInput, cost, q: quantities, inv }) : null),
@@ -269,6 +280,11 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
         ? sensitivity({ revenue: revenueInput, cost, q: quantities, inv }, sensStep, inv.financing.mode === 'pf' ? 'equity' : 'project')
         : null,
     [invest, tab, revenueInput, cost, quantities, inv, sensStep],
+  );
+  // 계약시장의 최저 입찰가 — 목표 프로젝트 IRR 에 닿는 가장 낮은 입찰가(셈 스무 번 남짓)
+  const minBid = useMemo(
+    () => (invest ? minBidPrice({ revenue: revenueInput, cost, q: quantities, inv }, fin.targetIrr / 100) : undefined),
+    [invest, revenueInput, cost, quantities, inv, fin.targetIrr],
   );
   const costRes = useMemo(() => computeCosts(cost, quantities, invest?.revenueY1 ?? 0), [cost, quantities, invest]);
 
@@ -586,6 +602,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 inv={inv}
                 autoW={autoW}
                 weight={weight}
+                minBid={minBid}
                 yieldHref={yieldQ ? `/solar/yield?q=${encodeURIComponent(yieldQ)}` : null}
               />
             )}
@@ -653,6 +670,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
           inv={inv}
           fin={fin}
           weight={weight}
+          minBid={minBid}
           buildingSource={ctx?.buildingSource ?? '없음'}
         />
       )}

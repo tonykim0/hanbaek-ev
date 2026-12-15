@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Map as MlMap } from 'maplibre-gl';
 import { Btn, Td, Th, TEXT } from '@/components/ui';
-import { won, type FinanceConfig } from '@/lib/solar-map/finance';
+import { saleSummary, won, type FinanceConfig } from '@/lib/solar-map/finance';
 import { formatArea } from '@/lib/solar-map/geo';
 import type { InvestConfig, InvestResult } from '@/lib/solar-map/invest';
 import { SITE_TYPES, type DesignConfig, type LayoutResult, type ModuleSpec } from '@/lib/solar-map/layout';
@@ -39,6 +39,8 @@ export default function Report(props: {
   inv: InvestConfig;
   fin: FinanceConfig;
   weight: number;
+  /** 계약시장의 최저 입찰가 — RevenuePanel 과 같은 값 */
+  minBid: number | null | undefined;
   buildingSource: string;
 }) {
   const { cfg, layout, invest, annual, inv, fin, onClose } = props;
@@ -75,7 +77,15 @@ export default function Report(props: {
   ];
   const money: [string, string][] = invest
     ? [
-        ['판매 방식', fin.saleMode === 'fixed' ? `고정가격 ${fin.fixedPrice}원/kWh` : `SMP ${fin.smp}원 + REC ${fmt(fin.recPrice)}원 × 가중치 ${props.weight.toFixed(2)}`],
+        ['판매 방식', saleSummary(fin, props.weight, inv.years)],
+        ...(fin.saleMode === 'contract'
+          ? ([
+              [
+                `최저 입찰가 (프로젝트 IRR ${fin.targetIrr}%)`,
+                props.minBid == null ? `1,000원으로도 못 닿음` : `${props.minBid.toFixed(1)}원/kWh · 우대가격 별도`,
+              ],
+            ] as [string, string][])
+          : []),
         ['1년차 판매 단가', `${(y1?.price ?? 0).toFixed(1)}원/kWh`],
         ['1년차 발전량 · 매출', `${fmt((y1?.kwh ?? 0) / 1000)} MWh · ${won(invest.revenueY1)}`],
         ['EPC 공사비', `${won(invest.costs.epc)} (${fmt(invest.costs.epc / Math.max(1, layout.capacityKw) / 10000, 1)}만원/kW)`],
