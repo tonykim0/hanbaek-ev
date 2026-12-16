@@ -30,6 +30,12 @@ export interface SiteContext {
   buildingSource: string;
   /** 둘레 건물이 너무 많아 일부만 받았다 */
   truncated: boolean;
+  /** 둘레 건물을 못 받은 까닭 — 받았으면 null(그때 0동은 정말 0동이다) */
+  buildingErr: string | null;
   dem: Dem;
+  /** 지형 타일 일부를 못 받았다(「타일 N장 못 받음」) — 다 못 받았으면 dem 의 이름이 말한다 */
+  demNote: string | null;
   zoning: string[];
+  /** 용도지역을 못 받은 까닭 — 받았는데 없으면 null */
+  zoningErr: string | null;
 }

@@ -13,7 +13,7 @@
  */
 import { useId } from 'react';
 import { IcBan, IcHand, IcLandPlot, IcPenTool, IcWarehouse } from '@/components/icons';
-import { Btn, Choice, Clear, TEXT } from '@/components/ui';
+import { Btn, Choice, Clear, Err, TEXT } from '@/components/ui';
 import { Check } from './fields';
 import { BUILDING_FILL, SAMPLE_KEYS, SHADOW_FILL, SLOPE_STEPS, drawKindOf, type MapMode } from './layers';
 
@@ -61,7 +61,9 @@ export function ToolBar({ mode, onMode, rooftop }: { mode: MapMode; onMode: (m: 
 /**
  * 고른 도구를 쓰는 법 — 지도 밑 한 줄(그리기는 그 줄에 꼭짓점 수 · 완료 · 지우기). ★지도 위에 두지 않는다★(2026-12-15) — 도구 칩 밑에 둘 때는
  * 그리기 도구를 고르면 이 줄이 두세 줄로 접혀 지도가 밀려 내려갔고, 셋째 꼭짓점을 찍으면 「꼭짓점 3개부터 — 완료 불가」가 「그리기 완료」로 짧아지며
- * 줄이 다시 접혀 지도가 손 밑에서 움직였다. 지도 밑이면 이 줄이 늘고 줄어도 지도는 그대로다
+ * 줄이 다시 접혀 지도가 손 밑에서 움직였다. 지도 밑이면 이 줄이 늘고 줄어도 지도는 그대로다.
+ * 지도를 눌렀는데 아무 일도 안 된 까닭(「누른 자리에 필지 없음」 등)도 이 줄 끝이다 — 누른 자리 곁(화면 규칙 9). 판 위의 알림 목록은 걷었다(2026-12-16
+ * 사용자 「이런 알림 필요없어」 — 「옥상으로 봄」처럼 칩이 이미 말하는 것까지 쌓여 판 맨 위를 덮었다)
  */
 export function ToolHint({
   mode,
@@ -70,6 +72,8 @@ export function ToolHint({
   drawCount,
   onFinishDraw,
   onClearDraw,
+  drawBlock,
+  error,
 }: {
   mode: MapMode;
   rooftop: boolean;
@@ -78,6 +82,10 @@ export function ToolHint({
   drawCount: number;
   onFinishDraw: () => void;
   onClearDraw: () => void;
+  /** 꼭짓점이 셋이어도 끝낼 수 없는 까닭(제외 구역인데 부지가 없음) — 완료 단추 이름이 된다 */
+  drawBlock?: string | null;
+  /** 지도를 눌렀는데 안 된 까닭 — 다음에 누르거나 도구를 바꾸면 걷힌다 */
+  error?: string | null;
 }) {
   const tools = toolsOf(rooftop);
   const tool = tools.find((t) => t.key === mode) ?? tools[0];
@@ -89,8 +97,8 @@ export function ToolHint({
       {drawKindOf(mode) && (
         <span className="inline-flex flex-wrap items-center gap-2">
           <span className={`${TEXT.label} tabular-nums`}>꼭짓점 {drawCount}개</span>
-          <Btn kind="do" size="sm" disabled={drawCount < 3} onClick={onFinishDraw} title="Enter · 지도를 두 번 눌러도 끝난다">
-            {drawCount < 3 ? '꼭짓점 3개부터 — 완료 불가' : '그리기 완료'}
+          <Btn kind="do" size="sm" disabled={drawCount < 3 || !!drawBlock} onClick={onFinishDraw} title="Enter · 지도를 두 번 눌러도 끝난다">
+            {drawBlock ?? (drawCount < 3 ? '꼭짓점 3개부터 — 완료 불가' : '그리기 완료')}
           </Btn>
           <Clear size="chip" disabled={!drawCount} onClick={onClearDraw}>
             지우기
@@ -99,6 +107,7 @@ export function ToolHint({
       )}
       {/* 3D 는 돌려 봐야 그림자 · 건물 높이가 읽힌다 — maplibre 의 회전 · 기울기는 오른쪽 버튼 끌기 · Ctrl + 끌기(기본 dragRotate) */}
       {view3d && <span className={TEXT.meta}>3D — 오른쪽 버튼(또는 Ctrl)으로 끌면 돌리고 기울입니다</span>}
+      <Err>{error}</Err>
     </div>
   );
 }

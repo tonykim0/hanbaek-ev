@@ -3,12 +3,15 @@
 /**
  * 「5 투자」 — IRR · NPV · 회수 · LCOE · DSCR, 민감도, 연도별 손익 · 현금흐름. 셈은 lib/solar-map/invest.
  * 판정은 꼬리표 글로 말한다(색만으로 말하지 않는다). 그림의 색은 상태 색이다 — 유리한 쪽 초록(ok) · 불리한 쪽 노랑(amber) — 사업 색(귤)과 섞이지 않게.
+ * ★지표를 정하는 조건(분석 기간 · 할인율 · 자금조달 · 세금)도 이 탭이다★(2026-12-16 — 「4 비용」에 있어 NPV(할인율) · DSCR(대출)을 보다가 앞 탭으로
+ * 가야 했다). 조건은 모듈을 깔기 전에도 고친다.
+ * 세금: 프로젝트 현금흐름은 무차입 기준의 세금, 자기자본 현금흐름은 이자 손금 · 결손금 이월을 반영한 세금(invest). 인버터 교체비는 그 연차의 운영비에 든다.
  */
 import { useState } from 'react';
-import { Btn, Note, Td, Th, TEXT, type Tone } from '@/components/ui';
+import { Btn, Empty, Note, Td, Th, TEXT, type Tone } from '@/components/ui';
 import { won } from '@/lib/solar-map/finance';
 import { rowsToCsv, type InvestConfig, type InvestResult, type SensitivityRow, type YearRow } from '@/lib/solar-map/invest';
-import { Block, KV, Pick, Stat, download, fmt, pct } from './fields';
+import { Block, Check, Field, KV, NumInput, Pick, Stat, download, fmt, pct } from './fields';
 
 const yrs = (v: number | null) => (v == null ? '회수 못 함' : `${v.toFixed(1)}년`);
 type View = 'summary' | 'pl' | 'cash';
@@ -19,18 +22,23 @@ function irrTag(v: number | null, th: number, thLabel: string): { tone: Tone; te
   return v >= 0 ? { tone: 'warn', text: `${thLabel} 밑` } : { tone: 'stop', text: '손실' };
 }
 
+type SetInv = (f: (c: InvestConfig) => InvestConfig) => void;
+
 export default function InvestPanel({
   res,
   inv,
+  setInv,
   sens,
   sensStep,
   setSensStep,
   siteLabel,
   shadePending,
 }: {
-  res: InvestResult;
+  /** 모듈을 깔기 전이면 null — 조건만 선다 */
+  res: InvestResult | null;
   inv: InvestConfig;
-  sens: { base: number | null; rows: SensitivityRow[] };
+  setInv: SetInv;
+  sens: { base: number | null; rows: SensitivityRow[] } | null;
   sensStep: number;
   setSensStep: (v: number) => void;
   siteLabel: string;
@@ -40,21 +48,24 @@ export default function InvestPanel({
   const [view, setView] = useState<View>('summary');
   const pf = inv.financing.mode === 'pf';
   const irrLabel = inv.tax.enabled ? '세후' : '세전';
+  if (!res || !sens)
+    return (
+      <>
+        <Block title="투자 지표" meta="모듈 배치 전">
+          <Empty kind="wait" />
+        </Block>
+        <InvestTerms inv={inv} setInv={setInv} />
+      </>
+    );
   const y1 = res.rows[0];
   const sell = y1?.price ?? 0;
   const keep = res.costs.margin + res.costs.overhead;
+  // DSCR 이 가장 낮은 해 — 인버터 교체 해인 일이 많다(그해 운영비가 는다)
+  const minRow = res.minDscr == null ? null : res.rows.find((r) => r.dscr === res.minDscr);
 
   return (
     <>
-      <Block
-        title="투자 지표"
-        meta={`${inv.years}년 · ${irrLabel}${shadePending ? ' · 음영 반영 전' : ''}`}
-        action={
-          <Btn kind="quiet" size="sm" onClick={() => download(`사업성_연도별_${siteLabel.replace(/[\\/:*?"<>|\s]+/g, '_')}.csv`, rowsToCsv(res.rows), 'text/csv;charset=utf-8')}>
-            연도별 CSV 받기
-          </Btn>
-        }
-      >
+      <Block title="투자 지표" meta={`${inv.years}년 · ${irrLabel}${shadePending ? ' · 음영 반영 전' : ''}`}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label={`프로젝트 IRR`} value={pct(res.projectIrr, 2)} tag={irrTag(res.projectIrr, inv.discountRate / 100, '할인율')} sub="무차입 기준" />
           <Stat
@@ -90,11 +101,13 @@ export default function InvestPanel({
                     ? { tone: 'warn', text: '1.2 밑' }
                     : { tone: 'stop', text: '1 밑' }
             }
-            sub={pf ? '보통 1.2 이상을 요구' : '대출 없음'}
+            sub={!pf ? '대출 없음' : minRow ? `최소 ${minRow.year}년차${minRow.inverterReplace ? '(인버터 교체)' : ''} · 보통 1.2 이상 요구` : '보통 1.2 이상 요구'}
           />
         </div>
         {res.costs.landPurchase > 0 && res.terminalLand === 0 && <Note tone="warn">토지 매입비를 회수하지 않는 셈 — 「4 비용」의 토지에서 바꾼다</Note>}
       </Block>
+
+      <InvestTerms inv={inv} setInv={setInv} />
 
       <Block title="한백(EPC) 몫">
         <KV
@@ -127,25 +140,98 @@ export default function InvestPanel({
         title="연도별 손익 · 현금흐름"
         meta="백만원"
         action={
-          <Pick
-            label="표"
-            value={view}
-            onPick={setView}
-            options={[
-              { value: 'summary', label: '요약' },
-              { value: 'pl', label: '손익' },
-              { value: 'cash', label: '현금흐름' },
-            ]}
-          />
+          <>
+            <Pick
+              label="표"
+              value={view}
+              onPick={setView}
+              options={[
+                { value: 'summary', label: '요약' },
+                { value: 'pl', label: '손익' },
+                { value: 'cash', label: '현금흐름' },
+              ]}
+            />
+            <Btn kind="quiet" size="sm" onClick={() => download(`사업성_연도별_${siteLabel.replace(/[\\/:*?"<>|\s]+/g, '_')}.csv`, rowsToCsv(res.rows), 'text/csv;charset=utf-8')}>
+              CSV 받기
+            </Btn>
+          </>
         }
       >
         <CumChart rows={res.rows} start={pf ? -res.equity : -res.capex} field={pf ? 'equityCum' : 'projectCum'} label={pf ? '자기자본 누적 현금흐름' : '프로젝트 누적 현금흐름'} payback={pf ? res.equityPayback : res.projectPayback} />
         <YearTable res={res} view={view} />
-        <p className={TEXT.meta}>
-          프로젝트 현금흐름은 무차입 기준의 세금, 자기자본 현금흐름은 이자 손금 · 결손금 이월을 반영한 세금이다. 인버터 교체비는 그 연차의 운영비에 든다.
-        </p>
       </Block>
     </>
+  );
+}
+
+/** 투자 조건 — 분석 기간 · 할인율 · 자금조달 · 세금. 빚은 분석 기간 안에 다 갚는다고 센다(invest debtSchedule) — 그 자리를 칸 밑에 적는다 */
+function InvestTerms({ inv, setInv }: { inv: InvestConfig; setInv: SetInv }) {
+  const fin = inv.financing;
+  const setFin = <K extends keyof InvestConfig['financing']>(k: K, v: InvestConfig['financing'][K]) =>
+    setInv((c) => ({ ...c, financing: { ...c.financing, [k]: v } }));
+  const tenorPast = fin.tenor > inv.years;
+  const graceAll = fin.grace >= fin.tenor;
+  return (
+    <Block title="투자 조건">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-3">
+        <Field label="분석 기간 (년)">
+          <NumInput label="분석 기간" value={inv.years} min={1} max={40} int onChange={(v) => setInv((c) => ({ ...c, years: v }))} />
+        </Field>
+        <Field label="할인율 (%)" hint="NPV · LCOE">
+          <NumInput label="할인율" value={inv.discountRate} min={0} max={30} onChange={(v) => setInv((c) => ({ ...c, discountRate: v }))} />
+        </Field>
+      </div>
+      <Field label="자금조달">
+        <Pick
+          label="자금조달"
+          value={fin.mode}
+          onPick={(v) => setFin('mode', v)}
+          options={[
+            { value: 'equity', label: '자기자본 100%' },
+            { value: 'pf', label: 'PF 대출' },
+          ]}
+        />
+      </Field>
+      {fin.mode === 'pf' && (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
+          <Field label="대출 비율 (%)" hint="총투자비 대비">
+            <NumInput label="대출 비율" value={fin.debtRatio} min={0} max={100} onChange={(v) => setFin('debtRatio', v)} />
+          </Field>
+          <Field label="금리 (%/년)">
+            <NumInput label="금리" value={fin.rate} min={0} max={30} onChange={(v) => setFin('rate', v)} />
+          </Field>
+          <Field label="취급 수수료 (%)">
+            <NumInput label="취급 수수료" value={fin.feePct} min={0} max={10} onChange={(v) => setFin('feePct', v)} />
+          </Field>
+          <Field
+            label="대출 기간 (년)"
+            hint={tenorPast ? <span className="text-amber-900">분석 {inv.years}년 넘음 — 남은 잔액은 {inv.years}년차에 한 번에 갚음</span> : '거치 포함'}
+          >
+            <NumInput label="대출 기간" value={fin.tenor} min={1} max={40} int onChange={(v) => setFin('tenor', v)} />
+          </Field>
+          <Field label="거치 (년)" hint={graceAll ? <span className="text-amber-900">대출 기간 이상 — {fin.tenor}년차에 한 번에 갚음</span> : undefined}>
+            <NumInput label="거치" value={fin.grace} min={0} max={10} int onChange={(v) => setFin('grace', v)} />
+          </Field>
+          <Field label="상환 방식">
+            <Pick
+              label="상환 방식"
+              value={fin.method}
+              onPick={(v) => setFin('method', v)}
+              options={[
+                { value: 'annuity', label: '원리금 균등' },
+                { value: 'equalPrincipal', label: '원금 균등' },
+              ]}
+            />
+          </Field>
+        </div>
+      )}
+      <Check
+        on={inv.tax.enabled}
+        onChange={(v) => setInv((c) => ({ ...c, tax: { enabled: v } }))}
+        label="법인세 · 감가상각 반영"
+        hint="세율 11 · 22 · 24.2 · 27.5%(지방세 포함 · 2026 사업연도부터) · 결손금 이월공제 — 끄면 세전 IRR"
+      />
+    </Block>
   );
 }
 
@@ -251,7 +337,11 @@ function CumChart({
   );
 }
 
-/** 연도별 표 — 열이 아홉 · 열이라 칸은 dense(가로 여백 px-2). 판(FeasibilityTool SPLIT — 최대 40rem)이 좁으면 표 안에서 가로로 민다 */
+/**
+ * 연도별 표 — 열이 아홉 · 열이라 칸은 dense(가로 여백 px-2). 판(FeasibilityTool SPLIT — 최대 40rem)이 좁으면 표 안에서 가로로 민다 —
+ * 그때 연차 열은 왼쪽에 붙는다(어느 해의 줄인지 놓치지 않게). 붙은 칸은 제 바탕을 칠해야 밀린 칸이 비치지 않는다
+ */
+const PIN = 'sticky left-0 z-[1]';
 function YearTable({ res, view }: { res: InvestResult; view: View }) {
   const m = (v: number) => (Math.abs(v) < 0.5e6 ? (v === 0 ? '-' : (v / 1e6).toFixed(1)) : fmt(Math.round(v / 1e6)));
   type Col = { h: string; f: (r: YearRow) => string; money?: boolean; zero?: string };
@@ -296,7 +386,9 @@ function YearTable({ res, view }: { res: InvestResult; view: View }) {
       <table className="w-full min-w-[34rem] text-small">
         <thead className="bg-slate-50 text-slate-600">
           <tr>
-            <Th dense left>연차</Th>
+            <Th dense left className={`${PIN} bg-slate-50`}>
+              연차
+            </Th>
             {cols.map((c) => (
               <Th key={c.h} dense money={c.money}>
                 {c.h}
@@ -306,7 +398,7 @@ function YearTable({ res, view }: { res: InvestResult; view: View }) {
         </thead>
         <tbody className="divide-y divide-slate-100">
           <tr className="text-slate-600">
-            <Td dense left tight className="py-1.5">
+            <Td dense left tight className={`${PIN} bg-white py-1.5`}>
               0 <span className={TEXT.meta}>투자</span>
             </Td>
             {cols.map((c) => (
@@ -317,7 +409,7 @@ function YearTable({ res, view }: { res: InvestResult; view: View }) {
           </tr>
           {res.rows.map((r) => (
             <tr key={r.year} className={r.inverterReplace ? 'bg-amber-50' : ''}>
-              <Td dense left tight className="whitespace-nowrap py-1.5">
+              <Td dense left tight className={`${PIN} whitespace-nowrap py-1.5 ${r.inverterReplace ? 'bg-amber-50' : 'bg-white'}`}>
                 {r.year}
                 {r.inverterReplace ? <span className={`ml-1.5 ${TEXT.meta}`}>인버터 교체</span> : null}
               </Td>

@@ -20,7 +20,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as MlMap } from 'maplibre-gl';
 import { SearchBox } from '@/components/solar/Checker';
-import { Btn, Clear, Empty, Note, PANEL } from '@/components/ui';
+import { Btn, Empty, PANEL } from '@/components/ui';
 import { fetchBuildings, fetchParcel, fetchZoning, loadDem } from '@/lib/solar-map/client';
 import { computeCosts, defaultCosts, type CostConfig, type Quantities } from '@/lib/solar-map/costs';
 import { FlatDem } from '@/lib/solar-map/dem';
@@ -48,7 +48,7 @@ import { fetchRoofTrace, SKIP_KINDS } from '@/components/solar/useRoofPlan';
 import { builtShare, closeRing, groundArea, ringGeometry, ROOF_SITE_SHARE, type DrawnRing } from '@/lib/solar-map/install-area';
 import { computeRoofLayout, roofPlanOf, roofStyleOf } from '@/lib/solar-map/roof-layout';
 import CostPanel, { loadPreset } from './CostPanel';
-import DesignPanel, { type InstallInfo } from './DesignPanel';
+import DesignPanel, { type InstallInfo, type RoofHeightSrc } from './DesignPanel';
 import { Block } from './fields';
 import InvestPanel from './InvestPanel';
 import {
@@ -104,8 +104,8 @@ const TABS: { key: Tab; step: number; label: string }[] = [
  * 지도와 오른쪽 판의 폭 — 판은 바깥 폭의 43%(26rem ~ 40rem), 지도는 나머지. 두 번 오갔다: 처음엔 판이 26rem 이고 지도가 화면 높이를 다 써
  * 「지도 사이즈를 좀 줄여도 될거같아 지금은 너무 커보여. 차라리 오른쪽 설정값 너비를 넓혀줘」(2026-12-15) → 판을 58%(~52rem)로 넓히니 노트북
  * 폭(1,440 · 1,512)에서 지도가 486 · 516px 로 줄어 「지도사진이 너무 작아진거같네」(12-16). 43% 면 그 폭에서 지도가 670 · 710px 남짓이다.
- * ★탭마다 폭을 바꾸지 않는다★ — 비용 · 투자 탭에서만 판을 넓히니 탭을 옮길 때마다 지도가 줄었다 늘었다 했다. 40rem 은 비용 표(약 630px)가
- * 다 들어가는 폭이라 넓은 화면(1,728 넘게)에서는 표가 그대로 서고, 그보다 좁으면 표가 제 칸 안에서 가로로 민다(CostPanel ItemTable). 판이 40rem 에
+ * ★탭마다 폭을 바꾸지 않는다★ — 비용 · 투자 탭에서만 판을 넓히니 탭을 옮길 때마다 지도가 줄었다 늘었다 했다. 비용의 항목은 두 줄짜리 줄이라
+ * 26rem 에도 금액까지 들고(CostPanel ItemTable — 한 줄 표였을 때는 금액이 잘렸다), 연도별 표만 좁으면 제 칸 안에서 가로로 민다. 판이 40rem 에
  * 닿으면 남는 폭은 지도가 받는다.
  * ★두 칸은 xl(1,280)부터다★ — 그보다 좁으면 지도 위 · 판 아래로 쌓는다. 1,024 에서 나란히 두면 지도가 300px 남짓이고(그전 비용 · 투자 탭은
  * 판의 최소 폭에 밀려 지도가 100px 밑까지 줄었다) 판의 표도 안에서 밀렸다. Tailwind 는 글을 통째로 읽으므로 클래스 이름을 잘라 짓지 않는다.
@@ -131,7 +131,10 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const [traceErr, setTraceErr] = useState<string | null>(null);
   const [ctxData, setCtxData] = useState<SiteContext | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
-  const [notes, setNotes] = useState<string[]>([]);
+  /** 지도를 눌렀는데 안 된 까닭 — 지도 밑 줄(ToolHint)에 선다. 다음에 누르거나 도구를 바꾸거나 새로 찾으면 걷힌다 */
+  const [mapErr, setMapErr] = useState<string | null>(null);
+  /** 지붕 높이를 어디서 넣었나 — 지붕 높이 칸 밑에 적는다. 손으로 고치면 걷힌다 */
+  const [heightSrc, setHeightSrc] = useState<RoofHeightSrc>(null);
   const [season, setSeason] = useState<Season>('winter');
   const [minutes, setMinutes] = useState(12 * 60 + 30);
   const [annual, setAnnual] = useState<AnnualShading | null>(null);
@@ -169,8 +172,6 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     const p = loadPreset('ground');
     if (p) setCost(p);
   }, []);
-
-  const addNote = useCallback((n: string) => setNotes((x) => [n, ...x.filter((y) => y !== n)].slice(0, 4)), []);
 
   // ── 부지
   const site: Site | null = useMemo(() => {
@@ -210,23 +211,24 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     let cancelled = false;
     void (async () => {
       setLoading(CTX_LOADING);
-      const msgs: string[] = [];
+      // 못 받은 것은 그 값의 줄이 말한다(2 용량 · 음영의 부지 — 둘레 건물 · 용도지역 · 지형). 알림으로 따로 띄우지 않는다
+      let buildingErr: string | null = null;
+      let zoningErr: string | null = null;
       const [b, d, z] = await Promise.all([
         fetchBuildings(expandBbox(geo.bbox, 350)).catch((e: Error) => {
-          msgs.push(`둘레 건물 못 받음 — ${e.message}`);
+          buildingErr = e.message;
           return { features: [] as BuildingFeature[], source: '없음', truncated: false };
         }),
-        loadDem(geo.bbox).catch(() => ({ dem: new FlatDem('지형 자료 없음 — 평지 가정'), note: '지형(DEM)을 못 받아 평지로 가정' })),
+        loadDem(geo.bbox).catch(() => ({ dem: new FlatDem('지형 자료 없음 — 평지 가정'), note: null })),
         fetchZoning(geo.lon, geo.lat).catch((e: Error) => {
-          msgs.push(`용도지역 못 받음 — ${e.message}`);
+          zoningErr = e.message;
           return [] as string[];
         }),
       ]);
       if (cancelled) return;
-      if (d.note) msgs.push(d.note);
-      if (b.truncated) msgs.push('둘레 건물이 많아 가까운 것만 받음 — 먼 건물의 그림자는 빠질 수 있음');
-      setCtxData({ key: ctxKey, buildings: b.features, buildingSource: b.source, truncated: b.truncated, dem: d.dem, zoning: z });
-      msgs.forEach(addNote);
+      // 지형을 통째로 못 받았으면 dem 의 이름(「지형 자료 없음 — 평지 가정」)이 말한다 — 일부만 못 받은 것만 따로
+      const demNote = d.dem instanceof FlatDem ? null : d.note;
+      setCtxData({ key: ctxKey, buildings: b.features, buildingSource: b.source, truncated: b.truncated, buildingErr, dem: d.dem, demNote, zoning: z, zoningErr });
       setLoading(null);
     })();
     return () => {
@@ -246,9 +248,6 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     const g = insetGeometry(site.feature.geometry, cfg.setback, geo.proj);
     return g ? { geometry: g, failed: false } : { geometry: site.feature.geometry, failed: true };
   }, [rooftop, site, geo, cfg.setback]);
-  useEffect(() => {
-    if (boundary?.failed) addNote('경계 이격을 셈하지 못함 — 이격 없이 셈');
-  }, [boundary, addNote]);
   const install = useMemo(() => {
     if (!boundary || (!zones.length && !ctx)) return null;
     const buildings = zones.length ? [] : (ctx?.buildings ?? []).map((b) => b.geometry as PolygonGeometry);
@@ -316,18 +315,18 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
           setAnnual(r);
           setAnnualProgress(null);
         })
-        .catch((e: unknown) => {
+        .catch(() => {
           if (cancelled) return;
+          // 「셈 못 함」은 연간 음영 손실 칸 · 발전량이 말한다(음영 0% 로 센다)
           setAnnualProgress(null);
           setAnnualFailed(true);
-          addNote(`연간 음영을 셈하지 못함 — ${e instanceof Error ? e.message : String(e)}`);
         });
     }, 300);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [shadeCtx, geo, cfg.tilt, azimuth, addNote]);
+  }, [shadeCtx, geo, cfg.tilt, azimuth]);
 
   // ── 발전량 · 수익 · 비용 · 투자
   const orient = useMemo(() => (geo ? orientationFactor(geo.lat, geo.lon, cfg.tilt, azimuth) : 1), [geo, cfg.tilt, azimuth]);
@@ -419,32 +418,29 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   );
 
   // ── 지도 누르기
+  /** 그 자리의 필지를 고른다(이미 고른 필지면 뺀다) — 못 고른 까닭을 돌려준다. 지도에서 누르면 지도 밑 줄, 찾기면 검색창 곁에 선다 */
   const pickParcel = useCallback(
-    async (ll: [number, number], replace = false) => {
+    async (ll: [number, number], replace = false): Promise<string | null> => {
       setLoading('필지 찾는 중…');
       try {
         const f = await fetchParcel(ll[0], ll[1]);
-        if (!f) {
-          addNote('이 자리에 필지 없음');
-          return;
-        }
+        if (!f) return '이 자리에 필지 없음';
+        const has = parcels.some((p) => p.properties.pnu === f.properties.pnu);
+        if (!replace && !has && parcels.length >= MAX_PARCELS) return `필지는 ${MAX_PARCELS}개까지 — 더 못 고름`;
         setSiteOverride(null);
         setParcels((ps) => {
           if (replace) return [f];
           if (ps.some((p) => p.properties.pnu === f.properties.pnu)) return ps.filter((p) => p.properties.pnu !== f.properties.pnu);
-          if (ps.length >= MAX_PARCELS) {
-            addNote(`필지는 ${MAX_PARCELS}개까지`);
-            return ps;
-          }
-          return [...ps, f];
+          return ps.length >= MAX_PARCELS ? ps : [...ps, f];
         });
+        return null;
       } catch (e) {
-        addNote(`필지 못 받음 — ${e instanceof Error ? e.message : String(e)}`);
+        return `필지 못 받음 — ${e instanceof Error ? e.message : String(e)}`;
       } finally {
         setLoading(null);
       }
     },
-    [addNote],
+    [parcels],
   );
 
   // ── AI 지붕 — 부지 검토와 같은 길(/api/solar/roofs · 하루 저장 · 계정마다 하루 20번). 늦게 온 답(필지가 바뀐 뒤)은 버린다
@@ -480,35 +476,32 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     const c = big ? centroidOf(big.polygons) : null;
     const b = c ? ctx.buildings.find((f) => pointInGeometry(c, f.geometry as PolygonGeometry)) : undefined;
     if (!b) {
-      if (big) addNote('지붕 아래 건물을 건물 자료에서 못 찾음 — 지붕 높이 확인');
+      setHeightSrc(big ? 'missing' : null);
       return;
     }
     setCfg((x) => ({ ...x, roofHeight: Math.round(b.properties.height * 10) / 10 }));
-    if (b.properties.estimated) addNote('층수 정보가 없어 건물 높이를 어림함 — 지붕 높이 확인');
-  }, [rooftop, liveTrace, ctx, addNote]);
-
-  useEffect(() => {
-    if (install?.failed) addNote('건물 · 제외 구역을 빼지 못함 — 빼기 전 모양으로 셈');
-  }, [install?.failed, addNote]);
+    setHeightSrc(b.properties.estimated ? 'estimated' : 'read');
+  }, [rooftop, liveTrace, ctx]);
 
   const toggleRoof = useCallback(
     (ll: [number, number]) => {
+      // AI 가 찾는 중이면 지도 위 「AI 지붕 찾는 중…」이 말한다
       if (!liveTrace) {
-        addNote(traceBusy ? 'AI 가 지붕을 찾는 중' : 'AI 지붕 찾기 전 — 누를 지붕 없음');
+        if (!traceBusy) setMapErr('AI 지붕 찾기 전 — 고를 지붕 없음');
         return;
       }
       const i = liveTrace.roofs.findIndex((r) => pointInGeometry(ll, multi(r.polygons)));
       if (i < 0) {
-        addNote('누른 자리에 AI 가 찾은 지붕 없음 — 놓친 지붕은 「지붕 그리기」');
+        setMapErr('누른 자리에 AI 지붕 없음 — 놓친 지붕은 「지붕 그리기」');
         return;
       }
       if (roofPlan?.replaced[i]) {
-        addNote('그린 지붕이 대신한 AI 지붕 — 되살리려면 그린 지붕 「빼기」');
+        setMapErr('그린 지붕이 대신한 지붕 — 되살리려면 그린 지붕 「빼기」');
         return;
       }
       setTrace((t) => t && { ...t, roofs: t.roofs.map((r, j) => (j === i ? { ...r, on: !r.on } : r)) });
     },
-    [liveTrace, traceBusy, roofPlan, addNote],
+    [liveTrace, traceBusy, roofPlan],
   );
 
   // 그리기 — 설치 구역(옥상은 놓친 지붕)은 부지가 없으면 그것이 부지가 된다 · 제외 구역은 부지가 있어야. 끝내도 도구는 그대로라 이어 그린다
@@ -521,30 +514,26 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
       if (last && Math.abs(last[0] - p[0]) < 1e-5 && Math.abs(last[1] - p[1]) < 1e-5) continue;
       pts.push(p);
     }
-    if (pts.length < 3) {
-      addNote('꼭짓점은 3개부터');
-      return;
-    }
+    // 못 끝내는 까닭은 완료 단추 이름이 말한다(ToolHint — 「꼭짓점 3개부터 — 완료 불가」 · 「부지 고르기 전 — 완료 불가」)
+    if (pts.length < 3) return;
     if (kind === 'exclude') {
-      if (!site) {
-        addNote('부지 고르기 전 — 제외 구역 불가');
-        return;
-      }
+      if (!site) return;
       setExcludes((x) => [...x, pts]);
     } else {
       if (!site) setSiteOverride({ feature: { type: 'Feature', properties: {}, geometry: ringGeometry(pts) }, source: 'draw', label: rooftop ? '직접 그린 지붕' : '직접 그린 구역' });
       setZones((z) => [...z, pts]);
     }
     setDrawPts([]);
-  }, [mode, drawPts, site, rooftop, addNote]);
+  }, [mode, drawPts, site, rooftop]);
 
   const onMapClick = useCallback(
     (ll: [number, number]) => {
+      setMapErr(null);
       if (drawKindOf(mode)) setDrawPts((p) => [...p, ll]);
       else if (mode === 'roof') toggleRoof(ll);
       else if (mode === 'parcel') {
         if (!site) typePending.current = true;
-        void pickParcel(ll);
+        void pickParcel(ll).then(setMapErr);
       }
     },
     [mode, site, toggleRoof, pickParcel],
@@ -573,8 +562,9 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     setTrace(null);
     setTraceErr(null);
     heightFor.current = null;
+    setHeightSrc(null);
     setCtxData(null);
-    setNotes([]);
+    setMapErr(null);
   }, []);
 
   // ── 1 위치 — 찾으면 그 자리로 가서 필지를 바로 고른다(옥상이면 AI 가 그 필지의 지붕을 찾는다). 새로 찾으면 새 부지다
@@ -601,7 +591,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     typePending.current = true;
     // 사람이 고른 옥상이면 바로 AI 지붕을 찾는다. 저절로 고른 옥상은 이 부지가 건물 자리인지 본 뒤에(아래 「부지 유형 고르기」) — 노지로 되돌아갈 부지에 AI 를 부르지 않게
     traceWant.current = cfg.siteType === 'rooftop' && !autoRoof.current;
-    await pickParcel([s.lng, s.lat], true);
+    const err = await pickParcel([s.lng, s.lat], true);
+    if (err) setSearchErr(`찾은 자리의 필지를 못 골랐습니다 — ${err}`);
   }
 
   // ?q= 로 오면 바로 찾는다(한 번)
@@ -638,26 +629,27 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   useEffect(() => {
     if (!typePending.current || !ctx || !site || !geo || site.source !== 'parcel') return;
     typePending.current = false;
+    // 고른 유형은 부지 유형 칩이 말한다 — 따로 알리지 않는다(2026-12-16 사용자 「건물이 부지의 79% — 옥상으로 봄 … 이런거 필요없어」)
     const share = builtShare(site.feature.geometry, ctx.buildings.map((b) => b.geometry as PolygonGeometry), geo.proj);
-    const pct = `건물이 부지의 ${Math.round(share * 100)}%`;
     if (cfg.siteType === 'ground' && share > ROOF_SITE_SHARE) {
       autoRoof.current = true;
       traceWant.current = true;
       applyType('rooftop');
-      addNote(`${pct} — 옥상으로 봄`);
     } else if (cfg.siteType === 'rooftop' && autoRoof.current) {
       if (share > ROOF_SITE_SHARE) {
         if (traceKey && trace?.key !== traceKey && !traceBusy) void runTrace(traceKey);
       } else {
         autoRoof.current = false;
         applyType('ground');
-        addNote(`${pct} — 노지로 봄`);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 찾은 부지의 둘레 자료(ctx)가 오면 한 번(typePending) — 나머지는 그때의 값을 읽는다
   }, [ctx, site, geo]);
 
-  const set = <K extends keyof DesignConfig>(k: K, v: DesignConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
+  const set = <K extends keyof DesignConfig>(k: K, v: DesignConfig[K]) => {
+    if (k === 'roofHeight') setHeightSrc(null);
+    setCfg((c) => ({ ...c, [k]: v }));
+  };
   const setF = <K extends keyof FinanceConfig>(k: K, v: FinanceConfig[K]) => setFin((c) => ({ ...c, [k]: v }));
 
   const proj = geo?.proj;
@@ -668,6 +660,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     rough: !!install?.rough,
     buildings: install?.buildings ?? 0,
     failed: !!install?.failed,
+    setbackFailed: !!boundary?.failed,
     zones: zoneAreas,
     excludes: excludeAreas,
     onRemoveZone: (i) => setZones((z) => z.filter((_, j) => j !== i)),
@@ -689,6 +682,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   };
 
   const terrainSlope = usesTerrainSlope(cfg.siteType);
+  /** 지도 위 「받는 중」 — 필지 · 둘레 자료가 먼저, 그다음 AI 지붕(옥상 · 십몇 초) */
+  const busyLine = loading ?? (rooftop && traceBusy ? 'AI 지붕 찾는 중…' : null);
   const yieldQ = parcels[0]?.properties.addr || lastQuery;
   const at = TABS.findIndex((t) => t.key === tab);
   const prev = TABS[at - 1];
@@ -724,6 +719,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
             mode={mode}
             onMode={(m) => {
               if (m !== mode) setDrawPts([]);
+              setMapErr(null);
               setMode(m);
             }}
             rooftop={rooftop}
@@ -751,16 +747,25 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
             <MapSwitch basemap={basemap} onBasemap={setBasemap} view3d={view3d} onView3d={setView3d} />
             {/* 받는 중 — 아래쪽 가운데(SiteMap 의 지도 위 말과 같은 자리). 위 가운데에 두면 좁은 지도(1,280 에서 421px)에서 왼쪽 위의 보기 칩과 겹친다 ·
                 왼쪽 아래 축척보다 위 */}
-            {loading && (
+            {busyLine && (
               <p
                 role="status"
                 className="absolute bottom-9 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-small font-bold text-slate-700 shadow-sm"
               >
-                {loading}
+                {busyLine}
               </p>
             )}
           </div>
-          <ToolHint mode={mode} rooftop={rooftop} view3d={view3d} drawCount={drawPts.length} onFinishDraw={finishDraw} onClearDraw={() => setDrawPts([])} />
+          <ToolHint
+            mode={mode}
+            rooftop={rooftop}
+            view3d={view3d}
+            drawCount={drawPts.length}
+            onFinishDraw={finishDraw}
+            onClearDraw={() => setDrawPts([])}
+            drawBlock={drawKindOf(mode) === 'exclude' && !site ? '부지 고르기 전 — 완료 불가' : null}
+            error={mapErr}
+          />
           <LayerLegend show={show} onShow={(p) => setShow((s) => ({ ...s, ...p }))} slopeOk={terrainSlope} />
           {geo && sun && <SunBar season={season} minutes={minutes} onSeason={setSeason} onMinutes={setMinutes} sun={sun} instant={instant} />}
         </div>
@@ -786,20 +791,6 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
             ))}
           </div>
           <div role="tabpanel" id="feasibility-panel" aria-labelledby={`feasibility-tab-${tab}`}>
-            {notes.length > 0 && (
-              <div className="space-y-1.5 px-4 pt-3 sm:px-5">
-                {notes.map((n) => (
-                  <Note key={n} tone="warn" className="text-small">
-                    {n}
-                  </Note>
-                ))}
-                <p className="text-right">
-                  <Clear size="chip" onClick={() => setNotes([])}>
-                    알림 지우기
-                  </Clear>
-                </p>
-              </div>
-            )}
             {tab === 'design' && (
               <DesignPanel
                 cfg={cfg}
@@ -818,6 +809,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 orient={orient}
                 slope={slope}
                 install={installInfo}
+                heightSrc={heightSrc}
               />
             )}
             {tab === 'revenue' && (
@@ -832,6 +824,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 annualFailed={annualFailed}
                 cfg={cfg}
                 inv={inv}
+                setInv={setInv}
                 autoW={autoW}
                 weight={weight}
                 minBid={minBid}
@@ -843,29 +836,23 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
                 siteType={cfg.siteType}
                 cost={cost}
                 setCost={setCost}
-                inv={inv}
-                setInv={setInv}
                 q={quantities}
                 res={costRes}
                 jigaAvg={jigaAvg}
               />
             )}
-            {tab === 'invest' &&
-              (invest && sens ? (
-                <InvestPanel
-                  res={invest}
-                  inv={inv}
-                  sens={sens}
-                  sensStep={sensStep}
-                  setSensStep={setSensStep}
-                  siteLabel={site?.label ?? '부지'}
-                  shadePending={shadePending}
-                />
-              ) : (
-                <Block title="투자 지표" meta="모듈 배치 전">
-                  <Empty kind="wait" />
-                </Block>
-              ))}
+            {tab === 'invest' && (
+              <InvestPanel
+                res={invest && sens ? invest : null}
+                inv={inv}
+                setInv={setInv}
+                sens={sens}
+                sensStep={sensStep}
+                setSensStep={setSensStep}
+                siteLabel={site?.label ?? '부지'}
+                shadePending={shadePending}
+              />
+            )}
             <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
               {prev ? (
                 <Btn kind="quiet" size="sm" onClick={() => setTab(prev.key)}>

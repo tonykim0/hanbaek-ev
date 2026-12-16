@@ -5,6 +5,7 @@
  * 고치기만 한다. ★부지(필지)와 설치 구역은 다른 값이다★(2026-12-15) — 부지는 검토 범위의 경계 · 땅값이 세는 넓이, 설치 구역은 모듈을 까는 곳이라
  * 둘을 늘 같이 적는다(설치 구역은 「부지의 N%」).
  */
+import type { ReactNode } from 'react';
 import { Btn, Clear, Empty, Err, FIELD, Note, Tag, type Tone } from '@/components/ui';
 import { formatArea } from '@/lib/solar-map/geo';
 import { LAYOUT } from '@/lib/solar/assumptions';
@@ -17,11 +18,27 @@ import { Block, Check, Field, KV, NumInput, Pick, Stat, fmt } from './fields';
 import type { Site, SiteContext, SiteGeo } from './types';
 
 /** 연간 음영 손실의 판정 — 3% 밑은 적음, 10% 밑은 봐야 함 */
+/** 값 대신 선 「못 받음」 — 노랑(셈은 그것 없이 이어진다 · 막지 않는다) */
+function Miss({ text }: { text: string }) {
+  return <span className="break-keep font-bold text-amber-800">{text}</span>;
+}
+
 export function lossTag(loss: number): { tone: Tone; text: string } {
   if (loss < 0.03) return { tone: 'ok', text: '적음' };
   if (loss < 0.1) return { tone: 'warn', text: '봐야 함' };
   return { tone: 'stop', text: '큼' };
 }
+
+/**
+ * 지붕 높이를 어디서 넣었나 — read 건물 자료의 높이 · estimated 층수가 없어 어림한 높이 · missing 지붕 아래 건물을 자료에서 못 찾음(앞 값 그대로).
+ * null 이면 손으로 넣었거나 아직 안 읽음. 칸 밑에 적는다(알림 목록은 2026-12-16 걷었다)
+ */
+export type RoofHeightSrc = 'read' | 'estimated' | 'missing' | null;
+const HEIGHT_HINT: Record<Exclude<RoofHeightSrc, null>, ReactNode> = {
+  read: '지면 기준 · 건물 자료의 높이',
+  estimated: <span className="text-amber-900">층수 없어 어림한 높이 — 확인</span>,
+  missing: <span className="text-amber-900">지붕 아래 건물이 자료에 없음 — 확인</span>,
+};
 
 /** 설치 구역 판이 받는 것 — 셈은 FeasibilityTool 이 하고 여기는 보이기만 */
 export interface InstallInfo {
@@ -33,6 +50,8 @@ export interface InstallInfo {
   buildings: number;
   /** 다각형 셈이 틀어져 건물 · 제외 구역을 못 뺐다 */
   failed: boolean;
+  /** 지상 — 경계 이격을 셈하지 못해 이격 없이 셌다 */
+  setbackFailed: boolean;
   /** 그린 설치 구역(옥상은 그린 지붕) · 제외 구역의 넓이 — 차례대로 */
   zones: number[];
   excludes: number[];
@@ -165,6 +184,7 @@ export default function DesignPanel({
   orient,
   slope,
   install,
+  heightSrc,
 }: {
   cfg: DesignConfig;
   set: <K extends keyof DesignConfig>(k: K, v: DesignConfig[K]) => void;
@@ -183,6 +203,7 @@ export default function DesignPanel({
   orient: number;
   slope: SlopeGrid | null;
   install: InstallInfo;
+  heightSrc: RoofHeightSrc;
 }) {
   const terrainSlope = usesTerrainSlope(cfg.siteType);
   const roof = install.roof;
@@ -221,14 +242,22 @@ export default function DesignPanel({
             <KV
               rows={[
                 ['부지 면적', geo ? formatArea(geo.area) : <Empty kind="wait" />],
-                ['용도지역', !ctx ? '불러오는 중…' : ctx.zoning.length ? ctx.zoning.join(', ') : <Empty kind="wait" label="자료 없음" />],
+                [
+                  '용도지역',
+                  !ctx ? '불러오는 중…' : ctx.zoningErr ? <Miss key="z" text={`못 받음 — ${ctx.zoningErr}`} /> : ctx.zoning.length ? ctx.zoning.join(', ') : <Empty kind="wait" label="자료 없음" />,
+                ],
                 [
                   '둘레 건물',
-                  !ctx
-                    ? '불러오는 중…'
-                    : `${fmt(ctx.buildings.length)}동${ctx.truncated ? '(일부만)' : ''} · ${ctx.buildingSource}${estimated ? ` · 높이 추정 ${fmt(estimated)}동` : ''}`,
+                  !ctx ? (
+                    '불러오는 중…'
+                  ) : ctx.buildingErr ? (
+                    // 0동으로 적으면 「둘레에 건물이 없다」로 읽힌다 — 그림자 셈에서 건물이 빠졌다는 말
+                    <Miss key="b" text={`못 받음 — 건물 그림자 빠짐 · ${ctx.buildingErr}`} />
+                  ) : (
+                    `${fmt(ctx.buildings.length)}동${ctx.truncated ? '(가까운 것만)' : ''} · ${ctx.buildingSource}${estimated ? ` · 높이 추정 ${fmt(estimated)}동` : ''}`
+                  ),
                 ],
-                ['지형', ctx ? ctx.dem.label : '불러오는 중…'],
+                ['지형', !ctx ? '불러오는 중…' : ctx.demNote ? <Miss key="d" text={`${ctx.dem.label} · ${ctx.demNote}`} /> : ctx.dem.label],
               ]}
             />
           </>
@@ -239,11 +268,14 @@ export default function DesignPanel({
 
       <Block title="설계 조건">
         <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-          <Field label={roof ? '지붕 가장자리 이격 (m)' : '경계 이격 (m)'}>
+          <Field
+            label={roof ? '지붕 가장자리 이격 (m)' : '경계 이격 (m)'}
+            hint={install.setbackFailed ? <span className="text-amber-900">셈하지 못함 — 이격 없이 셈</span> : undefined}
+          >
             <NumInput label={roof ? '지붕 가장자리 이격' : '경계 이격'} value={cfg.setback} min={0} max={100} onChange={(v) => set('setback', v)} />
           </Field>
           {cfg.siteType === 'rooftop' ? (
-            <Field label="지붕 높이 (m)" hint="지면 기준 · 음영 높이">
+            <Field label="지붕 높이 (m)" hint={heightSrc ? HEIGHT_HINT[heightSrc] : '지면 기준 · 음영 높이'}>
               <NumInput label="지붕 높이" value={cfg.roofHeight} min={0} max={300} onChange={(v) => set('roofHeight', v)} />
             </Field>
           ) : (
