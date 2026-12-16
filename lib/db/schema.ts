@@ -92,6 +92,10 @@ export const solarSites = pgTable('solar_sites', {
   handedAt: text('handed_at'),
   failedAt: text('failed_at'),
   failReason: text('fail_reason'),
+  /** 보류 — 건 날 · 재접촉일 · 사유 (migrations/0155, 2026-12-16). 단계와 따로다 — 다시 진행하면 제 칸이다(lib/solar/progress hold) */
+  heldAt: text('held_at'),
+  holdUntil: text('hold_until'),
+  holdReason: text('hold_reason'),
   permitAt: text('permit_at'),
   gridAt: text('grid_at'),
   startAt: text('start_at'),

@@ -1,5 +1,5 @@
 /**
- * 태양광 현장의 진행 — 실사관리 · 계약관리 · 시공관리의 문 (2026-12-07 한백 「부지검토에 올린 곳들을 현장관리에 바로 넣을 수 있도록 ·
+ * 태양광 현장의 진행 — 실사관리 · 시공관리의 문(2026-12-16 계약관리를 실사관리에 합쳤다 · 보류) (2026-12-07 한백 「부지검토에 올린 곳들을 현장관리에 바로 넣을 수 있도록 ·
  * 실사관리 / 계약관리 / 시공관리로 나눠줘」 · 「한백이 실사 협력사 배정」).
  *
  * 부지 검토에서 바로 넣기(같은 부지는 한 번만) · 일마다 맡은 쪽(한백 · 실사 협력사 · 담당 협력사) · 실사 협력사가 그 현장을 보는가 ·
@@ -210,6 +210,41 @@ describe('진행 — 일마다 맡은 쪽', () => {
     const site = await solarSiteStore.get(id, viewerOf(USERS.admin));
     expect([site?.surveyOrg, site?.surveyDate]).toEqual(['에코일렉', null]);
     expect(await solarSiteStore.get(id, viewerOf(USERS.navy))).toBeNull();
+  });
+});
+
+describe('보류 — 담당 협력사 · 한백이 건다 (2026-12-16)', () => {
+  it('재접촉일 · 사유로 걸고, 실사 협력사 · 열람 전용은 못 걸고, 일이 적히면 풀리고, 「다시 진행」이 무른다 · 감사 기록', async () => {
+    const id = String((await quickAdd(USERS.ecoelec, addressOf())).json?.id);
+    expect((await step(USERS.admin, id, { action: 'assign', org: '네이비인프라' })).status).toBe(200);
+    const until = addDays(today(), 10);
+    // 실사 협력사의 일이 아니다 — 영업을 이어가는 쪽(담당 협력사)
+    const surveyor = await step(USERS.navy, id, { action: 'hold', until, reason: '고객 출장' });
+    expect([surveyor.status, String(surveyor.json?.error)]).toEqual([422, expect.stringContaining('담당 협력사')]);
+    expect((await step(USERS.viewer, id, { action: 'hold', until, reason: '고객 출장' })).status).toBe(403);
+    // 오늘은 재접촉일이 아니다 · 사유 없이는 못 건다
+    expect((await step(USERS.ecoelec, id, { action: 'hold', until: today(), reason: '고객 출장' })).status).toBe(422);
+    expect((await step(USERS.ecoelec, id, { action: 'hold', until })).status).toBe(422);
+
+    expect((await step(USERS.ecoelec, id, { action: 'hold', until, reason: '고객 출장' })).status).toBe(200);
+    let site = (await solarSiteStore.get(id, viewerOf(USERS.admin)))!;
+    expect([site.heldAt, site.holdUntil, site.holdReason, stageOf(site)]).toEqual([today(), until, '고객 출장', '상담']);
+    const [audit] = await getDb()
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.action, `태양광 ${id}`), eq(auditLog.field, '보류')));
+    expect(audit?.newValue).toContain('고객 출장');
+
+    // 실사 협력사가 실사일을 잡으면 다시 움직인 것 — 보류가 저절로 풀린다
+    expect((await step(USERS.navy, id, { action: 'schedule', date: addDays(today(), 3) })).status).toBe(200);
+    site = (await solarSiteStore.get(id, viewerOf(USERS.admin)))!;
+    expect([site.heldAt, site.holdUntil, site.holdReason]).toEqual([null, null, null]);
+
+    // 다시 걸고 한백이 「다시 진행」
+    expect((await step(USERS.ecoelec, id, { action: 'hold', until, reason: '이사회 뒤' })).status).toBe(200);
+    expect((await step(USERS.admin, id, { action: 'hold', until: null })).status).toBe(200);
+    site = (await solarSiteStore.get(id, viewerOf(USERS.admin)))!;
+    expect(site.heldAt).toBeNull();
   });
 });
 

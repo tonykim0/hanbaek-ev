@@ -1,12 +1,13 @@
 /**
- * 태양광 현장의 진행 — 실사관리 · 계약관리 · 시공관리 (2026-12-07 한백 「실사관리 / 계약관리 / 시공관리로 나눠줘 · 태양광 공정에 맞춰서」).
+ * 태양광 현장의 진행 — 실사관리 · 시공관리 (2026-12-07 한백 「실사관리 / 계약관리 / 시공관리로 나눠줘 · 태양광 공정에 맞춰서」 → 2026-12-16
+ * 계약관리를 실사관리에 합쳤다 · 보류).
  * 칸은 저장하지 않고 적힌 일에서 셈한다 · 일은 차례대로만 적힌다 · 손은 쪽마다(한백 · 실사 협력사 · 담당 협력사) — 화면과 저장소가
  * 같이 보는 판정이라 여기서 묶는다(저장소의 문은 test/db/solar-progress.test.ts).
  */
 import { describe, expect, it } from 'vitest';
 import {
-  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, buildRowId, canAct, checkRowId, cleanDay, cleanKw, CONTRACT_BOARD, doneOf, EMPTY_PROGRESS, FILE_SLOT_LABEL,
-  fileSlotOf, isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, ROW_ID, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnAnchorOf,
+  actionLabel, actionOf, boardOf, BUILD_BOARD, BUILD_STEPS, buildRowId, canAct, checkRowId, cleanDay, cleanKw, doneOf, EMPTY_PROGRESS, FILE_SLOT_LABEL,
+  fileSlotOf, holdDue, isHeld, isMyTurn, platformLock, progressPatch, PROPOSAL_PRODUCTS, ROW_ID, sectionsOf, sidesOf, slotSide, stageOf, stageSince, SURVEY_BOARD, turnAnchorOf,
   turnOf, type ProgressSite, type SiteProgress,
 } from '@/lib/solar/progress';
 import { CHECK_ITEMS, type Checklist } from '@/lib/solar/checklist';
@@ -76,14 +77,14 @@ describe('칸은 적힌 일에서 셈한다', () => {
     expect(stageOf(s)).toBe('상업운전');
   });
 
-  it('보드 — 「사업자 접수」는 계약 · 시공 두 보드에 서고 상세의 머리는 계약 쪽이다', () => {
-    expect(SURVEY_BOARD).toEqual(['상담', '실사 예정', '실사 완료', '제안 대기', '설치 불가']);
-    expect(CONTRACT_BOARD).toEqual(['제안', '계약 체결', '사업자 접수', '계약 실패']);
+  it('보드 둘 — 실사관리는 계약 체결까지(영업의 끝), 사업자 접수부터 시공관리 (2026-12-16 계약관리를 합쳤다)', () => {
+    expect(SURVEY_BOARD).toEqual(['상담', '실사 예정', '실사 완료', '제안 대기', '제안', '계약 체결', '설치 불가', '계약 실패']);
     expect(BUILD_BOARD).toEqual(['사업자 접수', '발전사업허가', '계통 접수', '착공', '설치 완료', '사용전검사', '상업운전']);
     expect(boardOf('설치 불가')).toBe('survey');
-    expect(boardOf('제안 대기')).toBe('survey');
-    expect(boardOf('사업자 접수')).toBe('contract');
-    expect(boardOf('계약 실패')).toBe('contract');
+    expect(boardOf('제안')).toBe('survey');
+    expect(boardOf('계약 체결')).toBe('survey');
+    expect(boardOf('계약 실패')).toBe('survey');
+    expect(boardOf('사업자 접수')).toBe('build');
     expect(boardOf('착공')).toBe('build');
   });
 
@@ -203,7 +204,9 @@ describe('손은 쪽마다다', () => {
     for (const a of ['schedule', 'result'] as const) {
       expect([canAct(admin, s, a), canAct(owner, s, a), canAct(surveyor, s, a)]).toEqual([true, false, true]);
     }
-    for (const a of ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build'] as const) {
+    // 보류 — 담당 협력사(영업을 이어가는 쪽)와 한백 관리자 (2026-12-16)
+    expect([canAct(admin, s, 'hold'), canAct(owner, s, 'hold'), canAct(surveyor, s, 'hold')]).toEqual([true, true, false]);
+    for (const a of ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build', 'hold'] as const) {
       expect(canAct(viewer, s, a)).toBe(false);
       expect(canAct(stranger, s, a)).toBe(false);
     }
@@ -312,6 +315,73 @@ describe('일은 차례대로만 적힌다 (progressPatch)', () => {
     expect(() => progressPatch(permitted, { action: 'build', key: 'permitAt', date: null }, TODAY)).toThrow('계통 접수일(한전)');
     expect(progressPatch(permitted, { action: 'build', key: 'gridAt', date: null }, TODAY)).toEqual({ gridAt: null });
     expect(() => progressPatch(handed, { action: 'build', key: 'permitAt', date: '2027-01-01' }, TODAY)).toThrow('오늘');
+  });
+});
+
+describe('보류 — 오래 쉬는 영업을 진행 중에서 내린다 (2026-12-16)', () => {
+  const held = { ...proposed, heldAt: '2026-12-06', holdUntil: '2026-12-20', holdReason: '이사회 뒤 결정' };
+
+  it('재접촉일(내일부터) · 사유가 있어야 건다 — 영업 중 칸만', () => {
+    expect(progressPatch(proposed, { action: 'hold', until: '2026-12-20', reason: '이사회 뒤 결정' }, TODAY)).toEqual({
+      heldAt: TODAY,
+      holdUntil: '2026-12-20',
+      holdReason: '이사회 뒤 결정',
+    });
+    expect(() => progressPatch(proposed, { action: 'hold', until: TODAY, reason: '사유' }, TODAY)).toThrow('내일부터');
+    expect(() => progressPatch(proposed, { action: 'hold', until: '2026-12-06', reason: '사유' }, TODAY)).toThrow();
+    expect(() => progressPatch(proposed, { action: 'hold', until: '2026-12-20', reason: '  ' }, TODAY)).toThrow('사유');
+    expect(() => progressPatch(proposed, { action: 'hold', until: '2026-12-20', reason: 'x'.repeat(1001) }, TODAY)).toThrow();
+    expect(() => progressPatch(contracted, { action: 'hold', until: '2026-12-20', reason: '사유' }, TODAY)).toThrow();
+    expect(() => progressPatch(handed, { action: 'hold', until: '2026-12-20', reason: '사유' }, TODAY)).toThrow();
+    expect(() => progressPatch(apply(surveyed, { surveyResult: '설치 불가' }), { action: 'hold', until: '2026-12-20', reason: '사유' }, TODAY)).toThrow();
+    // 상담부터 건다 — 아직 배정 전이어도
+    expect(progressPatch(site(), { action: 'hold', until: '2026-12-20', reason: '고객 부재' }, TODAY).heldAt).toBe(TODAY);
+  });
+
+  it('고쳐도 건 날은 처음 그대로 · 「다시 진행」(until null)이 셋을 비운다 · 안 걸린 현장의 풀기는 바꿀 것이 없다', () => {
+    expect(progressPatch(held, { action: 'hold', until: '2027-01-05', reason: '새 사유' }, TODAY)).toEqual({
+      heldAt: '2026-12-06',
+      holdUntil: '2027-01-05',
+      holdReason: '새 사유',
+    });
+    expect(progressPatch(held, { action: 'hold', until: null }, TODAY)).toEqual({ heldAt: null, holdUntil: null, holdReason: null });
+    expect(progressPatch(proposed, { action: 'hold', until: null }, TODAY)).toEqual({});
+  });
+
+  it('일이 적히면 보류는 저절로 풀린다 — 무르는 일은 안 푼다', () => {
+    const s = apply(assigned, { heldAt: '2026-12-06', holdUntil: '2026-12-20', holdReason: '고객 부재' });
+    expect(progressPatch(s, { action: 'schedule', date: '2026-12-12' }, TODAY)).toMatchObject({ surveyDate: '2026-12-12', heldAt: null, holdUntil: null, holdReason: null });
+    expect(progressPatch(held, { action: 'contract', date: TODAY, kw: 90 }, TODAY)).toMatchObject({ contractedAt: TODAY, heldAt: null });
+    // 배정 취소(무르기)는 보류를 그대로 둔다
+    expect(progressPatch(s, { action: 'assign', org: null }, TODAY)).not.toHaveProperty('heldAt');
+  });
+
+  it('보류는 칸이 아니다 — 단계는 그대로, 영업 중 칸에서만 보류다', () => {
+    expect(stageOf(held)).toBe('제안');
+    expect(isHeld(held)).toBe(true);
+    expect(isHeld(proposed)).toBe(false);
+    expect(isHeld(apply(contracted, { heldAt: '2026-12-06', holdUntil: '2026-12-20', holdReason: '옛' }))).toBe(false);
+  });
+
+  it('차례 — 재접촉일 전에는 아무의 차례도 아니고, 그날부터 담당 협력사가 「재접촉하기」', () => {
+    expect(turnOf(held, '2026-12-19')).toBeNull();
+    expect(turnAnchorOf(held, '2026-12-19')).toBeNull();
+    expect(holdDue(held, '2026-12-19')).toBe(false);
+    expect(holdDue(held, '2026-12-20')).toBe(true);
+    expect(turnOf(held, '2026-12-20')).toEqual({ who: 'owner', what: '재접촉하기' });
+    expect(turnAnchorOf(held, '2026-12-21')).toBe(ROW_ID.hold);
+    const owner = { role: 'sales' as const, org: '가협력사' };
+    const admin = { role: 'admin' as const, org: null };
+    expect(isMyTurn(owner, held, '2026-12-20')).toBe(true);
+    expect(isMyTurn(admin, held, '2026-12-20')).toBe(false);
+    expect(isMyTurn(admin, held, '2026-12-19')).toBe(false);
+  });
+
+  it('받은 본문 · 감사 이름', () => {
+    expect(actionOf({ action: 'hold', until: '2026-12-20', reason: '사유' })).toEqual({ action: 'hold', until: '2026-12-20', reason: '사유' });
+    expect(actionOf({ action: 'hold', until: '' })).toEqual({ action: 'hold', until: null, reason: null });
+    expect(actionLabel({ action: 'hold', until: '2026-12-20', reason: '사유' })).toBe('보류');
+    expect(actionLabel({ action: 'hold', until: null })).toBe('보류 풀기');
   });
 });
 

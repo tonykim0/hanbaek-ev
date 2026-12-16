@@ -10,7 +10,7 @@
  * 저장하지 않는다 — 부를 때마다 현장관리와 같은 정본을 읽는다(lib/agents/scope loadSolarScope).
  */
 import { dayOf } from '@/lib/date';
-import { stageOf, SURVEY_BOARD, CONTRACT_BOARD, BUILD_BOARD, type Stage } from '@/lib/solar/progress';
+import { isHeld, stageOf, SURVEY_BOARD, BUILD_BOARD, type Stage } from '@/lib/solar/progress';
 import { SITE_KIND_LABEL, type SolarSite } from '@/lib/solar/sites';
 import type { Agent, AgentHeadline } from '@/types/agents';
 
@@ -40,6 +40,7 @@ function siteLine(s: SolarSite, nowBody: string | undefined): string {
     SITE_KIND_LABEL[s.kind] ?? s.kind,
     `담당 협력사 ${s.org ?? '미지정'}`,
     `단계 ${stageOf(s)}`,
+    ...(isHeld(s) ? [`보류 — 재접촉 ${s.holdUntil} · ${oneLine(s.holdReason ?? '')}`] : []),
     s.partner ? `사업자 ${s.partner} ${s.product ?? ''}`.trim() : '플랫폼 미정',
     ...(s.contractKw !== null
       ? [`계약 ${s.contractKw}kW`]
@@ -74,7 +75,7 @@ function flowOf(sites: SolarSite[]) {
 function stageCounts(sites: SolarSite[]): string {
   const n = new Map<Stage, number>();
   for (const s of sites) n.set(stageOf(s), (n.get(stageOf(s)) ?? 0) + 1);
-  const order = [...new Set<Stage>([...SURVEY_BOARD, ...CONTRACT_BOARD, ...BUILD_BOARD])];
+  const order = [...new Set<Stage>([...SURVEY_BOARD, ...BUILD_BOARD])];
   return order.filter((st) => n.get(st)).map((st) => `${st} ${n.get(st)}곳`).join(' · ') || '없음';
 }
 

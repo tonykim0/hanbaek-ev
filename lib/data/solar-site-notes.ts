@@ -25,11 +25,11 @@
  * (setNow). 현장마다 하나라 올리면 앞의 것이 내려간다 — 현장 줄을 잠그고 내린 뒤 올린다(부분 유일 색인이 한 번 더 지킨다). 올리고
  * 내리는 것은 남길 수 있는 사람 모두다(남의 글도 — 현장의 사정은 같이 쓰는 것이다). 지우면 같이 사라진다. 바뀔 때마다 감사 기록.
  */
-import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, max, sql } from 'drizzle-orm';
 import { getDb, hasDatabase } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
 import { notifications, solarSiteNotes, solarSites } from '@/lib/db/schema';
-import { stampOf, today } from '@/lib/date';
+import { dayOf, stampOf, today } from '@/lib/date';
 import { NOTE_MAX } from '@/types/project';
 import type { Actor } from '@/lib/auth/types';
 import { NOTE_FILES_MAX, siteFilePrefix, siteNoteAuthorOf, type SiteFile, type SiteNote } from '@/lib/solar/sites';
@@ -147,6 +147,20 @@ export const solarNoteStore = {
       .from(solarSiteNotes)
       .where(and(isNotNull(solarSiteNotes.pinnedAt), inArray(solarSiteNotes.siteId, [...siteIds])));
     return Object.fromEntries(rows.map((r) => [r.siteId, { ...r, at: stampOf(r.at) }]));
+  },
+
+  /**
+   * 현장마다 마지막 글의 날(한국 날짜) — 쓴 때와 고친 때 중 늦은 것. 보드 카드의 「소식 N일 전」이 현장을 고친 때와 함께 본다
+   * (lib/solar/pipeline followOf). 글이 없는 현장은 빠진다
+   */
+  async lastDays(siteIds: readonly string[]): Promise<Record<string, string>> {
+    if (!hasDatabase() || siteIds.length === 0) return {};
+    const rows = await getDb()
+      .select({ siteId: solarSiteNotes.siteId, last: max(sql<Date>`greatest(${solarSiteNotes.at}, coalesce(${solarSiteNotes.editedAt}, ${solarSiteNotes.at}))`) })
+      .from(solarSiteNotes)
+      .where(inArray(solarSiteNotes.siteId, [...siteIds]))
+      .groupBy(solarSiteNotes.siteId);
+    return Object.fromEntries(rows.flatMap((r) => (r.last ? [[r.siteId, dayOf(new Date(r.last))]] : [])));
   },
 
   /** 이 현장에서 내가 안 읽은 글 — 현장 상세의 「새 글」. 상세를 열면 읽힌다(NoteThread → /api/notifications/read { solarSiteId }) */

@@ -3,37 +3,39 @@
 /**
  * 태양광 진행 표 — 실사관리의 「표」 보기 (2026-12-14 사용자 「실사관리에서 칸반말고 표로도 실사관리를 볼 수 있게해줘」).
  *
- * 보드와 같은 현장을 한 줄씩 — 칸 · 머문 날 · 차례 · 용량 · 협력사 · 실사 · 체크리스트 · 지금 상황을 보드 카드와 같은 말로(줄은 서버가
- * 셈해 준다 — site-rows). 보드는 끝 칸(설치 불가)의 최근 30장만 세우지만 표는 다 싣는다.
- * 열의 차례는 훑는 차례다 — 어디 서 있나(단계 · 머문 날) → 누가 무엇을(차례) → 얼마나(용량 · 진행 플랫폼) → 누구와 · 실사 → 그 밖. 앞의 것들이
- * 첫 화면에 들고 나머지는 가로로 민다. 머리글을 눌러 줄 세운다(현장 · 단계 · 머문 날 · 용량 · 실사일 · 접수일). 처음은 보드의 차례 — 칸 차례,
- * 같은 칸은 오래 머문 것이 위, 끝 칸은 최근 것이 위.
+ * 보드와 같은 현장을 한 줄씩 — 칸 · 소식 · 다음 확인 · 차례 · 용량 · 협력사 · 실사 · 체크리스트 · 지금 상황을 보드 카드와 같은 말로(줄은
+ * 서버가 셈해 준다 — site-rows). 보드는 닫힘 칸의 최근 30장만 세우지만 표는 다 싣는다. 보드 위의 갈래(진행 중 · 보류 · 닫힘)를 같이 따른다.
+ * 열의 차례는 훑는 차례다 — 어디 서 있나(단계) → 살아 있나(소식 · 다음 확인 — 2026-12-16 「머문 날」을 걷었다: 호흡이 긴 영업은 다 커서
+ * 쓸모가 없었다 · lib/solar/pipeline) → 누가 무엇을(차례) → 얼마나(용량 · 진행 플랫폼) → 누구와 · 실사 → 그 밖. 앞의 것들이 첫 화면에 들고
+ * 나머지는 가로로 민다. 머리글을 눌러 줄 세운다(현장 · 단계 · 소식 · 다음 확인 · 용량 · 실사일 · 접수일). 처음은 보드의 차례 — 칸 차례, 같은 칸은
+ * 다음 확인이 이른 것 → 오래 조용한 것이 위, 닫힌 칸은 최근 것이 위.
  * ★표는 페이지와 같이 스크롤하고 머리 줄 · 현장 열 · 가로 스크롤 막대는 화면에 붙는다★ — 전기차 표(components/ProjectTable)와 같은 훅이다
  * (lib/use-page-scroll — 제 상자 안에서 따로 스크롤하는 표는 전기차에서 걷었다). 붙은 칸은 제 바탕이 있어야 밀려 들어오는 글자가 안 비친다.
- * 맨 밑 합계 줄의 용량은 진행 중인 줄만 더한다 — 잠재물량과 같은 셈(lib/solar/pipeline). 끝 칸 줄의 용량은 옅게 적어 합에 안 든 것을 보인다.
+ * 맨 밑 합계 줄의 용량은 끝 칸이 아닌 줄만 더한다(lib/solar/pipeline). 끝 칸 줄의 용량은 옅게 적어 합에 안 든 것을 보인다.
  * 칸 정렬은 화면 규칙 13 — 현장 열만 왼쪽, 여러 줄로 쌓이는 글(차례 · 지금 상황)은 왼쪽, 나머지는 가운데.
  */
 import Link from 'next/link';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Blank, Empty, Tag, Td } from '@/components/ui';
 import { usePageScroll } from '@/lib/use-page-scroll';
-import { sumKw } from '@/lib/solar/pipeline';
-import { dayLabel, KwSumText, ResultTag, StageBadge } from './progress-bits';
+import { followOrder, sumKw } from '@/lib/solar/pipeline';
+import { KwSumText, ResultTag, StageBadge } from './progress-bits';
 import type { SiteRow } from './site-rows';
 
-type SortKey = 'name' | 'stage' | 'since' | 'kw' | 'surveyDate' | 'created';
+type SortKey = 'name' | 'stage' | 'touch' | 'due' | 'kw' | 'surveyDate' | 'created';
 
 /** 처음 누를 때 큰 것부터인 열 — 용량은 큰 현장, 접수일은 최근 현장이 먼저 궁금하다 */
 const DESC_FIRST: readonly SortKey[] = ['kw', 'created'];
 
-/** 보드와 같은 차례 — 칸 차례, 같은 칸은 오래 머문 것이 위(끝 칸은 최근 것이 위) */
+/** 보드와 같은 차례 — 칸 차례, 같은 칸은 다음 확인이 이른 것 → 오래 조용한 것이 위(끝 칸은 최근 것이 위) */
 function byStage(a: SiteRow, b: SiteRow): number {
-  return a.stageIdx - b.stageIdx || (a.ended ? b.since.localeCompare(a.since) : a.since.localeCompare(b.since));
+  return a.stageIdx - b.stageIdx || (a.ended ? b.since.localeCompare(a.since) : followOrder(a.follow, b.follow));
 }
 
 const VALUE: Record<Exclude<SortKey, 'stage'>, (r: SiteRow) => string | number | null> = {
   name: (r) => r.name,
-  since: (r) => r.since,
+  touch: (r) => (r.ended ? null : r.follow.touch),
+  due: (r) => r.follow.due,
   kw: (r) => r.kw,
   surveyDate: (r) => r.surveyDate,
   created: (r) => r.createdAt,
@@ -90,13 +92,31 @@ const COLS: Col[] = [
     cell: (r) => <StageBadge stage={r.stage} />,
   },
   {
-    key: 'since',
-    head: '머문 날',
-    sort: 'since',
+    key: 'touch',
+    head: '소식',
+    sort: 'touch',
     num: true,
     className: 'whitespace-nowrap text-slate-600',
-    // 끝 칸 · 앞날의 실사 예정(실사일이 말한다)은 머문 날이 없다 — 보드 카드와 같다
-    cell: (r) => r.sinceLabel ?? <Empty kind="wait" />,
+    // 마지막 소식 — 30일 넘게 조용하면 노랑(보드 카드와 같다) · 끝 칸은 더 기다릴 것이 없다
+    cell: (r) => (r.touch ? <span className={r.touch.quiet ? 'font-bold text-amber-700' : ''}>{r.touch.label}</span> : <Empty kind="wait" />),
+  },
+  {
+    key: 'due',
+    head: '다음 확인',
+    sort: 'due',
+    num: true,
+    className: 'whitespace-nowrap text-slate-600',
+    // 지금 상황의 확인할 날 · 보류의 재접촉일 — 지남 빨강 · 오늘 노랑
+    cell: (r) =>
+      r.follow.due ? (
+        <span className={r.dueState === 'late' ? 'font-bold text-red-700' : r.dueState === 'today' ? 'font-bold text-amber-700' : ''}>
+          {r.hold && '재접촉 '}
+          {shortDay(r.follow.due)}
+          {r.dueState === 'late' ? ' · 지남' : r.dueState === 'today' ? ' · 오늘' : ''}
+        </span>
+      ) : (
+        <Empty kind="wait" />
+      ),
   },
   {
     key: 'turn',
@@ -194,25 +214,21 @@ const COLS: Col[] = [
     head: '지금 상황',
     left: true,
     className: 'min-w-[220px] max-w-[320px]',
+    // 보류면 그 사유가 먼저다 — 왜 쉬는지(재접촉일은 「다음 확인」 열)
     cell: (r) =>
-      r.now ? (
+      r.now || r.hold ? (
         <>
-          <p className="line-clamp-2 break-keep text-small font-semibold text-slate-800">{r.now.body}</p>
-          <p className="mt-0.5 text-tiny text-slate-500">
-            {r.now.meta}
-            {r.now.due && (
-              <>
-                {' · '}
-                <span
-                  className={`whitespace-nowrap ${
-                    r.now.dueState === 'late' ? 'font-bold text-red-700' : r.now.dueState === 'today' ? 'font-bold text-amber-700' : ''
-                  }`}
-                >
-                  {dayLabel(r.now.due)} 확인{r.now.dueState === 'late' ? ' · 지남' : r.now.dueState === 'today' ? ' · 오늘' : ''}
-                </span>
-              </>
-            )}
-          </p>
+          {r.hold && (
+            <p className="line-clamp-2 break-keep text-small text-slate-700">
+              <b className="font-bold text-slate-800">보류</b> · {r.hold.reason}
+            </p>
+          )}
+          {r.now && (
+            <div className={r.hold ? 'mt-1' : ''}>
+              <p className="line-clamp-2 break-keep text-small font-semibold text-slate-800">{r.now.body}</p>
+              <p className="mt-0.5 text-tiny text-slate-500">{r.now.meta}</p>
+            </div>
+          )}
         </>
       ) : (
         <Empty kind="wait" />

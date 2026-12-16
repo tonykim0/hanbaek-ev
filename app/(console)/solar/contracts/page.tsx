@@ -1,12 +1,10 @@
+import { redirect } from 'next/navigation';
+
 /**
- * 태양광 계약관리 — 제안 → 계약 체결 → 사업자 접수 | 계약 실패 (2026-12-07). 한백이 사업자 · 상품으로 제안하고, 계약 체결 · 사업자
- * 접수를 적으면 시공관리로 넘어간다(「사업자 접수」는 두 보드에 같이 선다 · 계약 · 실패도 당분간 한백이 적는다 — lib/solar/progress).
+ * /solar/contracts — 옛 「계약관리」 보드(2026-12-07 ~ 12-16). 제안 · 계약 체결 · 계약 실패는 실사관리(영업 파이프라인)에, 사업자 접수는
+ * 시공관리에 선다(2026-12-16 사용자 「실사관리 페이지를 사실상 파이프라인 관리로 보고싶어」 → 「응」 · lib/solar/progress 머리 주석).
+ * 걸어 둔 링크 · 즐겨찾기가 닿게 주소는 남기고 실사관리로 보낸다.
  */
-import BoardPage from '@/components/solar/BoardPage';
-
-export const metadata = { title: '태양광 계약관리' };
-export const dynamic = 'force-dynamic';
-
 export default function SolarContractsPage() {
-  return <BoardPage board="contract" />;
+  redirect('/solar/surveys');
 }

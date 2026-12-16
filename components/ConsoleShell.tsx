@@ -302,11 +302,11 @@ const SOLAR_GROUPS: Group[] = [
     label: '진행',
     items: [
       /*
-       * 현장의 진행 — 실사 · 계약 · 시공 세 보드(한백 지시 2026-12-07 「실사관리 / 계약관리 / 시공관리로 나눠줘. 태양광 공정에 맞춰서」).
+       * 현장의 진행 — 실사 · 시공 두 보드(한백 지시 2026-12-07 「실사관리 / 계약관리 / 시공관리로 나눠줘」 → 2026-12-16 계약관리를 실사관리에
+       * 합쳤다 — 사용자 「실사관리 페이지를 사실상 파이프라인 관리로 보고싶어」: 계약 체결이 영업의 끝이다 · /solar/contracts 는 실사관리로 보낸다).
        * 그전의 한 보드 「현장관리」(/solar/sites)는 첫 보드로 넘긴다 — 현장 한 곳은 그대로 /solar/sites/[id] 다.
        */
       { href: '/solar/surveys', label: '실사관리', short: '실사' },
-      { href: '/solar/contracts', label: '계약관리', short: '계약' },
       { href: '/solar/construction', label: '시공관리', short: '시공' },
     ],
   },

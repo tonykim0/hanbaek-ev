@@ -1,19 +1,23 @@
 /**
- * 태양광 현장의 진행 — 실사관리 · 계약관리 · 시공관리 세 보드의 칸과, 칸을 옮기는 「사람이 한 일」의 규칙 (한백 지시 2026-12-07
+ * 태양광 현장의 진행 — 실사관리 · 시공관리 두 보드의 칸과, 칸을 옮기는 「사람이 한 일」의 규칙 (한백 지시 2026-12-07
  * 「실사관리 계약관리 시공관리로 나눠줘 · 태양광 공정에 맞춰서 다시 설정해줘」 — 칸과 실사 담당은 한백이 골랐다).
  *
- *   실사관리  상담 → 실사 예정 → 실사 완료 → 제안 대기 | 설치 불가
- *   계약관리  제안 → 계약 체결 → 사업자 접수 | 계약 실패
+ *   실사관리  상담 → 실사 예정 → 실사 완료 → 제안 대기 → 제안 → 계약 체결 | 설치 불가 · 계약 실패
  *   시공관리  사업자 접수 → 발전사업허가 → 계통 접수 → 착공 → 설치 완료 → 사용전검사 → 상업운전
  *
+ * ★실사관리가 영업 파이프라인이다 — 계약 체결까지 한 판★(2026-12-16 사용자 「실사관리 페이지를 사실상 파이프라인 관리로 보고싶어 ·
+ * 태양광은 호흡이 좀 길다 · 중요한건 영업 파이프라인이 지속되고 이걸 클로징 하는게 실사관리에서의 목적」 → 「응」). 그전에는 계약관리
+ * (제안 → 계약 체결 → 사업자 접수 | 계약 실패)가 따로 있어 가장 오래 기다리는 구간(제안 → 고객의 결정 → 계약)이 다른 화면이었다.
+ * 계약관리는 걷었고(/solar/contracts 는 실사관리로 보낸다) 사업자 접수부터는 시공관리다 — 전기차 실사관리가 「계약 체결 완료」까지인
+ * 것과 같은 꼴이다. 오래 쉬는 영업은 「보류」로 둔다(재접촉일 · 사유 — 아래 hold · 단계는 그대로라 다시 진행하면 제 칸이다).
+ *
  * ★칸은 저장하지 않는다★ — 적힌 날짜 · 결과에서 셈한다(stageOf · 전기차 실사관리 lib/site-survey 와 같은 생각). 카드를 끌어 옮기는 일은
- * 없고, 일은 차례대로만 적힌다(앞 일 없이 뒤 일을 못 적는다 · 뒤 일이 적힌 채 앞 일을 못 지운다 — progressPatch). 「사업자 접수」는
- * 계약의 끝이자 시공의 시작이라 두 보드에 같이 선다(전기차의 「계약서 제출」과 같다).
+ * 없고, 일은 차례대로만 적힌다(앞 일 없이 뒤 일을 못 적는다 · 뒤 일이 적힌 채 앞 일을 못 지운다 — progressPatch).
  *
  * ★실사관리의 칸은 상담 · 실사 체크리스트를 따른다★(2026-12-11 사용자 「실사관리 칸반도 다시 재정비해야할듯 지금 상담,실사내용과 안맞고
  * 전기차쪽에 맞춰져있어」 → 「다섯 칸」). 처음 칸은 전기차 실사관리(요청 → 예정 → 완료)를 본떠, 결과를 올린 현장이 체크리스트를 채우는
  * 중이든 다 채워 한백의 제안만 기다리든 한 칸(「실사 완료」)에 섞였다. 지금: 실사 완료 = 결과는 올렸고 체크리스트가 남음(답이 빈 쪽의 차례) ·
- * 제안 대기 = 결과도 체크리스트도 다 참(한백 「제안 적기」 — 계약관리로 넘어갈 문 앞). 상담 체크리스트는 실사를 막지 않으므로(차례만 —
+ * 제안 대기 = 결과도 체크리스트도 다 참(한백 「제안 적기」). 상담 체크리스트는 실사를 막지 않으므로(차례만 —
  * lib/solar/checklist) 실사 전은 칸을 가르지 않고 카드의 「상담 N/12」가 말한다. 첫 칸 이름도 「상담 접수」(접수하는 일)에서 「상담」
  * (상담하는 동안)으로 — 그 칸에서 하는 일이 배정 · 상담 체크리스트다.
  *
@@ -23,7 +27,7 @@
  * 협력사에게 열 때는 ACTION_SIDE 한 곳을 고치면 차례도 따라간다).
  * 순수 모듈이다 — 화면(단추 · 차례)과 저장소(lib/data/solar-sites)가 같은 판정을 본다.
  */
-import { dayOf } from '@/lib/date';
+import { dayOf, today as koreaToday } from '@/lib/date';
 import type { Role } from '@/lib/roles';
 import { checkGate, itemsOf, missingOf, type Checklist } from './checklist';
 import type { SiteKind } from './sites';
@@ -43,17 +47,19 @@ export const BUILD_STEPS = [
 ] as const;
 export type BuildKey = (typeof BUILD_STEPS)[number]['key'];
 
-export const SURVEY_BOARD = ['상담', '실사 예정', '실사 완료', '제안 대기', '설치 불가'] as const;
-export const CONTRACT_BOARD = ['제안', '계약 체결', '사업자 접수', '계약 실패'] as const;
+/** 실사관리 — 영업 파이프라인. 앞 여섯이 진행 중인 칸(계약 체결이 클로징), 뒤 둘은 닫힌 칸 */
+export const SURVEY_BOARD = ['상담', '실사 예정', '실사 완료', '제안 대기', '제안', '계약 체결', '설치 불가', '계약 실패'] as const;
 export const BUILD_BOARD = ['사업자 접수', ...BUILD_STEPS.map((s) => s.stage)] as const;
-export type Stage = (typeof SURVEY_BOARD)[number] | (typeof CONTRACT_BOARD)[number] | (typeof BUILD_BOARD)[number];
+export type Stage = (typeof SURVEY_BOARD)[number] | (typeof BUILD_BOARD)[number];
 /** 끝 칸 — 쌓이기만 하는 칸이라 보드가 최근 것만 세운다 */
 export const END_STAGES: readonly Stage[] = ['설치 불가', '계약 실패', '상업운전'];
+/** 영업 중 — 아직 계약 전인 칸. 보류는 여기서만 건다(계약 체결은 수주다 — 사업자 접수는 한백의 일) */
+export const SALES_STAGES: readonly Stage[] = ['상담', '실사 예정', '실사 완료', '제안 대기', '제안'];
 
-export type Board = 'survey' | 'contract' | 'build';
-export const BOARD_STAGES: Record<Board, readonly Stage[]> = { survey: SURVEY_BOARD, contract: CONTRACT_BOARD, build: BUILD_BOARD };
-export const BOARD_LABEL: Record<Board, string> = { survey: '실사관리', contract: '계약관리', build: '시공관리' };
-export const BOARD_HREF: Record<Board, string> = { survey: '/solar/surveys', contract: '/solar/contracts', build: '/solar/construction' };
+export type Board = 'survey' | 'build';
+export const BOARD_STAGES: Record<Board, readonly Stage[]> = { survey: SURVEY_BOARD, build: BUILD_BOARD };
+export const BOARD_LABEL: Record<Board, string> = { survey: '실사관리', build: '시공관리' };
+export const BOARD_HREF: Record<Board, string> = { survey: '/solar/surveys', build: '/solar/construction' };
 
 /** 진행 칸 — SolarSite 가 이 모양을 품는다. 날짜는 YYYY-MM-DD */
 export type SiteProgress = {
@@ -83,6 +89,13 @@ export type SiteProgress = {
   failedAt: string | null;
   failReason: string | null;
   /**
+   * 보류 — 오래 쉬는 영업을 진행 중 보드에서 내려 둔다(2026-12-16 · migrations/0155). 건 날 · 재접촉일 · 사유. 단계는 그대로라
+   * 「다시 진행」(holdUntil null)하면 제 칸으로 돌아간다 · 영업 중 칸(SALES_STAGES)에서만 건다 · 진행의 일이 적히면 저절로 풀린다(progressPatch)
+   */
+  heldAt: string | null;
+  holdUntil: string | null;
+  holdReason: string | null;
+  /**
    * 상담 · 실사 체크리스트 — 항목 열쇠 → 답(lib/solar/checklist · migrations/0151, 2026-12-10). 그 형태에 서는 항목(지붕형 19 · 지상형 14)에
    * 다 답해야 제안한다 · 상담 항목이
    * 남았으면 실사 협력사가 정해진 뒤부터 담당 협력사의 차례다(turnOf — 실사 전에 서류부터)
@@ -99,6 +112,7 @@ export type ProgressSite = SiteProgress & { kind: SiteKind };
 export const EMPTY_PROGRESS: SiteProgress = {
   surveyOrg: null, surveyDate: null, surveyedAt: null, surveyResult: null, surveyKw: null, surveyNote: null,
   partner: null, product: null, proposedAt: null, contractedAt: null, contractKw: null, handedAt: null, failedAt: null, failReason: null,
+  heldAt: null, holdUntil: null, holdReason: null,
   checklist: {},
   permitAt: null, gridAt: null, startAt: null, installedAt: null, inspectedAt: null, operatingAt: null,
 };
@@ -121,19 +135,22 @@ export function stageOf(p: ProgressSite): Stage {
   return '상담';
 }
 
-/** 그 칸이 서는 보드 — 「사업자 접수」는 계약 · 시공 두 보드에 선다(상세의 머리는 계약 쪽으로 부른다) */
+/** 그 칸이 서는 보드 — 계약 체결 · 계약 실패까지 실사관리, 사업자 접수부터 시공관리 */
 export function boardOf(stage: Stage): Board {
-  if ((SURVEY_BOARD as readonly Stage[]).includes(stage)) return 'survey';
-  if ((CONTRACT_BOARD as readonly Stage[]).includes(stage)) return 'contract';
-  return 'build';
+  return (SURVEY_BOARD as readonly Stage[]).includes(stage) ? 'survey' : 'build';
 }
+
+/** 보류 중인가 — 영업 중 칸에서만 뜻이 있다(계약 · 실패로 넘어간 현장의 옛 보류는 없는 것이다 · 일이 적히면 progressPatch 가 걷는다) */
+export const isHeld = (p: ProgressSite): boolean => !!p.heldAt && SALES_STAGES.includes(stageOf(p));
+
+/** 재접촉일이 지났거나 오늘인가 — 보류 카드가 빨갛고 담당 협력사의 차례(「재접촉」)가 선다 */
+export const holdDue = (p: ProgressSite, day: string): boolean => isHeld(p) && !!p.holdUntil && p.holdUntil <= day;
 
 /**
  * 현장 상세에 서는 구역 — ① 상담 ② 실사는 늘, ③ 계약 ④ 시공은 그 일이 올 때부터 (한백 2026-12-09 「실사관리에서 시공관련 내용은
  * 필요없어 · 1. 상담과 2. 실사 · 3. 계약, 4. 시공은 없어도 돼」). 그전에는 네 구역이 늘 서서 실사 단계 현장에 「사업자 접수 전」 같은
  * 빈 칸 · 「해당없음 — 설치 불가」가 줄줄이 섰다.
- * ③ 은 실사 결과가 서면(실사 완료) 선다 — 다음 일 「제안」(과 「계약 실패」)이 ③ 에 있어서다. 실사 완료 카드는 아직 실사관리 보드에 있지만
- * 그 칸을 빼면 현장이 계약관리로 넘어갈 길이 없다. 설치 불가는 계약으로 가지 않으니 ①② 뿐이다.
+ * ③ 은 실사 결과가 서면(실사 완료) 선다 — 다음 일 「제안」(과 「계약 실패」)이 ③ 에 있어서다. 설치 불가는 계약으로 가지 않으니 ①② 뿐이다.
  * ④ 는 사업자 접수부터(첫 시공 칸 「발전사업허가」가 다음 일) — 계약 실패는 사업자 접수 전에만 닫히므로 ④ 가 서지 않는다.
  */
 export function sectionsOf(p: ProgressSite): { contract: boolean; build: boolean } {
@@ -214,6 +231,8 @@ export const ROW_ID = {
   propose: 'row-propose',
   contract: 'row-contract',
   handover: 'row-handover',
+  /** 보류 줄 — 머리말의 차례 밑(재접촉일이 지난 보류의 차례가 여기로 내려간다) */
+  hold: 'row-hold',
 } as const;
 export const checkRowId = (key: string) => `row-check-${key}`;
 export const buildRowId = (key: BuildKey) => `row-build-${key}`;
@@ -230,8 +249,13 @@ const consultTurn = (p: ProgressSite): Turn | null => {
   return left.length ? { who: 'owner', what: `상담 체크리스트 ${left.length}개 채우기`, at: checkRowId(left[0].key) } : null;
 };
 
-/** 차례와 그 자리 — turnOf · turnAnchorOf 가 같이 읽는다(둘이 갈리지 않게 한 곳에서 셈한다) */
-function turnAt(p: ProgressSite): Turn | null {
+/**
+ * 차례와 그 자리 — turnOf · turnAnchorOf 가 같이 읽는다(둘이 갈리지 않게 한 곳에서 셈한다).
+ * 보류 중이면 재접촉일까지 아무의 차례도 아니고(기다리는 것은 할 일이 아니다), 그날이 오면 담당 협력사의 「재접촉」이다 — 다시 진행하거나
+ * 재접촉일을 미룬다(hold). day 는 오늘(한국 날짜) — 시험이 날을 정한다.
+ */
+function turnAt(p: ProgressSite, day: string): Turn | null {
+  if (isHeld(p)) return holdDue(p, day) ? { who: ACTION_SIDE.hold, what: '재접촉하기', at: ROW_ID.hold } : null;
   const stage = stageOf(p);
   switch (stage) {
     case '상담':
@@ -266,13 +290,13 @@ function turnAt(p: ProgressSite): Turn | null {
 }
 
 /** 지금 무엇을 할 차례인가 — 끝난 · 멈춘 현장은 없다. 임자는 그 일의 손(ACTION_SIDE)이다 — 손을 옮기면 차례도 따라간다 */
-export function turnOf(p: ProgressSite): { who: TurnWho; what: string } | null {
-  const t = turnAt(p);
+export function turnOf(p: ProgressSite, day: string = koreaToday()): { who: TurnWho; what: string } | null {
+  const t = turnAt(p, day);
   return t && { who: t.who, what: t.what };
 }
 
 /** 그 차례의 일이 서는 줄(ROW_ID · checkRowId · buildRowId) — 차례가 없으면 null */
-export const turnAnchorOf = (p: ProgressSite): string | null => turnAt(p)?.at ?? null;
+export const turnAnchorOf = (p: ProgressSite, day: string = koreaToday()): string | null => turnAt(p, day)?.at ?? null;
 
 /** 보는 사람 — 소속과 구분. 담당 · 실사 협력사인지는 소속으로 가른다 */
 export type ProgressViewer = { role: Role; org: string | null };
@@ -289,8 +313,8 @@ export function sidesOf(v: ProgressViewer, s: Sides): { admin: boolean; owner: b
 }
 
 /** 이 사람의 차례인가 — 보드 카드의 차례 줄을 사업 색으로 */
-export function isMyTurn(v: ProgressViewer, s: ProgressSite & Sides): boolean {
-  const t = turnOf(s);
+export function isMyTurn(v: ProgressViewer, s: ProgressSite & Sides, day: string = koreaToday()): boolean {
+  const t = turnOf(s, day);
   if (!t || v.role === 'viewer') return false;
   // 한백 관리자는 「한백」 차례만 제 것으로 칠한다(협력사의 차례도 대신 할 수 있지만, 남의 차례까지 칠하면 다 칠해진다)
   if (t.who === 'hanbaek') return sidesOf(v, s).admin;
@@ -336,6 +360,8 @@ export const fileSlotOf = (raw: unknown): FileSlot => FILE_SLOTS.find((s) => s =
  *   fail       계약 실패로 닫기(reason) · 다시 진행(reason null)     — 한백 관리자. 실사 완료부터 사업자 접수 전까지
  *   handover   사업자 접수 적기 · 무르기                             — 한백 관리자
  *   build      시공 날짜 하나 적기 · 지우기(key · date)              — 한백 관리자
+ *   hold       보류(재접촉일 · 사유) · 고치기 · 다시 진행(until null)  — 담당 협력사. 영업 중 칸(SALES_STAGES)에서만 · 재접촉일은 내일부터.
+ *              단계는 그대로다 — 진행의 일(무르기 빼고)이 적히면 보류가 저절로 풀린다(그 현장은 다시 움직인다)
  */
 export type ProgressAction =
   | { action: 'assign'; org: string | null }
@@ -345,9 +371,10 @@ export type ProgressAction =
   | { action: 'contract'; date: string | null; kw?: number | null }
   | { action: 'fail'; reason: string | null }
   | { action: 'handover'; date: string | null }
-  | { action: 'build'; key: BuildKey; date: string | null };
+  | { action: 'build'; key: BuildKey; date: string | null }
+  | { action: 'hold'; until: string | null; reason?: string | null };
 
-export const ACTION_NAMES = ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build'] as const;
+export const ACTION_NAMES = ['assign', 'schedule', 'result', 'propose', 'contract', 'fail', 'handover', 'build', 'hold'] as const;
 export type ActionName = (typeof ACTION_NAMES)[number];
 
 /**
@@ -364,6 +391,8 @@ export const ACTION_SIDE: Record<ActionName, TurnWho> = {
   fail: 'hanbaek',
   handover: 'hanbaek',
   build: 'hanbaek',
+  // 영업을 이어 가는 쪽 — 고객과 닿는 담당 협력사(한백 관리자는 sidesOf 가 owner 로 친다)
+  hold: 'owner',
 };
 
 export function canAct(v: ProgressViewer, s: Sides, action: ActionName): boolean {
@@ -401,11 +430,42 @@ export function cleanKw(raw: unknown, what: string): number {
 
 const textOf = (v: unknown): string => (typeof v === 'string' ? v.normalize('NFC').trim() : '');
 
+/** 보류를 걷는 칸 */
+const UNHOLD: Partial<SiteProgress> = { heldAt: null, holdUntil: null, holdReason: null };
+
+/** 일을 해낸 것인가(무르기가 아니다) — 보류 중에 이것이 적히면 보류가 풀린다 */
+function doing(a: ProgressAction): boolean {
+  switch (a.action) {
+    case 'assign':
+      return a.org !== null;
+    case 'schedule':
+    case 'contract':
+    case 'handover':
+    case 'build':
+      return a.date !== null;
+    case 'result':
+      return a.result !== null;
+    case 'propose':
+      return a.partner !== null;
+    case 'fail':
+      return a.reason !== null;
+    case 'hold':
+      return false;
+  }
+}
+
 /**
  * 일 하나 → 바꿀 칸. 차례가 아니면 그 까닭으로 던진다(저장소에서 422). 권한은 따로 본다(canAct) — 여기는 「지금 할 수 있는 일인가」만.
  * 실사 협력사가 태양광 참여 협력사인지는 저장소가 DB 에서 본다(지금 값이라).
+ * ★보류 중에 일이 적히면 보류가 풀린다★ — 실사일을 잡거나 제안 · 계약을 적은 현장은 다시 움직이는 중이다(무르기는 풀지 않는다).
  */
 export function progressPatch(p: ProgressSite, a: ProgressAction, today: string): Partial<SiteProgress> {
+  const patch = stepPatch(p, a, today);
+  if (p.heldAt && doing(a) && Object.keys(patch).length > 0) return { ...patch, ...UNHOLD };
+  return patch;
+}
+
+function stepPatch(p: ProgressSite, a: ProgressAction, today: string): Partial<SiteProgress> {
   const stage = stageOf(p);
   switch (a.action) {
     case 'assign': {
@@ -491,6 +551,19 @@ export function progressPatch(p: ProgressSite, a: ProgressAction, today: string)
       if (!prev.at) throw new Error(`${prev.label} 전 — ${step.label}을(를) 적을 수 없습니다.`);
       return { [step.key]: cleanDay(a.date, step.label, today) };
     }
+    case 'hold': {
+      if (a.until === null) return p.heldAt ? UNHOLD : {};
+      if (!SALES_STAGES.includes(stage)) {
+        throw new Error(stage === '계약 체결' ? '계약 체결 뒤에는 보류하지 않습니다 — 사업자 접수를 기다리는 현장입니다.' : '닫힌 · 넘어간 현장 — 보류할 수 없습니다.');
+      }
+      const until = cleanDay(a.until, '재접촉일', today, { future: true });
+      if (until <= today) throw new Error(`재접촉일은 내일부터 고릅니다(오늘 ${today}).`);
+      const reason = textOf(a.reason);
+      if (!reason) throw new Error('보류 사유를 적어 주세요.');
+      if (reason.length > NOTE_MAX) throw new Error(`사유는 ${NOTE_MAX}자까지입니다.`);
+      // 건 날은 처음 그대로 — 재접촉일 · 사유만 고쳐도 언제부터 쉬었는지가 남게
+      return { heldAt: p.heldAt ?? today, holdUntil: until, holdReason: reason };
+    }
   }
 }
 
@@ -518,6 +591,8 @@ export function actionOf(raw: unknown): ProgressAction {
       if (!key) throw new Error('시공 칸을 찾지 못했습니다.');
       return { action: name, key, date: nul('date') as string | null };
     }
+    case 'hold':
+      return { action: name, until: nul('until') as string | null, reason: nul('reason') as string | null };
   }
 }
 
@@ -542,5 +617,7 @@ export function actionLabel(a: ProgressAction): string {
       const step = BUILD_STEPS.find((s) => s.key === a.key)!;
       return a.date ? step.label : `${step.label} 지움`;
     }
+    case 'hold':
+      return a.until ? '보류' : '보류 풀기';
   }
 }

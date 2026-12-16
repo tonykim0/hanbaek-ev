@@ -68,29 +68,6 @@ export function KwSumText({ sum }: { sum: KwSum }) {
 }
 
 /**
- * 파이프라인 잠재물량 한 줄 — 보드 화면 셋의 머리(2026-12-14 사용자 「지금 파이프라인에 있는 총 잠재물량 (kW) 도 표시해줘」). 진행 중인 현장
- * (끝 칸 셋 빼고 — 실사 · 계약 · 시공 보드 전부)의 용량 합이고 셈은 lib/solar/pipeline pipelineOf 한 곳이다. 협력사에게는 그가 보는 현장만의 합이다.
- * 용량을 안 적은 현장은 합에 넣지 않고 「용량 미정 N곳」으로 따로 적는다(노랑 — 넣어야 하는데 안 넣은 값, 화면 규칙 10).
- */
-export function PipelineStat({ sum }: { sum: KwSum }) {
-  return (
-    <p className="text-small font-semibold text-slate-500">
-      파이프라인 잠재물량 <b className="text-lead font-black tabular-nums text-slate-900">{kwLabel(sum.kw)}</b>
-      <span aria-hidden> · </span>
-      진행 중 <span className="tabular-nums">{sum.count}</span>곳
-      {sum.unknown > 0 && (
-        <>
-          <span aria-hidden> · </span>
-          <span className="font-bold text-amber-700">
-            용량 미정 <span className="tabular-nums">{sum.unknown}</span>곳
-          </span>
-        </>
-      )}
-    </p>
-  );
-}
-
-/**
  * 접힌 구간의 요약 — 값 몇 개를 「 · 」로 잇고, 걸리는 체크리스트 답을 꼬리표로 단다(Fold summary · 2026-12-10). 빈 값은 건너뛴다.
  * 접힌 동안에는 이 줄이 그 값들의 하나뿐인 자리다(펼치면 구역의 몸이 대신 선다).
  */

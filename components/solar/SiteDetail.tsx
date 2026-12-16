@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Btn, Confirm, Empty, PANEL, SectionHead, TEXT } from '@/components/ui';
 import { dayOf } from '@/lib/date';
-import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
+import { BOARD_HREF, BOARD_LABEL, boardOf, doneOf, isHeld, SALES_STAGES, stageOf, turnAnchorOf, turnOf } from '@/lib/solar/progress';
 import { flagsOf } from '@/lib/solar/checklist';
 import type { SiteNote, SolarSite } from '@/lib/solar/sites';
 import { NoteThread } from '@/components/NoteThread';
@@ -17,6 +17,7 @@ import { jumpToRow } from './jump';
 import { FoldSummary, StageBadge, whoOf } from './progress-bits';
 import ReviewSnapshot, { ReviewLink } from './ReviewSnapshot';
 import SiteChecklist from './SiteChecklist';
+import SiteHold from './SiteHold';
 import SiteProgress, { type ProgressCan } from './SiteProgress';
 
 /**
@@ -37,6 +38,8 @@ import SiteProgress, { type ProgressCan } from './SiteProgress';
  * 않는다 — 현장 하나에 한 줄기. 입력칸은 한 줄로 접혀 있다가 누르면 펴진다(compact — 글이 없는 현장에서도 판이 190px 이라 할 일이 그만큼 밀렸다).
  * ★상담 메모 · 상담 첨부파일도 여기다★(2026-12-11 사용자 「상담메모는 없어도될거같고 첨부파일 넣는것도 진행현황 및 메모에」 — ①에 따로 있던 두 칸은
  * 걷었다 · migrations/0154 가 있던 것을 현장마다 첫 글로 옮겼다): 접수 때의 메모가 첫 글이 되고, 파일은 글에 붙인다(NoteThread attach).
+ * ★보류★(2026-12-16 · ./SiteHold) — 영업 중 칸에서 담당 협력사 · 한백 관리자가 머리말 줄 끝의 「보류」로 건다. 보류 중이면 머리말 밑에 재접촉일 ·
+ * 사유 줄이 서고 거기서 고치고 「다시 진행」한다. 보류는 칸이 아니다 — 단계 배지는 그대로다.
  */
 export default function SiteDetail({
   site,
@@ -75,6 +78,7 @@ export default function SiteDetail({
 }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
+  const [holding, setHolding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stage = stageOf(site);
@@ -82,6 +86,9 @@ export default function SiteDetail({
   const turn = turnOf(site);
   const at = turnAnchorOf(site);
   const done = doneOf(site);
+  const held = isHeld(site);
+  // 보류를 걸 수 있는 자리 — 영업 중 칸 · 손이 있는 사람 · 아직 안 걸림(걸린 뒤의 고치기 · 풀기는 보류 줄에서)
+  const holdable = can.hold && !held && SALES_STAGES.includes(stage);
 
   async function remove() {
     setBusy(true);
@@ -117,12 +124,19 @@ export default function SiteDetail({
         <span className={`${TEXT.meta} tabular-nums`}>
           {site.id} · {dayOf(new Date(site.createdAt))} 접수 · {createdByName}
         </span>
-        {/* 지우기는 반대쪽 끝 — 자주 누르는 것과 붙여 두지 않는다(규칙 8). 여는 자리는 글자, 확정만 빨강(규칙 12) */}
-        {canRemove && (
-          <span className="ml-auto">
-            <Btn kind="undo" onClick={() => setAsking(true)}>
-              현장 지우기
-            </Btn>
+        {/* 보류 · 지우기는 반대쪽 끝 — 자주 누르는 것과 붙여 두지 않는다(규칙 8). 여는 자리는 글자, 확정만 빨강(규칙 12) */}
+        {(holdable || canRemove) && (
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            {holdable && (
+              <Btn kind="quiet" disabled={holding} onClick={() => setHolding(true)}>
+                보류
+              </Btn>
+            )}
+            {canRemove && (
+              <Btn kind="undo" onClick={() => setAsking(true)}>
+                현장 지우기
+              </Btn>
+            )}
           </span>
         )}
       </div>
@@ -143,6 +157,8 @@ export default function SiteDetail({
           </a>
         </p>
       )}
+
+      <SiteHold site={site} held={held} canHold={can.hold} open={holding} onClose={() => setHolding(false)} />
 
       <div className="mt-4">
         <SiteFacts site={site} canEdit={canEdit} orgs={orgs} />
