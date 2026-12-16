@@ -17,7 +17,7 @@ import ParcelBar from './ParcelBar';
 import QuickAdd, { AddedLink, type Added } from './QuickAdd';
 import SiteMap from './SiteMap';
 import { FLAGGED, LEVEL_TONE, PANEL, StatusPill, TEXT } from './ui';
-import { useGroundBoxes } from './useGroundBoxes';
+import { useGroundZones } from './useGroundZones';
 import { useRoofPlan } from './useRoofPlan';
 
 /** 판정 밑 한 줄의 머리 — 판정을 정한 항목이 무엇을 뜻하나 */
@@ -64,17 +64,17 @@ export default function ReportView({
 }) {
   // 지붕형은 지도에서 고른 지붕의 패널 장수가 용량이다 — 고를 때마다 용량·계통·허가·종합 판정을 다시 센다
   const plan = useRoofPlan(report.mode === 'roof' ? report.map : null);
-  // 지상형은 지도에 그려 확정한 네모의 넓이가 용량이다 — 네모가 없으면 필지 면적으로 센다
-  const ground = useGroundBoxes(report.mode === 'ground' && report.map ? report.map.point.lat : null);
+  // 지상형은 지도에 그려 확정한 구역의 넓이가 용량이다 — 구역이 없으면 필지 면적으로 센다
+  const ground = useGroundZones(report.mode === 'ground' && report.map ? report.map.point.lat : null);
   const byLayout = plan?.basis === 'layout';
-  const boxCount = ground?.boxes.length ?? 0;
-  const boxesArea = ground?.area ?? 0;
+  const zoneCount = ground?.zones.length ?? 0;
+  const zonesArea = ground?.area ?? 0;
   const carport = ground?.use === 'carport';
-  const boxPanels = ground?.count ?? 0;
-  const byBoxes = boxCount > 0;
+  const zonePanels = ground?.count ?? 0;
+  const byZones = zoneCount > 0;
   const capacityKw = byLayout
     ? Math.round(plan.kw * 10) / 10
-    : byBoxes
+    : byZones
       ? (ground?.capacityKw ?? 0)
       : (report.estimate?.capacityKw ?? null);
   const estimate = useMemo(
@@ -89,30 +89,30 @@ export default function ReportView({
             }, 지붕 가장자리 ${LAYOUT.setbackM}m · 채광창·설비는 모름`,
             usableArea: plan.area,
           })
-        : byBoxes
+        : byZones
           ? estimateCapacity({
               capacityKw: capacityKw ?? 0,
               capacityNote: carport
-                ? `주차장 캐노피 — 설치면적 ${boxCount}곳(${Math.round(boxesArea).toLocaleString()}㎡)을 캐노피 지붕으로 보고 ${MODULE.watt}W 모듈 ${boxPanels.toLocaleString()}장을 빈틈없이(낮은 경사 한 면이라 줄 간격 없음) · 주차면 1면(2.5 × 5m)에 약 ${(((capacityKw ?? 0) / Math.max(boxesArea, 1)) * 12.5).toFixed(1)}kW`
-                : `땅에 세움 — 설치면적 ${boxCount}곳 · 넓이 합 ${Math.round(boxesArea).toLocaleString()}㎡ · 땅 ${AREA_PER_KW.ground}㎡ 당 1kW`,
-              usableArea: boxesArea,
+                ? `주차장 캐노피 — 설치면적 ${zoneCount}곳(${Math.round(zonesArea).toLocaleString()}㎡)을 캐노피 지붕으로 보고 ${MODULE.watt}W 모듈 ${zonePanels.toLocaleString()}장을 빈틈없이(낮은 경사 한 면이라 줄 간격 없음) · 주차면 1면(2.5 × 5m)에 약 ${(((capacityKw ?? 0) / Math.max(zonesArea, 1)) * 12.5).toFixed(1)}kW`
+                : `땅에 세움 — 설치면적 ${zoneCount}곳 · 넓이 합 ${Math.round(zonesArea).toLocaleString()}㎡ · 땅 ${AREA_PER_KW.ground}㎡ 당 1kW`,
+              usableArea: zonesArea,
             })
           : report.estimate,
-    [byLayout, byBoxes, capacityKw, plan?.count, plan?.style, plan?.area, boxCount, boxesArea, carport, boxPanels, report],
+    [byLayout, byZones, capacityKw, plan?.count, plan?.style, plan?.area, zoneCount, zonesArea, carport, zonePanels, report],
   );
   const { checks, verdict, grid } = useMemo(
     () =>
-      byLayout || byBoxes
-        ? withCapacity(report, capacityKw, byBoxes ? { m2: boxesArea, basis: `설치면적 ${boxCount}곳` } : undefined)
+      byLayout || byZones
+        ? withCapacity(report, capacityKw, byZones ? { m2: zonesArea, basis: `설치면적 ${zoneCount}곳` } : undefined)
         : report,
-    [byLayout, byBoxes, capacityKw, boxesArea, boxCount, report],
+    [byLayout, byZones, capacityKw, zonesArea, zoneCount, report],
   );
   const basis = byLayout
     ? `AI 지붕 배치 · 패널 ${plan.count.toLocaleString()}장`
-    : byBoxes
+    : byZones
       ? carport
-        ? `주차장 캐노피 · 설치면적 ${boxCount}곳 · 패널 ${boxPanels.toLocaleString()}장`
-        : `땅에 세움 · 설치면적 ${boxCount}곳 · ${Math.round(boxesArea).toLocaleString()}㎡`
+        ? `주차장 캐노피 · 설치면적 ${zoneCount}곳 · 패널 ${zonePanels.toLocaleString()}장`
+        : `땅에 세움 · 설치면적 ${zoneCount}곳 · ${Math.round(zonesArea).toLocaleString()}㎡`
       : report.mode === 'roof'
         ? roofBasisOf(report.roofArea) // 대장을 못 받았으면 「건축물대장 못 받음 — 건물 윤곽 기준」(2026-12-07)
         : '땅 면적 기준';

@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Btn, Err, Note, SectionHead } from '@/components/ui';
 import { MODULE, TILT_DEG } from '@/lib/solar/assumptions';
-import { boxArea, boxCorners, type GroundUse } from '@/lib/solar/boxes';
+import { zoneArea, zoneCenter, zoneCorner, type GroundUse } from '@/lib/solar/ground-zones';
 import type { LngLat, PolygonCoords } from '@/lib/solar/geo';
 import type { SiteMap as SiteMapData } from '@/lib/solar/types';
-import { createBoxEditor, PILL_CSS, removeEl, type BoxEditor, type EditorState } from './boxEditor';
 import { latLngOf, loadKakao, type KakaoMaps, type KMap, type Listener, type PolygonShape, type Shape } from './kakao';
 import { PANEL, Segmented, TEXT } from './ui';
-import type { GroundPlan, SizedBox } from './useGroundBoxes';
+import type { GroundPlan, SizedZone } from './useGroundZones';
+import { createZoneEditor, PILL_CSS, REMOVE_ANCHOR, removeEl, type EditorState, type ZoneEditor } from './zoneEditor';
 import { useRoofTrace, type RoofPlan, type TraceResult } from './useRoofPlan';
 
 const STYLE = {
@@ -19,10 +19,10 @@ const STYLE = {
   /** 안 고른 지붕 — 누르면 고른다 */
   roofOff: { strokeColor: '#ffffff', strokeWeight: 2, strokeOpacity: 0.9, strokeStyle: 'shortdash', fillColor: '#ffffff', fillOpacity: 0.12, zIndex: 2 },
   house: { strokeColor: '#f43f5e', strokeWeight: 2, strokeOpacity: 1, fillColor: '#f43f5e', fillOpacity: 0.45, zIndex: 2 },
-  /** 지상형 설치 영역 — 네모 · 고른 네모 · 그리는 중 미리보기 */
-  box: { strokeColor: '#2563eb', strokeWeight: 2, strokeOpacity: 1, strokeStyle: 'solid', fillColor: '#3b82f6', fillOpacity: 0.25, zIndex: 3 },
-  boxOn: { strokeColor: '#1d4ed8', strokeWeight: 3, strokeOpacity: 1, strokeStyle: 'solid', fillColor: '#3b82f6', fillOpacity: 0.35, zIndex: 3 },
-  boxDraft: { strokeColor: '#facc15', strokeWeight: 2, strokeOpacity: 1, strokeStyle: 'shortdash', fillColor: '#facc15', fillOpacity: 0.15, zIndex: 4 },
+  /** 지상형 설치 영역 — 구역 · 고른 구역 · 그리는 중 미리보기 */
+  zone: { strokeColor: '#2563eb', strokeWeight: 2, strokeOpacity: 1, strokeStyle: 'solid', fillColor: '#3b82f6', fillOpacity: 0.25, zIndex: 3 },
+  zoneOn: { strokeColor: '#1d4ed8', strokeWeight: 3, strokeOpacity: 1, strokeStyle: 'solid', fillColor: '#3b82f6', fillOpacity: 0.35, zIndex: 3 },
+  zoneDraft: { strokeColor: '#facc15', strokeWeight: 2, strokeOpacity: 1, strokeStyle: 'shortdash', fillColor: '#facc15', fillOpacity: 0.15, zIndex: 4 },
   /** 못 까는 곳(AI 가 본 채광창·설비·정원) — 누르면 지운다 */
   cut: { strokeColor: '#ef4444', strokeWeight: 2, strokeOpacity: 1, strokeStyle: 'shortdash', fillColor: '#ef4444', fillOpacity: 0.25, zIndex: 3 },
 } as const;
@@ -51,7 +51,7 @@ export default function SiteMap({
   data: SiteMapData;
   appKey: string | null;
   plan: RoofPlan | null;
-  /** 지상형 — 그린 네모(설치 영역) */
+  /** 지상형 — 그린 구역(설치 영역) */
   ground: GroundPlan | null;
   /** AI 지붕 따기에 보낼 필지번호 — 한 부지로 묶었으면 쉼표로 이은 열쇠(lib/solar/parcels traceKeyOf) */
   pnu: string | null;
@@ -80,12 +80,12 @@ export default function SiteMap({
   const [ready, setReady] = useState(false);
   const groundRef = useRef(ground);
   groundRef.current = ground;
-  /** 고치는 중인 네모 — 편집기가 쥐고 있다. 그 상태(네모들 · 그리는 단계 · 고른 것)가 확정 단추와 안내에 보인다 */
-  const editorRef = useRef<BoxEditor | null>(null);
-  const [draft, setDraft] = useState<EditorState>({ boxes: [], drawing: false, selected: null });
-  const nextBox = useRef(0);
+  /** 고치는 중인 구역 — 편집기가 쥐고 있다. 그 상태(구역들 · 그리는 점 · 고른 것)가 확정 단추와 안내에 보인다 */
+  const editorRef = useRef<ZoneEditor | null>(null);
+  const [draft, setDraft] = useState<EditorState>({ zones: [], drawing: false, points: 0, blocker: null, selected: null });
+  const nextZone = useRef(0);
   const editing = ground?.editing ?? false;
-  const boxes = ground?.boxes;
+  const zones = ground?.zones;
   // 지붕 목록·고른 것·배치는 각자 메모된 값이라, 부모가 다시 그려져도(검색창 입력) 지도를 다시 칠하지 않는다
   const roofs = plan?.roofs;
   const cuts = plan?.cuts;
@@ -184,28 +184,27 @@ export default function SiteMap({
   }, [ready, cuts]);
 
   /*
-   * ---------------- 지상형 네모 고치기 — 편집기(boxEditor): 그리기 · 고르기 · 크기 · 회전 · 이동 · 지우기. 확정한 네모를
-   * 다시 넣어 고치게 하고, 하나도 없으면 바로 그리기로 들어간다. 확정하면 편집기의 네모를 GroundPlan 에 넘기고 걷는다.
+   * ---------------- 지상형 설치면적 고치기 — 편집기(zoneEditor): 점 찍어 그리기 · 고르기 · 꼭짓점 끌기 · 이동 · 지우기. 확정한
+   * 구역을 다시 넣어 고치게 하고, 하나도 없으면 바로 그리기로 들어간다. 확정하면 편집기의 구역을 GroundPlan 에 넘기고 걷는다.
    */
   useEffect(() => {
     const m = live.current;
     if (!m || !editing || !el.current) return;
-    const now = groundRef.current?.boxes ?? [];
-    const editor = createBoxEditor({
+    const now = groundRef.current?.zones ?? [];
+    const editor = createZoneEditor({
       maps: m.maps,
       map: m.map,
       container: el.current,
-      initial: now.map(({ id, center, w, h, angle }) => ({ id, center, w, h, angle })),
-      angle: now.at(-1)?.angle ?? 0,
-      style: STYLE.box,
-      selectedStyle: STYLE.boxOn,
-      previewStyle: STYLE.boxDraft,
-      text: (b) => `${Math.round(boxArea(b)).toLocaleString()}㎡`,
-      newId: () => `g${nextBox.current++}`,
+      initial: now.map(({ id, ring }) => ({ id, ring })),
+      style: STYLE.zone,
+      selectedStyle: STYLE.zoneOn,
+      previewStyle: STYLE.zoneDraft,
+      text: (z) => `${Math.round(zoneArea(z)).toLocaleString()}㎡`,
+      newId: () => `g${nextZone.current++}`,
       onChange: setDraft,
     });
     if (!now.length) editor.startDraw();
-    else setDraft({ boxes: editor.boxes(), drawing: false, selected: null });
+    else setDraft({ zones: editor.zones(), drawing: false, points: 0, blocker: null, selected: null });
     editorRef.current = editor;
     return () => {
       editor.destroy();
@@ -213,30 +212,28 @@ export default function SiteMap({
     };
   }, [ready, editing]);
 
-  /* ---------------- 지상형 확정한 네모 — 파란 면 · 가운데 넓이·용량 · 오른쪽 위 모서리의 × (누르면 그 네모만 지운다) */
+  /* ---------------- 지상형 확정한 구역 — 파란 면 · 가운데 넓이·용량 · 오른쪽 위 꼭짓점의 × (누르면 그 구역만 지운다) */
   useEffect(() => {
     const m = live.current;
-    if (!m || !boxes || editing) return;
+    if (!m || !zones || editing) return;
     const at = latLngOf(m.maps);
     const shapes: Shape[] = [];
-    for (const b of boxes) {
-      const c = boxCorners(b);
-      shapes.push(new m.maps.Polygon({ map: m.map, path: c.map(at), ...STYLE.box }));
-      shapes.push(new m.maps.CustomOverlay({ map: m.map, position: at(b.center), content: boxLabel(b), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
+    for (const z of zones) {
+      shapes.push(new m.maps.Polygon({ map: m.map, path: z.ring.map(at), ...STYLE.zone }));
+      shapes.push(new m.maps.CustomOverlay({ map: m.map, position: at(zoneCenter(z)), content: zoneLabel(z), xAnchor: 0.5, yAnchor: 0.5, zIndex: 6 }));
       shapes.push(
         new m.maps.CustomOverlay({
           map: m.map,
-          position: at(c[2]),
-          content: removeEl(() => groundRef.current?.remove(b.id)),
-          xAnchor: 0.5,
-          yAnchor: 0.5,
+          position: at(zoneCorner(z)),
+          content: removeEl(() => groundRef.current?.remove(z.id)),
+          ...REMOVE_ANCHOR,
           zIndex: 7,
           clickable: true,
         }),
       );
     }
     return () => shapes.forEach((sh) => sh.setMap(null));
-  }, [ready, boxes, editing]);
+  }, [ready, zones, editing]);
 
   /*
    * ---------------- 패널 — 지도 화면 위에 투명한 캔버스 한 장을 겹쳐 그린다. 장수가 수만 장이라 카카오 도형으로는
@@ -244,7 +241,7 @@ export default function SiteMap({
    * 움직이고 확대할 때마다 한 프레임에 한 번 다시 그린다. 캔버스는 눌림을 받지 않아 밑의 지붕을 누를 수 있다.
    */
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // 지붕형의 고른 지붕 배치만 — 지상형 네모에는 패널을 그리지 않는다: 캔버스가 지도 표시 위에 깔려 네모 가운데의
+  // 지붕형의 고른 지붕 배치만 — 지상형 구역에는 패널을 그리지 않는다: 캔버스가 지도 표시 위에 깔려 구역 가운데의
   // 넓이·용량과 × 를 덮었다. 캐노피 장수는 결과 판에 있다
   const quads = useMemo(() => panels ?? [...(layouts?.values() ?? [])].flatMap((l) => l.quads), [panels, layouts]);
   useEffect(() => {
@@ -332,18 +329,18 @@ export default function SiteMap({
       AI로 패널배치하기
     </Btn>
   );
-  const addBox = () => editorRef.current?.startDraw();
-  const confirmBoxes = () => {
+  const addZone = () => editorRef.current?.startDraw();
+  const confirmZones = () => {
     const editor = editorRef.current;
-    if (editor && ground) ground.confirm(editor.boxes());
+    if (editor && ground) ground.confirm(editor.zones());
   };
-  const draftArea = draft.boxes.reduce((sum, b) => sum + boxArea(b), 0);
+  const draftArea = draft.zones.reduce((sum, z) => sum + zoneArea(z), 0);
   // 고치는 동안 지도 아래 한 줄 — 지금 할 일 하나만
   const editHint = draft.drawing
-    ? '누른 채로 끌어서 설치면적을 그리세요'
+    ? '설치면적의 모서리를 차례로 누르고, 두 번 누르거나 Enter 로 끝냅니다'
     : draft.selected
-      ? '모서리 □ 크기 · 위 ↻ 회전 · 가운데 글자를 끌면 이동'
-      : '설치면적을 누르면 크기 · 회전 손잡이가 나옵니다';
+      ? '꼭짓점 □ 를 끌면 모양 · 가운데 글자를 끌면 이동'
+      : '설치면적을 누르면 꼭짓점 손잡이가 나옵니다';
   const swatch = (cls: string, text: string) => (
     <span className="inline-flex items-center gap-1">
       <span className={`inline-block h-2.5 w-2.5 rounded-sm ${cls}`} /> {text}
@@ -382,21 +379,31 @@ export default function SiteMap({
           ground && (
             <div className="absolute left-2 top-2 z-10 flex flex-wrap gap-1">
               {/* 지상형 — 설치면적은 지도에 그리는 일이라 지도 위에 둔다 */}
-              {editing ? (
+              {/* 그리는 동안은 그 그리기를 끝내거나 버리는 둘만 — 두 번 누르기 · Enter 를 못 쓰는 손(폰)도 끝낼 수 있게 */}
+              {editing && draft.drawing ? (
                 <>
-                  <Btn size="sm" kind="side" onClick={addBox}>
+                  <Btn size="sm" onClick={() => editorRef.current?.finishDraw()} disabled={!!draft.blocker} className="tabular-nums">
+                    {draft.blocker ? `${draft.blocker} — 완료 불가` : `그리기 완료 · 꼭짓점 ${draft.points}개`}
+                  </Btn>
+                  <Btn size="sm" kind="side" onClick={() => editorRef.current?.cancelDraw()}>
+                    그리기 취소
+                  </Btn>
+                </>
+              ) : editing ? (
+                <>
+                  <Btn size="sm" kind="side" onClick={addZone}>
                     면적 추가
                   </Btn>
-                  <Btn size="sm" onClick={confirmBoxes} className="tabular-nums">
-                    확정 · {draft.boxes.length}곳 {Math.round(draftArea).toLocaleString()}㎡
+                  <Btn size="sm" onClick={confirmZones} className="tabular-nums">
+                    확정 · {draft.zones.length}곳 {Math.round(draftArea).toLocaleString()}㎡
                   </Btn>
                   <Btn size="sm" kind="side" onClick={ground.cancel}>
                     취소
                   </Btn>
                 </>
               ) : (
-                <Btn size="sm" kind={ground.boxes.length ? 'side' : 'do'} onClick={ground.startEdit}>
-                  {ground.boxes.length ? '설치면적 수정' : '설치면적 설정'}
+                <Btn size="sm" kind={ground.zones.length ? 'side' : 'do'} onClick={ground.startEdit}>
+                  {ground.zones.length ? '설치면적 수정' : '설치면적 설정'}
                 </Btn>
               )}
             </div>
@@ -405,7 +412,7 @@ export default function SiteMap({
         {/* 패널이 깔려 있으면 — 패널을 누르면 그 지붕 패널이 빠진다는 것을 지도 위에(한백 지시). 누름은 밑의 지도로 간다.
             아래쪽 가운데 — 위는 단추·확대, 왼쪽 아래는 카카오 축척 */}
         {ready && !error && plan && plan.count > 0 && <MapHint text="패널을 누르면 그 지붕 패널이 사라집니다" />}
-        {/* 네모는 파워포인트처럼 누른 채 끌어서 그린다 — 그리는 동안은 지도가 안 끌린다 */}
+        {/* 설치면적은 모서리를 차례로 눌러 그린다 — 찍는 사이에 지도를 끌어 옮길 수 있다 */}
         {ready && !error && editing && <MapHint text={editHint} />}
       </div>
       {/* 지도 밑 — 고른 지붕·배치 방식 · 범례 · AI 결과. 장수·용량은 결과 판에만 둔다 */}
@@ -417,7 +424,7 @@ export default function SiteMap({
           {plan && plan.roofs.length > 0 && swatch('bg-blue-900', '패널')}
           {plan && plan.roofs.length > plan.selected.size && swatch('bg-white ring-1 ring-slate-400', '패널 없는 지붕 — 누르면 깔림')}
           {plan && plan.cuts.length > 0 && swatch('bg-red-500/40 ring-1 ring-red-500', '못 까는 곳 — 누르면 지움')}
-          {ground && ground.boxes.length > 0 && swatch('bg-blue-500/30 ring-1 ring-blue-600', '설치면적 — ×로 지움')}
+          {ground && ground.zones.length > 0 && swatch('bg-blue-500/30 ring-1 ring-blue-600', '설치면적 — ×로 지움')}
           {data.houses.length > 0 && swatch('bg-rose-500/60 ring-1 ring-rose-500', '200m 안 주택')}
         </p>
         {ai.msg && (ai.error ? <Err className="block">{ai.msg}</Err> : <p className={TEXT.body}>{ai.msg}</p>)}
@@ -453,12 +460,12 @@ function PlanBar({ plan }: { plan: RoofPlan }) {
   );
 }
 
-/** 지상형 지도 밑 한 줄 — 그린 네모 수 · 설치 방식(주차장 캐노피 · 땅에 세움) */
+/** 지상형 지도 밑 한 줄 — 그린 구역 수 · 설치 방식(주차장 캐노피 · 땅에 세움) */
 function GroundBar({ ground, editing }: { ground: GroundPlan; editing: boolean }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       {/* 고치는 동안의 개수는 확정 단추에 있다 — 여기는 확정한 것만 */}
-      <p className={`${TEXT.body} tabular-nums`}>{editing ? '설치면적 수정 중' : `설치면적 ${ground.boxes.length}곳`}</p>
+      <p className={`${TEXT.body} tabular-nums`}>{editing ? '설치면적 수정 중' : `설치면적 ${ground.zones.length}곳`}</p>
       <Segmented<GroundUse>
         value={ground.use}
         onChange={ground.setUse}
@@ -509,10 +516,10 @@ function MapHint({ text }: { text: string }) {
   );
 }
 
-/** 확정한 네모 가운데 — 넓이 · 예상 용량 */
-function boxLabel(b: SizedBox): HTMLElement {
+/** 확정한 구역 가운데 — 넓이 · 예상 용량 */
+function zoneLabel(z: SizedZone): HTMLElement {
   const div = document.createElement('div');
-  div.textContent = `${Math.round(b.area).toLocaleString()}㎡ · ${b.kw.toLocaleString()}kW`;
+  div.textContent = `${Math.round(z.area).toLocaleString()}㎡ · ${z.kw.toLocaleString()}kW`;
   div.style.cssText = PILL_CSS;
   return div;
 }
