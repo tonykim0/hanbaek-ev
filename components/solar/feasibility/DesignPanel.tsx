@@ -41,7 +41,10 @@ export interface InstallInfo {
   /** 옥상만 — AI 가 찾은 지붕 */
   roof: null | {
     found: number;
+    /** 까는 AI 지붕 — 고른 것 중 그린 지붕이 대신하지 않은 것 */
     on: number;
+    /** 그린 지붕이 대신한 AI 지붕(절반 넘게 덮임 — lib/solar-map/roof-layout roofPlanOf) */
+    replaced: number;
     obstacles: number;
     style: LayoutStyle;
     /** 모듈 방위(건물 변을 따른다) */
@@ -100,7 +103,13 @@ function InstallBlock({ info, siteArea, hasSite }: { info: InstallInfo; siteArea
           rows={[
             [
               'AI 지붕',
-              roof.busy ? '찾는 중…' : roof.state === 'done' || roof.state === 'stale' ? `${fmt(roof.found)}곳 중 ${fmt(roof.on)}곳 · 못 까는 곳 ${fmt(roof.obstacles)}곳` : <Empty key="ai" kind="miss" label="찾기 전" />,
+              roof.busy ? (
+                '찾는 중…'
+              ) : roof.state === 'done' || roof.state === 'stale' ? (
+                `${fmt(roof.found)}곳 중 ${fmt(roof.on)}곳${roof.replaced ? ` · 그린 지붕이 대신 ${fmt(roof.replaced)}곳` : ''} · 못 까는 곳 ${fmt(roof.obstacles)}곳`
+              ) : (
+                <Empty key="ai" kind="miss" label="찾기 전" />
+              ),
             ],
             [
               <span key="k" className="inline-flex items-center gap-1.5">

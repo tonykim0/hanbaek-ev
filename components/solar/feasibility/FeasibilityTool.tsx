@@ -45,8 +45,8 @@ import { centroidOf, areaOf, type PolygonCoords } from '@/lib/solar/geo';
 import { traceKeyOf } from '@/lib/solar/parcels';
 import type { Mode, Suggestion } from '@/lib/solar/types';
 import { fetchRoofTrace, SKIP_KINDS } from '@/components/solar/useRoofPlan';
-import { closeRing, groundArea, ringGeometry, type DrawnRing } from '@/lib/solar-map/install-area';
-import { computeRoofLayout, roofStyleOf } from '@/lib/solar-map/roof-layout';
+import { builtShare, closeRing, groundArea, ringGeometry, ROOF_SITE_SHARE, type DrawnRing } from '@/lib/solar-map/install-area';
+import { computeRoofLayout, roofPlanOf, roofStyleOf } from '@/lib/solar-map/roof-layout';
 import CostPanel, { loadPreset } from './CostPanel';
 import DesignPanel, { type InstallInfo } from './DesignPanel';
 import { Block } from './fields';
@@ -66,7 +66,7 @@ import {
   type MapLayers,
   type MapMode,
 } from './layers';
-import { LayerLegend, MapSwitch, ToolBar, type MapShow } from './MapTools';
+import { LayerLegend, MapSwitch, ToolBar, ToolHint, type MapShow } from './MapTools';
 import Report from './Report';
 import RevenuePanel from './RevenuePanel';
 import SunBar from './SunBar';
@@ -101,14 +101,16 @@ const TABS: { key: Tab; step: number; label: string }[] = [
   { key: 'invest', step: 5, label: '투자' },
 ];
 /**
- * 지도와 오른쪽 판의 폭 — 판은 바깥 폭의 58%(26rem ~ 52rem), 지도는 나머지(2026-12-15 사용자 「사업성 검토에서 지도 사이즈를 좀 줄여도
- * 될거같아 지금은 너무 커보여. 차라리 오른쪽 설정값 너비를 넓혀줘」 — 그전에는 용량 · 수익 탭의 판이 26rem 이고 지도가 화면 높이를 다 썼다).
- * ★탭마다 폭을 바꾸지 않는다★ — 비용 · 투자 탭에서만 판을 넓히니 탭을 옮길 때마다 지도가 줄었다 늘었다 했다. 넓은 화면에서 판이 52rem 에
- * 닿으면 남는 폭은 지도가 받는다. 58% 는 비용 · 투자의 표가 1,366 폭부터 가로로 밀리지 않는 폭이다(그보다 좁으면 표 안에서 민다).
+ * 지도와 오른쪽 판의 폭 — 판은 바깥 폭의 43%(26rem ~ 40rem), 지도는 나머지. 두 번 오갔다: 처음엔 판이 26rem 이고 지도가 화면 높이를 다 써
+ * 「지도 사이즈를 좀 줄여도 될거같아 지금은 너무 커보여. 차라리 오른쪽 설정값 너비를 넓혀줘」(2026-12-15) → 판을 58%(~52rem)로 넓히니 노트북
+ * 폭(1,440 · 1,512)에서 지도가 486 · 516px 로 줄어 「지도사진이 너무 작아진거같네」(12-16). 43% 면 그 폭에서 지도가 670 · 710px 남짓이다.
+ * ★탭마다 폭을 바꾸지 않는다★ — 비용 · 투자 탭에서만 판을 넓히니 탭을 옮길 때마다 지도가 줄었다 늘었다 했다. 40rem 은 비용 표(약 630px)가
+ * 다 들어가는 폭이라 넓은 화면(1,728 넘게)에서는 표가 그대로 서고, 그보다 좁으면 표가 제 칸 안에서 가로로 민다(CostPanel ItemTable). 판이 40rem 에
+ * 닿으면 남는 폭은 지도가 받는다.
  * ★두 칸은 xl(1,280)부터다★ — 그보다 좁으면 지도 위 · 판 아래로 쌓는다. 1,024 에서 나란히 두면 지도가 300px 남짓이고(그전 비용 · 투자 탭은
  * 판의 최소 폭에 밀려 지도가 100px 밑까지 줄었다) 판의 표도 안에서 밀렸다. Tailwind 는 글을 통째로 읽으므로 클래스 이름을 잘라 짓지 않는다.
  */
-const SPLIT = 'xl:grid-cols-[minmax(0,1fr)_clamp(26rem,58%,52rem)]';
+const SPLIT = 'xl:grid-cols-[minmax(0,1fr)_clamp(26rem,43%,40rem)]';
 
 /** 입력칸에서 친 키는 지도 그리기로 받지 않는다(단가 칸의 Enter 가 그리기를 끝내지 않게) */
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -137,7 +139,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const [annualFailed, setAnnualFailed] = useState(false);
   const [view3d, setView3d] = useState(false);
   const [basemap, setBasemap] = useState<'satellite' | 'map'>('satellite');
-  const [show, setShow] = useState<MapShow>({ shadows: true, slope: false, buildings: true, samples: true });
+  // 음영점은 처음에 끈다 — 모듈 하나에 점 하나꼴로 노랗게 덮여 깐 모듈 · 그린 구역의 테두리가 안 보였다(2026-12-15 · 음영 손실은 판에 그대로 선다)
+  const [show, setShow] = useState<MapShow>({ shadows: true, slope: false, buildings: true, samples: false });
   const [flyTo, setFlyTo] = useState<{ lon: number; lat: number; zoom: number; key: number } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('design');
@@ -153,6 +156,13 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const traceRun = useRef(0);
   /** 지붕 높이를 건물 자료에서 읽어 넣은 AI 결과 — 한 번만(그 뒤 고친 값을 덮지 않는다) */
   const heightFor = useRef<string | null>(null);
+  /**
+   * 찾은 부지의 유형을 둘레 건물을 받은 뒤 한 번 고른다 — 건물이 부지의 20%(ROOF_SITE_SHARE) 넘게 서 있으면 노지 → 옥상. 찾기와 빈 지도에서 처음
+   * 고른 필지만 고르고(필지를 더하고 빼는 것은 같은 부지를 고치는 일), 사람이 고른 유형은 덮지 않는다 — 저절로 고른 옥상만 다음 부지에서 노지로
+   * 되돌린다(autoRoof)
+   */
+  const typePending = useRef(false);
+  const autoRoof = useRef(false);
 
   // 이 브라우저에 저장해 둔 노지 단가 — 서버 그림과 맞추려고 그린 뒤에 읽는다
   useEffect(() => {
@@ -246,13 +256,17 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   }, [boundary, zones, excludes, ctx]);
   const installRings = useMemo(() => (install?.geometry && geo ? geometryToRings(install.geometry, geo.proj) : []), [install, geo]);
 
-  // ── 옥상 — 고른 AI 지붕 + 그린 지붕에 깔고, AI 가 본 설비 · 그린 제외 구역은 뺀다
-  const roofPieces = useMemo(() => {
+  // ── 옥상 — 고른 AI 지붕 + 그린 지붕에 깔고, AI 가 본 설비 · 그린 제외 구역은 뺀다. 그린 지붕이 덮은 AI 지붕은 그린 지붕이 대신한다(roofPlanOf)
+  const roofPlan = useMemo(() => {
     if (!rooftop) return null;
-    const on = liveTrace?.roofs.filter((r) => r.on) ?? [];
-    const pieces = [...on.map((r) => ({ polygons: r.polygons })), ...zones.map((z) => ({ polygons: [[closeRing(z)]] as PolygonCoords[] }))];
-    return pieces.length ? { pieces, style: roofStyleOf(on) } : null;
+    const ai = liveTrace?.roofs ?? [];
+    return roofPlanOf(ai, zones.map((z) => [[closeRing(z)]] as PolygonCoords[]));
   }, [rooftop, liveTrace, zones]);
+  const roofPieces = useMemo(() => {
+    if (!roofPlan?.pieces.length) return null;
+    const used = (liveTrace?.roofs ?? []).filter((r, i) => r.on && !roofPlan.replaced[i]);
+    return { pieces: roofPlan.pieces, style: roofStyleOf(used) };
+  }, [roofPlan, liveTrace]);
   const roofCuts = useMemo(() => [...(liveTrace?.obstacles ?? []), ...excludes.map((e) => [[closeRing(e)]] as PolygonCoords[])], [liveTrace, excludes]);
 
   // ── 배치 · 음영
@@ -389,9 +403,9 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   const siteL = useMemo(() => shapeLayer(site?.feature.geometry), [site]);
   const areaL = useMemo(() => {
     if (!rooftop) return areaLayer(install?.geometry ? [install.geometry] : []);
-    const off = (liveTrace?.roofs ?? []).filter((r) => !r.on).map((r) => multi(r.polygons));
+    const off = (liveTrace?.roofs ?? []).filter((r, i) => !r.on || roofPlan?.replaced[i]).map((r) => multi(r.polygons));
     return areaLayer((roofPieces?.pieces ?? []).map((p) => multi(p.polygons)), off);
-  }, [rooftop, install, liveTrace, roofPieces]);
+  }, [rooftop, install, liveTrace, roofPieces, roofPlan]);
   const cutsL = useMemo(() => cutsLayer(rooftop ? roofCuts.map(multi) : excludes.map(ringGeometry)), [rooftop, roofCuts, excludes]);
   // 경계 이격선(지상) — 옥상은 배치 엔진이 지붕마다 가장자리를 들여 깔아 따로 그리지 않는다
   const insetL = useMemo(() => shapeLayer(boundary && cfg.setback > 0 && !boundary.failed ? boundary.geometry : null), [boundary, cfg.setback]);
@@ -488,9 +502,13 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
         addNote('누른 자리에 AI 가 찾은 지붕 없음 — 놓친 지붕은 「지붕 그리기」');
         return;
       }
+      if (roofPlan?.replaced[i]) {
+        addNote('그린 지붕이 대신한 AI 지붕 — 되살리려면 그린 지붕 「빼기」');
+        return;
+      }
       setTrace((t) => t && { ...t, roofs: t.roofs.map((r, j) => (j === i ? { ...r, on: !r.on } : r)) });
     },
-    [liveTrace, traceBusy, addNote],
+    [liveTrace, traceBusy, roofPlan, addNote],
   );
 
   // 그리기 — 설치 구역(옥상은 놓친 지붕)은 부지가 없으면 그것이 부지가 된다 · 제외 구역은 부지가 있어야. 끝내도 도구는 그대로라 이어 그린다
@@ -524,9 +542,12 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     (ll: [number, number]) => {
       if (drawKindOf(mode)) setDrawPts((p) => [...p, ll]);
       else if (mode === 'roof') toggleRoof(ll);
-      else if (mode === 'parcel') void pickParcel(ll);
+      else if (mode === 'parcel') {
+        if (!site) typePending.current = true;
+        void pickParcel(ll);
+      }
     },
-    [mode, toggleRoof, pickParcel],
+    [mode, site, toggleRoof, pickParcel],
   );
   const onMapDblClick = useCallback(() => {
     if (drawKindOf(mode)) finishDraw();
@@ -543,6 +564,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
   }, [mode, finishDraw]);
 
   const clearSite = useCallback(() => {
+    typePending.current = false;
     setParcels([]);
     setSiteOverride(null);
     setDrawPts([]);
@@ -576,7 +598,9 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     setLastQuery(s.parcel ?? s.road ?? q);
     setFlyTo({ lon: s.lng, lat: s.lat, zoom: 17.5, key: Date.now() });
     clearSite();
-    traceWant.current = cfg.siteType === 'rooftop';
+    typePending.current = true;
+    // 사람이 고른 옥상이면 바로 AI 지붕을 찾는다. 저절로 고른 옥상은 이 부지가 건물 자리인지 본 뒤에(아래 「부지 유형 고르기」) — 노지로 되돌아갈 부지에 AI 를 부르지 않게
+    traceWant.current = cfg.siteType === 'rooftop' && !autoRoof.current;
     await pickParcel([s.lng, s.lat], true);
   }
 
@@ -589,7 +613,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 한 번만
   }, [initialQ]);
 
-  const changeType = (t: SiteType) => {
+  /** 부지 유형을 바꾼다 — 사람이 고를 때(changeType)와 찾은 부지를 보고 저절로 고를 때가 같은 길 */
+  const applyType = (t: SiteType) => {
     setCfg((c) => defaultConfig(t, c.roofHeight));
     setCost(loadPreset(t) ?? defaultCosts(t));
     setDrawPts([]);
@@ -602,6 +627,36 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
       if (traceKey && trace?.key !== traceKey) traceWant.current = true;
     } else if (mode === 'roof') setMode('parcel');
   };
+  const changeType = (t: SiteType) => {
+    typePending.current = false;
+    autoRoof.current = false;
+    applyType(t);
+  };
+
+  // 부지 유형 고르기 — 찾은 부지에 건물이 부지의 20% 넘게 서 있으면 옥상으로 연다(까닭은 lib/solar-map/install-area ROOF_SITE_SHARE). 둘레 건물을
+  // 받은 뒤 한 번. 노지(처음 값)만 옥상으로 바꾸고 · 저절로 고른 옥상만 노지로 되돌린다 — 영농형 · 주차장 · 수상 · 사람이 고른 옥상은 그대로다
+  useEffect(() => {
+    if (!typePending.current || !ctx || !site || !geo || site.source !== 'parcel') return;
+    typePending.current = false;
+    const share = builtShare(site.feature.geometry, ctx.buildings.map((b) => b.geometry as PolygonGeometry), geo.proj);
+    const pct = `건물이 부지의 ${Math.round(share * 100)}%`;
+    if (cfg.siteType === 'ground' && share > ROOF_SITE_SHARE) {
+      autoRoof.current = true;
+      traceWant.current = true;
+      applyType('rooftop');
+      addNote(`${pct} — 옥상으로 봄`);
+    } else if (cfg.siteType === 'rooftop' && autoRoof.current) {
+      if (share > ROOF_SITE_SHARE) {
+        if (traceKey && trace?.key !== traceKey && !traceBusy) void runTrace(traceKey);
+      } else {
+        autoRoof.current = false;
+        applyType('ground');
+        addNote(`${pct} — 노지로 봄`);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 찾은 부지의 둘레 자료(ctx)가 오면 한 번(typePending) — 나머지는 그때의 값을 읽는다
+  }, [ctx, site, geo]);
+
   const set = <K extends keyof DesignConfig>(k: K, v: DesignConfig[K]) => setCfg((c) => ({ ...c, [k]: v }));
   const setF = <K extends keyof FinanceConfig>(k: K, v: FinanceConfig[K]) => setFin((c) => ({ ...c, [k]: v }));
 
@@ -620,7 +675,8 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
     roof: rooftop
       ? {
           found: liveTrace?.roofs.length ?? trace?.roofs.length ?? 0,
-          on: liveTrace?.roofs.filter((r) => r.on).length ?? trace?.roofs.filter((r) => r.on).length ?? 0,
+          on: liveTrace ? liveTrace.roofs.filter((r, i) => r.on && !roofPlan?.replaced[i]).length : (trace?.roofs.filter((r) => r.on).length ?? 0),
+          replaced: liveTrace ? (roofPlan?.replaced.filter(Boolean).length ?? 0) : 0,
           obstacles: liveTrace?.obstacles.length ?? trace?.obstacles.length ?? 0,
           style: roofPieces?.style ?? 'tilted',
           azimuth,
@@ -663,7 +719,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
 
       <div className={`space-y-4 xl:grid xl:items-start xl:gap-4 xl:space-y-0 ${SPLIT}`}>
         <div className="min-w-0 space-y-2 xl:sticky xl:top-[calc(var(--console-top)+1rem)]">
-          {/* 지도의 조작은 하는 일로 셋 — 도구(여기) · 보기(지도 안 왼쪽 위) · 지도에 표시(지도 밑). 까닭은 MapTools 머리 */}
+          {/* 지도의 조작은 하는 일로 셋 — 도구(여기 · 쓰는 법은 지도 밑) · 보기(지도 안 왼쪽 위) · 지도에 표시(지도 밑). 까닭은 MapTools 머리 */}
           <ToolBar
             mode={mode}
             onMode={(m) => {
@@ -671,10 +727,6 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
               setMode(m);
             }}
             rooftop={rooftop}
-            view3d={view3d}
-            drawCount={drawPts.length}
-            onFinishDraw={finishDraw}
-            onClearDraw={() => setDrawPts([])}
           />
           {/* 두 칸일 때 지도는 4:3 — 폭에서 높이가 나온다(화면 높이를 다 쓰던 것이 「너무 커 보인다」였다) · 22rem 밑으로는 안 줄고 낮은 화면에서는
               화면 높이에 걸린다. ★폭은 w-full 로 못 박는다★ — 폭이 auto 면 4:3 이 높이의 최소 · 최대를 폭으로 옮겨, 1,280 에서는 지도가 제 칸보다
@@ -708,6 +760,7 @@ export default function FeasibilityTool({ initialQ }: { initialQ: string }) {
               </p>
             )}
           </div>
+          <ToolHint mode={mode} rooftop={rooftop} view3d={view3d} drawCount={drawPts.length} onFinishDraw={finishDraw} onClearDraw={() => setDrawPts([])} />
           <LayerLegend show={show} onShow={(p) => setShow((s) => ({ ...s, ...p }))} slopeOk={terrainSlope} />
           {geo && sun && <SunBar season={season} minutes={minutes} onSeason={setSeason} onMinutes={setMinutes} sun={sun} instant={instant} />}
         </div>

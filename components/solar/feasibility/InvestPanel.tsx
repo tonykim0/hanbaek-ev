@@ -251,7 +251,7 @@ function CumChart({
   );
 }
 
-/** 연도별 표 — 열이 아홉 · 열이라 칸은 dense(가로 여백 px-2). 판(바깥 폭의 58% — FeasibilityTool SPLIT)이 1,366 폭부터 가로로 밀리지 않는다 */
+/** 연도별 표 — 열이 아홉 · 열이라 칸은 dense(가로 여백 px-2). 판(FeasibilityTool SPLIT — 최대 40rem)이 좁으면 표 안에서 가로로 민다 */
 function YearTable({ res, view }: { res: InvestResult; view: View }) {
   const m = (v: number) => (Math.abs(v) < 0.5e6 ? (v === 0 ? '-' : (v / 1e6).toFixed(1)) : fmt(Math.round(v / 1e6)));
   type Col = { h: string; f: (r: YearRow) => string; money?: boolean; zero?: string };

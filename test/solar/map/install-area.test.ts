@@ -5,11 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { LocalProjection, ringsArea, geometryToRings, type Ring } from '@/lib/solar-map/geo';
 import { defaultConfig, MODULES } from '@/lib/solar-map/layout';
-import { groundArea, type DrawnRing } from '@/lib/solar-map/install-area';
-import { computeRoofLayout, roofStyleOf } from '@/lib/solar-map/roof-layout';
+import { builtShare, groundArea, ROOF_SITE_SHARE, type DrawnRing } from '@/lib/solar-map/install-area';
+import { computeRoofLayout, DRAWN_TAKES_OVER, roofPlanOf, roofStyleOf } from '@/lib/solar-map/roof-layout';
 import type { PolygonGeometry } from '@/lib/solar-map/polygon';
 import { facingAzimuth, layoutRoof } from '@/lib/solar/layout';
-import type { PolygonCoords } from '@/lib/solar/geo';
+import { areaOf, type PolygonCoords } from '@/lib/solar/geo';
 
 const LAT = 36.2;
 const LON = 127.1;
@@ -106,5 +106,72 @@ describe('옥상 — 부지 검토와 같은 배치', () => {
     expect(roofStyleOf([{ area: 100, kind: '기와' }, { area: 50, kind: '금속' }])).toBe('flush');
     expect(roofStyleOf([{ area: 100, kind: '콘크리트' }, { area: 50, kind: '기와' }])).toBe('tilted');
     expect(roofStyleOf([{ area: 40 }])).toBe('tilted');
+  });
+});
+
+describe('찾은 부지가 건물 자리인가 — 옥상으로 열기(2026-12-15)', () => {
+  const site = poly(sq(0, 0, 100, 100));
+
+  it('부지 안 건물(꼭짓점 평균이 안)의 넓이 몫 — 밖이나 걸쳐 나간 건물은 안 센다', () => {
+    expect(builtShare(site, [poly(sq(10, 10, 40, 40))], proj)).toBeCloseTo(0.16, 2);
+    expect(builtShare(site, [poly(sq(10, 10, 40, 40)), poly(sq(300, 300, 50, 50)), poly(sq(80, 80, 60, 60))], proj)).toBeCloseTo(0.16, 2);
+    expect(builtShare(site, [], proj)).toBe(0);
+  });
+
+  it('두 현장의 몫(79% · 47%)은 옥상 · 농지에 선 창고 한 동(5%)은 노지', () => {
+    expect(builtShare(site, [poly(sq(5, 5, 89, 89))], proj)).toBeGreaterThan(ROOF_SITE_SHARE);
+    expect(builtShare(site, [poly(sq(10, 10, 70, 67))], proj)).toBeGreaterThan(ROOF_SITE_SHARE);
+    expect(builtShare(site, [poly(sq(10, 10, 25, 20))], proj)).toBeLessThan(ROOF_SITE_SHARE);
+  });
+});
+
+describe('옥상 — 그린 지붕이 이긴다(두 번 깔지 않는다)', () => {
+  const cfg = defaultConfig('rooftop');
+  const m645 = MODULES.find((m) => m.id === cfg.moduleId)!;
+  const layoutOf = (pieces: { polygons: PolygonCoords[] }[]) => computeRoofLayout({ roofs: pieces, cuts: [], style: 'tilted', cfg, module: m645, lat: LAT, proj });
+  const ai = rotated(0, 0, 60, 30, 0); // 60 × 30
+  const drawnOf = (x0: number, y0: number, w: number, h: number): PolygonCoords[] => [[[...ll(sq(x0, y0, w, h)), ll(sq(x0, y0, w, h))[0]]]];
+
+  it('그린 지붕이 없으면 고른 AI 지붕 그대로 — 부지 검토와 같은 장수', () => {
+    const plan = roofPlanOf([{ polygons: [ai], on: true }], []);
+    expect(plan.pieces).toEqual([{ polygons: [ai] }]);
+    expect(plan.replaced).toEqual([false]);
+  });
+
+  it(`AI 지붕의 ${DRAWN_TAKES_OVER * 100}% 넘게 덮은 그린 지붕은 그 AI 지붕을 대신한다 — 모듈은 그린 지붕에만`, () => {
+    const drawn = drawnOf(-25, -12, 50, 24); // AI 지붕(60 × 30) 안의 50 × 24 — 67%
+    const plan = roofPlanOf([{ polygons: [ai], on: true }], [drawn]);
+    expect(plan.replaced).toEqual([true]);
+    expect(plan.pieces).toHaveLength(1);
+    expect(layoutOf(plan.pieces).layout.moduleCount).toBe(layoutOf([{ polygons: drawn }]).layout.moduleCount);
+    expect(layoutOf(plan.pieces).roofArea).toBeCloseTo(1_200, -1);
+  });
+
+  it('덜 덮였으면 겹친 곳만 AI 지붕에서 뺀다 — 지붕 면적은 합친 넓이, 모듈은 따로 깐 합보다 적다', () => {
+    const drawn = drawnOf(20, -10, 30, 20); // 동쪽 끝에 걸친 부속동 — AI 지붕과 10 × 20 이 겹친다
+    const plan = roofPlanOf([{ polygons: [ai], on: true }], [drawn]);
+    expect(plan.replaced).toEqual([false]);
+    expect(plan.pieces).toHaveLength(2);
+    const res = layoutOf(plan.pieces);
+    expect(res.roofArea).toBeCloseTo(60 * 30 + 30 * 20 - 10 * 20, -1);
+    const twice = layoutOf([{ polygons: [ai] }, { polygons: drawn }]);
+    expect(res.layout.moduleCount).toBeLessThan(twice.layout.moduleCount);
+  });
+
+  it('뺀 AI 지붕(on 아님)은 안 깔고 · 대신 여부는 그대로 센다', () => {
+    const drawn = drawnOf(100, 0, 20, 20);
+    const plan = roofPlanOf([{ polygons: [ai], on: false }], [drawn]);
+    expect(plan.pieces).toEqual([{ polygons: drawn }]);
+    expect(plan.replaced).toEqual([false]);
+  });
+
+  it('그린 지붕끼리 겹치면 한 지붕으로 합친다 — ㄱ자를 사각형 둘로', () => {
+    const a = drawnOf(100, 0, 40, 10);
+    const b = drawnOf(130, 0, 10, 40);
+    const plan = roofPlanOf([], [a, b]);
+    expect(plan.pieces).toHaveLength(1);
+    expect(areaOf(plan.pieces[0].polygons)).toBeCloseTo(40 * 10 + 10 * 40 - 10 * 10, -1);
+    const apart = roofPlanOf([], [a, drawnOf(300, 0, 10, 10)]);
+    expect(apart.pieces).toHaveLength(2);
   });
 });

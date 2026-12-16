@@ -11,7 +11,18 @@
 // 건물 자료에 용도가 없어 주택을 가릴 수 없다. 부지 검토의 이격거리 판정을 보고 제외 구역으로 그린다.
 // 경계 이격은 부르는 쪽이 부지에서 먼저 뺀 경계(boundary)를 넘긴다 — 건물을 뺀 모양(구멍 수십 개)을 들이면 다각형 셈이 틀어진다(FeasibilityTool).
 // 옥상은 여기를 거치지 않는다 — AI 가 딴 지붕을 roof-layout 이 깐다.
+import { geometryToRings, ringsArea, type LocalProjection } from './geo';
 import { bboxOf, differenceGeometry, intersectGeometry, pointInGeometry, unionGeometries, vertexMean, type PolygonGeometry } from './polygon';
+
+/**
+ * ★건물이 부지의 이 몫을 넘으면 찾은 부지를 옥상으로 연다★(2026-12-15 사용자 「지붕이 이상하게 구역이 설정돼. 광산구 앰코로 35. 확인해봐」 ·
+ * 「강원특별자치도 원주시 문막읍 문막공단길 176 이주소도 이상해」). 찾기는 늘 노지로 열려, 건물이 선 부지에서도 「부지 − 건물」(개략)에 깔았다 —
+ * 도로명주소 건물 윤곽은 항공사진의 지붕과 어긋나고(높은 건물은 사진에서 지붕이 옆으로 밀린다) 부속동이 빠져 있어(문막: 자료의 건물 1동 · 사진의
+ * 지붕 넷) 모듈이 남은 지붕 조각 · 부속동 지붕 · 주차장에 얹혔다. 두 현장의 건물 몫은 79% · 47% 였다.
+ * 20% 는 자연녹지지역의 건폐율 상한이다 — 건물이 그보다 많이 선 부지의 남은 땅은 대개 마당 · 주차장 · 길이라 지상형을 깔 땅이 아니다.
+ * 고르는 것은 FeasibilityTool 이다(찾기 · 빈 지도에서 처음 고른 필지 뒤 한 번 · 사람이 고른 부지 유형은 덮지 않는다).
+ */
+export const ROOF_SITE_SHARE = 0.2;
 
 /** 지도에 찍은 꼭짓점(닫지 않은 차례 그대로) — 그린 설치 구역 · 제외 구역 */
 export type DrawnRing = [number, number][];
@@ -77,4 +88,19 @@ export function groundArea(opts: {
     }
   }
   return { geometry, rough: !zones.length, buildings, failed };
+}
+
+/**
+ * 부지 안 건물(꼭짓점 평균이 부지 안 — groundArea 와 같은 가름)의 넓이가 부지의 몇 몫인가(0~1). 찾은 부지가 건물 자리인지 가른다(ROOF_SITE_SHARE)
+ */
+export function builtShare(site: PolygonGeometry, buildings: PolygonGeometry[], proj: LocalProjection): number {
+  const siteArea = ringsArea(geometryToRings(site, proj));
+  if (!(siteArea > 0)) return 0;
+  const box = bboxOf(site);
+  let built = 0;
+  for (const b of buildings) {
+    if (!overlaps(bboxOf(b), box) || !pointInGeometry(vertexMean(b), site)) continue;
+    built += ringsArea(geometryToRings(b, proj));
+  }
+  return Math.min(1, built / siteArea);
 }

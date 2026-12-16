@@ -4,8 +4,8 @@
  * 사업성 검토 지도의 도구 — 지도 위 한 줄에 칩 열둘(이동 ~ 경사도)이 늘어서 있던 것을 하는 일로 셋으로 갈랐다(2026-12-15 사용자 「지도 위에
  * 있는 기능들 있잖아 이동부터 경사도까지 … 지금 한줄로 나열되어있어서 직관적으로 어떤 기능을 어떻게 이용해야하는지 알기 어려워」). 하나만 고르는
  * 도구 · 둘 중 하나인 보기 · 따로 켜고 끄는 겹이 같은 칩이었고 묶음 이름도 없어, 무엇을 누르면 무엇이 되는지 칩만 보고는 알 수 없었다.
- *  · 도구(ToolBar) — 지도 위. 지도를 누르면 무엇이 되는가 — 하나만 고른다. 바로 밑 한 줄이 고른 도구를 쓰는 법이다(그리기는 그 줄에
- *    꼭짓점 수 · 완료 · 지우기). 그 말은 고른 도구를 따라 바뀌는 상태라 지도 안이 아니라 도구 곁에 둔다 — 지도는 4:3 으로 작아 덮을 자리가 없다.
+ *  · 도구(ToolBar) — 지도 위. 지도를 누르면 무엇이 되는가 — 하나만 고른다. 고른 도구를 쓰는 법은 지도 밑 한 줄이다(ToolHint — 그리기는 그 줄에
+ *    꼭짓점 수 · 완료 · 지우기). 그 말은 고른 도구를 따라 바뀌는 상태라 지도 안에 얹지 않는다 — 지도는 4:3 으로 작아 덮을 자리가 없다.
  *    그리기를 끝내도 도구는 그대로라 다음 구역을 이어 그린다(FeasibilityTool).
  *  · 보기(MapSwitch) — 지도 안 왼쪽 위. 위성 · 지도 · 2D · 3D — 지도 앱들이 바탕 지도를 바꾸는 자리(확대 · 나침반은 오른쪽 위).
  *  · 지도에 표시(LayerLegend) — 지도 밑. 켜고 끄는 겹은 칩이 아니라 체크이고 범례를 겸한다: 색이 하나인 겹은 이름 앞에 그 색, 여럿인 겹(음영점 ·
@@ -43,9 +43,28 @@ export function toolsOf(rooftop: boolean): Tool[] {
   ];
 }
 
-export function ToolBar({
+export function ToolBar({ mode, onMode, rooftop }: { mode: MapMode; onMode: (m: MapMode) => void; rooftop: boolean }) {
+  return (
+    <div role="group" aria-label="지도 도구" className="flex flex-wrap gap-1">
+      {toolsOf(rooftop).map((t) => (
+        <Choice key={t.key} on={mode === t.key} onClick={() => onMode(t.key)}>
+          <span className="inline-flex items-center gap-1.5">
+            <t.Icon className="inline-block h-3.5 w-3.5 shrink-0" />
+            {t.label}
+          </span>
+        </Choice>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 고른 도구를 쓰는 법 — 지도 밑 한 줄(그리기는 그 줄에 꼭짓점 수 · 완료 · 지우기). ★지도 위에 두지 않는다★(2026-12-15) — 도구 칩 밑에 둘 때는
+ * 그리기 도구를 고르면 이 줄이 두세 줄로 접혀 지도가 밀려 내려갔고, 셋째 꼭짓점을 찍으면 「꼭짓점 3개부터 — 완료 불가」가 「그리기 완료」로 짧아지며
+ * 줄이 다시 접혀 지도가 손 밑에서 움직였다. 지도 밑이면 이 줄이 늘고 줄어도 지도는 그대로다
+ */
+export function ToolHint({
   mode,
-  onMode,
   rooftop,
   view3d,
   drawCount,
@@ -53,7 +72,6 @@ export function ToolBar({
   onClearDraw,
 }: {
   mode: MapMode;
-  onMode: (m: MapMode) => void;
   rooftop: boolean;
   view3d: boolean;
   /** 그리는 중인 구역의 찍은 꼭짓점 수 */
@@ -64,35 +82,23 @@ export function ToolBar({
   const tools = toolsOf(rooftop);
   const tool = tools.find((t) => t.key === mode) ?? tools[0];
   return (
-    <div className="space-y-1.5">
-      <div role="group" aria-label="지도 도구" className="flex flex-wrap gap-1">
-        {tools.map((t) => (
-          <Choice key={t.key} on={mode === t.key} onClick={() => onMode(t.key)}>
-            <span className="inline-flex items-center gap-1.5">
-              <t.Icon className="inline-block h-3.5 w-3.5 shrink-0" />
-              {t.label}
-            </span>
-          </Choice>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p aria-live="polite" className={TEXT.body}>
-          {tool.how}
-        </p>
-        {drawKindOf(mode) && (
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <span className={`${TEXT.label} tabular-nums`}>꼭짓점 {drawCount}개</span>
-            <Btn kind="do" size="sm" disabled={drawCount < 3} onClick={onFinishDraw} title="Enter · 지도를 두 번 눌러도 끝난다">
-              {drawCount < 3 ? '꼭짓점 3개부터 — 완료 불가' : '그리기 완료'}
-            </Btn>
-            <Clear size="chip" disabled={!drawCount} onClick={onClearDraw}>
-              지우기
-            </Clear>
-          </span>
-        )}
-        {/* 3D 는 돌려 봐야 그림자 · 건물 높이가 읽힌다 — maplibre 의 회전 · 기울기는 오른쪽 버튼 끌기 · Ctrl + 끌기(기본 dragRotate) */}
-        {view3d && <span className={TEXT.meta}>3D — 오른쪽 버튼(또는 Ctrl)으로 끌면 돌리고 기울입니다</span>}
-      </div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <p aria-live="polite" className={TEXT.body}>
+        {tool.how}
+      </p>
+      {drawKindOf(mode) && (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className={`${TEXT.label} tabular-nums`}>꼭짓점 {drawCount}개</span>
+          <Btn kind="do" size="sm" disabled={drawCount < 3} onClick={onFinishDraw} title="Enter · 지도를 두 번 눌러도 끝난다">
+            {drawCount < 3 ? '꼭짓점 3개부터 — 완료 불가' : '그리기 완료'}
+          </Btn>
+          <Clear size="chip" disabled={!drawCount} onClick={onClearDraw}>
+            지우기
+          </Clear>
+        </span>
+      )}
+      {/* 3D 는 돌려 봐야 그림자 · 건물 높이가 읽힌다 — maplibre 의 회전 · 기울기는 오른쪽 버튼 끌기 · Ctrl + 끌기(기본 dragRotate) */}
+      {view3d && <span className={TEXT.meta}>3D — 오른쪽 버튼(또는 Ctrl)으로 끌면 돌리고 기울입니다</span>}
     </div>
   );
 }
