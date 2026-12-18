@@ -15,12 +15,27 @@ export type NiceFormData = Omit<
   HecFormData,
   'siteManager' | 'parkingSlotsSlow' | 'evCount'
 > & {
-  // 사업구분 — 보조금사업(subsidy) / 자체투자(invest). 생성 템플릿만 달라짐.
+  // 사업구분 — 보조금사업(subsidy) / 자체투자(invest). 생성 템플릿과 제2조 단가가 달라짐.
   businessType: 'subsidy' | 'invest';
+  /*
+   * 요금제 — 표준요금 + 프로모션(promo) / 고정요금제(fixed). 별첨 합의서의 단가 줄만 달라진다.
+   * ★기본값이 없다★ — 고르지 않으면 만들지 않는다(합의서는 고객과 맺는 조건이라 잘못 나가면 안 된다).
+   */
+  rateType: NiceRateType;
   installDetailLocation: string;
 };
 
-const NICE_UNIT_PRICE = 3_600_000;
+export type NiceRateType = 'promo' | 'fixed';
+
+/*
+ * 제2조 단가(대당) — 보조 360만 · 자체투자 450만. 계약금액(수량 × 단가)이 제7조 ② 중도해지 배상의 기준이다.
+ * 자체투자는 2026-12-18 나이스 원본(공동주택 · 고정요금 · 투자) 그대로 450만으로 바꿨다 — 그전에는 보조 단가가 남아 있었다.
+ * 단가 칸의 숫자는 틀(public/nice/template*.docx)에 박혀 있으니 바꾸면 둘을 같이 고친다.
+ */
+const NICE_UNIT_PRICE: Record<NiceFormData['businessType'], number> = {
+  subsidy: 3_600_000,
+  invest: 4_500_000,
+};
 
 // 계약행(제1조 표) 수량·계약금액 — NICE 템플릿에 주입된 전용 SDT
 const NICE_CONTRACT_QTY_ID = '900000041';
@@ -43,17 +58,62 @@ export function buildNiceSdtMaps(form: NiceFormData): SdtMaps {
   maps.text['140012807'] = form.surveyorName || form.salesName;
   // 직인동의서 상호/주소/대표자/날짜는 기존 seal SDT id(900000001/2/3/4)로 채워짐.
   maps.text[NICE_CONTRACT_QTY_ID] = form.installQty;
-  maps.text[NICE_CONTRACT_AMOUNT_ID] = computeNiceContractAmount(form.installQty);
+  maps.text[NICE_CONTRACT_AMOUNT_ID] = computeNiceContractAmount(form.installQty, form.businessType);
   // 설치위치(제1조 표) — 문단치환에서 SDT로 전환
   maps.text['900000043'] = buildNiceInstallLocation(form);
   // 제3조 계약기간 — 입력폼에서 선택한 기간만 표시
   maps.text['900000048'] = formatNiceContractTerm(form.contractTerm);
-  // 별첨 합의서 특별 프로모션 — 제목·①은 템플릿 고정, ②는 10년 계약에만 표시
-  maps.text['900000049'] =
-    form.contractTerm === '10'
-      ? '② ①번 적용 종료일 다음날부터 180일 / 220원 추가 적용'
-      : '';
+  // 별첨 합의서 단가 줄 — 요금제 · 계약기간에 따라. 빈 줄(null)은 fillNiceTemplate 이 문단째 걷는다.
+  for (const [id, line] of Object.entries(niceAgreementLines(form))) {
+    if (line != null) maps.text[id] = line;
+  }
   return maps;
+}
+
+/*
+ * 별첨 합의서의 단가 줄 — SDT id → 문구(null 이면 그 문단을 걷는다).
+ * 「[프로모션]」 머리 · 「공급자는 … 프로모션을 제공한다.」 · 「▶ 제공 기간 / 단가 …」는 두 요금제가 같아 틀에 고정이다.
+ *
+ * - 표준요금 + 프로모션: ① 180일 149원 · ② (10년 계약만) 그 뒤 180일 220원 · 종료 후 공시요금 두 줄
+ * - 고정요금제: 계약기간 내 280원 · 한전 요금 인상 등 불가피한 사유면 조정 한 줄
+ *   (나이스 원본 「공동주택(고정요금, 보조)」 · 「(고정요금, 투자)」의 합의서 그대로 — 2026-12-18)
+ */
+export const NICE_AGREEMENT_IDS = {
+  rate: '900000050',
+  promoTail: '900000049',
+  note1: '900000051',
+  note2: '900000052',
+} as const;
+
+export function niceAgreementLines(
+  form: Pick<NiceFormData, 'rateType' | 'contractTerm'>
+): Record<string, string | null> {
+  const ids = NICE_AGREEMENT_IDS;
+  if (form.rateType === 'fixed') {
+    return {
+      [ids.rate]: '본 계약 제 3조 계약기간 내 / 280원',
+      [ids.promoTail]: null,
+      [ids.note1]:
+        '※ 단, 한국전력 전기요금 인상, 정부 정책변경, 법령 개정 등 이에 준하는 불가피한 사유가 발생하는 경우 인상분 적용 조정',
+      [ids.note2]: null,
+    };
+  }
+  return {
+    [ids.rate]: '① 정식 사용 개시일로부터 180일 / 149원 적용',
+    [ids.promoTail]:
+      form.contractTerm === '10' ? '② ①번 적용 종료일 다음날부터 180일 / 220원 추가 적용' : null,
+    [ids.note1]: '※ 종료 후 나이스차저 홈페이지에 게시된 공시요금 적용',
+    [ids.note2]: '(공시 요금은 한전 전기료 및 기후부 공공요금 인상 등 사정에 따라 변동될 수 있음)',
+  };
+}
+
+/** 합의서에서 걷을 문단의 SDT id */
+export function niceRemovedSdtIds(form: Pick<NiceFormData, 'rateType' | 'contractTerm'>): Set<string> {
+  return new Set(
+    Object.entries(niceAgreementLines(form))
+      .filter(([, line]) => line == null)
+      .map(([id]) => id)
+  );
 }
 
 export interface TextReplacement {
@@ -121,10 +181,13 @@ export function formatWon(n: number): string {
   return n.toLocaleString('en-US');
 }
 
-export function computeNiceContractAmount(installQty: string): string {
+export function computeNiceContractAmount(
+  installQty: string,
+  businessType: NiceFormData['businessType']
+): string {
   const qty = parseInt(installQty, 10);
   if (!qty || Number.isNaN(qty)) return '';
-  return formatWon(qty * NICE_UNIT_PRICE);
+  return formatWon(qty * NICE_UNIT_PRICE[businessType]);
 }
 
 export { NICE_UNIT_PRICE };

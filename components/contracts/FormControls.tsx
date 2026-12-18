@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import type { FieldValues, Path, UseFormRegister } from 'react-hook-form';
+import type { FieldValues, Path, RegisterOptions, UseFormRegister } from 'react-hook-form';
 import { formatKoreanPhone } from '@/lib/contract-form';
 import { FIELD, FIELD_CELL_BASE, Note, PANEL, SectionHead, TEXT } from '@/components/ui';
 
@@ -105,13 +105,21 @@ export function Field({
 export function RadioField({
   label,
   required,
+  error,
   children,
 }: {
   label: string;
   required?: boolean;
+  /** 고르지 않고 낸 때의 말 — Field 와 같은 자리 · 모양 */
+  error?: string;
   children: ReactNode;
 }) {
-  return <ChoiceGroup label={label} required={required}>{children}</ChoiceGroup>;
+  return (
+    <div>
+      <ChoiceGroup label={label} required={required}>{children}</ChoiceGroup>
+      {error && <p className="mt-1 text-small font-bold text-red-700">{error}</p>}
+    </div>
+  );
 }
 
 /** 하나 고르기 — PillRadio 와 같은 칩이다(예전에는 브라우저 기본 동그라미였다) */
@@ -120,6 +128,7 @@ export function Radio<TFieldValues extends FieldValues>(props: {
   value: string;
   register: UseFormRegister<TFieldValues>;
   label: string;
+  rules?: RegisterOptions<TFieldValues, Path<TFieldValues>>;
 }) {
   return <PillRadio {...props} />;
 }
@@ -157,15 +166,18 @@ export function PillRadio<TFieldValues extends FieldValues>({
   value,
   register,
   label,
+  rules,
 }: {
   name: Path<TFieldValues>;
   value: string;
   register: UseFormRegister<TFieldValues>;
   label: string;
+  /** 고르기를 꼭 받는 칸이면 같은 묶음의 칩마다 같은 규칙을 준다 */
+  rules?: RegisterOptions<TFieldValues, Path<TFieldValues>>;
 }) {
   return (
     <label className="cursor-pointer">
-      <input type="radio" value={value} {...register(name)} className="peer sr-only" />
+      <input type="radio" value={value} {...register(name, rules)} className="peer sr-only" />
       <span className={chipClass}>{label}</span>
     </label>
   );

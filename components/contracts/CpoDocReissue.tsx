@@ -535,6 +535,8 @@ async function fillLatestTemplate(
   if (cpo === 'nice') {
     const form: NiceFormData = {
       ...common,
+      // 재발행은 옛 서류의 합의서를 읽지 않는다 — 지금까지처럼 표준요금 + 프로모션 합의서로 짓는다(사업구분이 늘 보조인 것과 같다)
+      rateType: 'promo',
       custRepresentative: f.custRepresentative ?? '',
       installDetailLocation: f.installDetailLocation ?? '',
     };

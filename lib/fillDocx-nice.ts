@@ -9,6 +9,8 @@ import {
   buildNiceParagraphReplacements,
   buildNiceTextReplacements,
   buildNiceHeaderTableMap,
+  niceRemovedSdtIds,
+  NICE_AGREEMENT_IDS,
 } from './schema-nice';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -87,7 +89,7 @@ function setFilledTextSizeForText(text: Element): void {
 
 // 본문 흐름에 들어가는 SDT — 주변 문장과 폰트 크기를 맞추기 위해
 // 채움 시 8pt(FILLED_TEXT_SIZE) 강제를 건너뛰고 템플릿 크기를 유지한다.
-const KEEP_TEMPLATE_SIZE_IDS = new Set<string>(['900000049']); // 별첨 합의서 프로모션 조항
+const KEEP_TEMPLATE_SIZE_IDS = new Set<string>(Object.values(NICE_AGREEMENT_IDS)); // 별첨 합의서 단가 줄
 
 function fillTextSdt(sdt: Element, value: string): boolean {
   const keepSize = (() => {
@@ -317,6 +319,8 @@ export async function fillNiceTemplate(form: NiceFormData): Promise<FillResult> 
   }
 
   const { text: textMap, checkbox: cbMap } = buildNiceSdtMaps(form);
+  // 합의서에서 걷을 줄 — 프로모션 7년의 ②, 고정요금제의 ② · 공시요금 줄
+  const removedIds = niceRemovedSdtIds(form);
 
   const sdts = doc.getElementsByTagNameNS(W_NS, 'sdt');
   let sdtTextFilled = 0;
@@ -333,8 +337,7 @@ export async function fillNiceTemplate(form: NiceFormData): Promise<FillResult> 
     if (isCheckboxSdt(sdt)) {
       if (sdtId in cbMap && toggleCheckboxSdt(sdt, cbMap[sdtId])) sdtCbFilled++;
     } else {
-      // 별첨합의서 ② 항목은 7년 계약에서 문단 전체를 제거한다.
-      if (sdtId === '900000049' && form.contractTerm === '7') {
+      if (removedIds.has(sdtId)) {
         const paragraph = findAncestor(sdt, 'p');
         if (paragraph) paragraphsToRemove.push(paragraph);
         sdtTextFilled++;
@@ -348,14 +351,19 @@ export async function fillNiceTemplate(form: NiceFormData): Promise<FillResult> 
     paragraph.parentNode?.removeChild(paragraph);
   }
 
-  const allMapped = [...Object.keys(textMap), ...Object.keys(cbMap)];
+  const allMapped = [...Object.keys(textMap), ...Object.keys(cbMap), ...removedIds];
   const unmatchedIds = allMapped.filter((id) => !seenIds.has(id));
+  // 합의서 단가 줄은 고객과 맺는 조건이다 — 칸 하나라도 못 찾으면(낡은 틀) 다른 요금제 문구가 남으니 만들지 않는다
+  const missingAgreement = Object.values(NICE_AGREEMENT_IDS).filter((id) => !seenIds.has(id));
+  if (missingAgreement.length > 0) {
+    throw new Error('합의서 칸을 찾지 못했습니다 — 화면을 새로고침한 뒤 다시 만들어 주세요');
+  }
 
   const headerMap = buildNiceHeaderTableMap(form);
   const filledHeaderCells = fillHeaderTable(doc, headerMap);
 
   // 계약행 수량·계약금액은 SDT(900000041/042)로,
-  // 제3조 계약기간·설치위치·별첨합의서 ②는 SDT(900000048/043/049)로 채워짐.
+  // 제3조 계약기간·설치위치·별첨합의서 단가 줄은 SDT(900000048/043/049~052)로 채워짐.
   let textReplaceFilled = 0;
 
   // Paragraph-level replacements (multi-run)

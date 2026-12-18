@@ -64,6 +64,7 @@ const defaultValues: Partial<NiceFormData> = {
 };
 
 const inputCls = contractInputClass;
+const RATE_RULE = { required: '요금제를 고르세요' } as const;
 
 export default function NicePage() {
   const {
@@ -81,6 +82,7 @@ export default function NicePage() {
   const internalMode = useInternalModeState();
 
   const buildingType = watch('buildingType');
+  const rateType = watch('rateType');
   const dupFast = watch('dupFast');
   const dupSlow = watch('dupSlow');
   const dupDist = watch('dupDist');
@@ -142,6 +144,11 @@ export default function NicePage() {
               <Radio name="businessType" value="subsidy" register={register} label="보조금사업" />
               <Radio name="businessType" value="invest" register={register} label="자체투자" />
             </RadioField>
+            {/* 요금제 — 별첨 합의서의 단가 줄이 갈린다(lib/schema-nice niceAgreementLines). 기본값 없이 고르게 한다 */}
+            <RadioField label="요금제" required error={errors.rateType?.message}>
+              <Radio name="rateType" value="promo" register={register} rules={RATE_RULE} label="표준요금 + 프로모션" />
+              <Radio name="rateType" value="fixed" register={register} rules={RATE_RULE} label="고정요금제" />
+            </RadioField>
           </Section>
 
           <CustomerInfoSection register={register} errors={errors} watch={watch}>
@@ -162,10 +169,17 @@ export default function NicePage() {
             installQtyPlaceholder="3"
             contractTermLabels={{ seven: '7년 (84개월)', ten: '10년 (120개월)' }}
             contractTermHint={
-              /* 프로모션은 고객에게 설명할 조건이라 남긴다 — 「합의서 문구가 자동 반영됩니다」 설명 줄만 걷었다(화면 규칙 2) */
-              <Note tone="stage" className="!py-2 text-small">
-                특별 프로모션: <b>7년 계약</b> 6개월 동안 149원 · <b>10년 계약</b> 6개월 동안 149원 + 6개월 동안 220원
-              </Note>
+              /* 합의서의 요금 조건은 고객에게 설명할 것이라 남긴다 — 「합의서 문구가 자동 반영됩니다」 설명 줄만 걷었다(화면 규칙 2).
+                 요금제를 고르기 전에는 서지 않는다 */
+              rateType === 'promo' ? (
+                <Note tone="stage" className="!py-2 text-small">
+                  특별 프로모션: <b>7년 계약</b> 6개월 동안 149원 · <b>10년 계약</b> 6개월 동안 149원 + 6개월 동안 220원
+                </Note>
+              ) : rateType === 'fixed' ? (
+                <Note tone="stage" className="!py-2 text-small">
+                  고정요금: <b>계약기간 내</b> 280원
+                </Note>
+              ) : null
             }
             afterInstallAddr={
               <Field
