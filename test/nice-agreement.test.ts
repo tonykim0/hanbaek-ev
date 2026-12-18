@@ -112,7 +112,7 @@ describe('합의서 — 두 틀에 채운 모습', () => {
   }
 });
 
-describe('제2조 단가 · 자체투자 본문', () => {
+describe('제2조 단가 · 본문 — 나이스 원본(고정요금 · 보조/투자)', () => {
   it('계약금액 = 수량 × 단가(보조 360만 · 자체투자 450만)', () => {
     expect(computeNiceContractAmount('3', 'subsidy')).toBe('10,800,000');
     expect(computeNiceContractAmount('3', 'invest')).toBe('13,500,000');
@@ -126,11 +126,19 @@ describe('제2조 단가 · 자체투자 본문', () => {
     expect(text).toContain(
       '② “신청자”는 충전시설 설치장소를 무상제공하고, “공급자”는 자신의 투자로 충전시설을 설치하고 계약기간 동안 충전시설을 운영하며 충전 서비스를 제공한다.'
     );
-    expect(text.some((t) => t.endsWith('그 복구비용은 “신청자＂또는 책임있는 사용자가 부담한다.'))).toBe(true);
   });
 
-  it('보조 틀의 단가 칸은 360만 그대로', async () => {
+  it('보조 틀 — 단가 360만 · 제4조 ② 「및 환경부 보조」는 그대로', async () => {
     const text = paragraphsOf(await documentXml('template.docx')).map(textOf);
     expect(text).toContain('3,600,000');
+    expect(text.some((t) => t.replace(/\s/g, '').includes('자신의투자및환경부보조로충전시설을설치하고'))).toBe(true);
   });
+
+  for (const name of ['template.docx', 'template_invest.docx']) {
+    it(`${name} — 제6조 ① 복구비용은 「신청자 또는 책임있는 사용자」`, async () => {
+      const text = paragraphsOf(await documentXml(name)).map(textOf);
+      expect(text.some((t) => t.endsWith('그 복구비용은 “신청자＂또는 책임있는 사용자가 부담한다.'))).toBe(true);
+      expect(text.some((t) => t.endsWith('그 복구비용은 “신청자＂가 부담한다.'))).toBe(false);
+    });
+  }
 });
