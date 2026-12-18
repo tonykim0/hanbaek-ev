@@ -75,9 +75,13 @@ export function buildNiceSdtMaps(form: NiceFormData): SdtMaps {
  * 「[프로모션]」 머리 · 「공급자는 … 프로모션을 제공한다.」 · 「▶ 제공 기간 / 단가 …」는 두 요금제가 같아 틀에 고정이다.
  *
  * - 표준요금 + 프로모션: ① 180일 149원 · ② (10년 계약만) 그 뒤 180일 220원 · 종료 후 공시요금 두 줄
- * - 고정요금제: 계약기간 내 280원 · 한전 요금 인상 등 불가피한 사유면 조정 한 줄
- *   (나이스 원본 「공동주택(고정요금, 보조)」 · 「(고정요금, 투자)」의 합의서 그대로 — 2026-12-18)
+ * - 고정요금제: 계약기간 내 NICE_FIXED_RATE_WON 원 · 한전 요금 인상 등 불가피한 사유면 조정 한 줄
+ *   (줄의 모양은 나이스 원본 「공동주택(고정요금, 보조)」 · 「(고정요금, 투자)」의 합의서 그대로 — 2026-12-18)
  */
+/* 고정요금제의 kWh 단가(원, 부가세 포함) — 합의서와 입력폼의 안내가 같이 읽는다.
+ * 나이스 원본 계약서에 찍힌 단가는 280원인데, 한백이 「합의서에 고정요금은 265원」이라 해서 265원이다(2026-12-18) */
+export const NICE_FIXED_RATE_WON = 265;
+
 export const NICE_AGREEMENT_IDS = {
   rate: '900000050',
   promoTail: '900000049',
@@ -91,7 +95,7 @@ export function niceAgreementLines(
   const ids = NICE_AGREEMENT_IDS;
   if (form.rateType === 'fixed') {
     return {
-      [ids.rate]: '본 계약 제 3조 계약기간 내 / 280원',
+      [ids.rate]: `본 계약 제 3조 계약기간 내 / ${NICE_FIXED_RATE_WON}원`,
       [ids.promoTail]: null,
       [ids.note1]:
         '※ 단, 한국전력 전기요금 인상, 정부 정책변경, 법령 개정 등 이에 준하는 불가피한 사유가 발생하는 경우 인상분 적용 조정',

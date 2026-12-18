@@ -58,13 +58,14 @@ const HEAD = [
 ];
 
 describe('niceAgreementLines', () => {
-  it('고정요금제 — 계약기간 내 280원 한 줄 · 조정 단서 한 줄, 기간과 상관없다', () => {
+  // 원본 계약서의 단가는 280원이지만 한백 지시로 265원(2026-12-18) — 찍히는 글자를 그대로 못 박는다
+  it('고정요금제 — 계약기간 내 265원 한 줄 · 조정 단서 한 줄, 기간과 상관없다', () => {
     for (const contractTerm of ['7', '10'] as const) {
       expect(niceRemovedSdtIds({ rateType: 'fixed', contractTerm })).toEqual(
         new Set([NICE_AGREEMENT_IDS.promoTail, NICE_AGREEMENT_IDS.note2])
       );
       expect(niceAgreementLines({ rateType: 'fixed', contractTerm })[NICE_AGREEMENT_IDS.rate]).toBe(
-        '본 계약 제 3조 계약기간 내 / 280원'
+        '본 계약 제 3조 계약기간 내 / 265원'
       );
     }
   });
@@ -79,12 +80,12 @@ describe('niceAgreementLines', () => {
 
 describe('합의서 — 두 틀에 채운 모습', () => {
   for (const name of ['template.docx', 'template_invest.docx']) {
-    it(`${name} — 고정요금제는 나이스 원본 합의서의 줄 차례 그대로`, async () => {
+    it(`${name} — 고정요금제는 나이스 원본 합의서의 줄 차례 그대로(단가만 265원)`, async () => {
       const xml = await documentXml(name);
       for (const contractTerm of ['7', '10'] as const) {
         expect(agreementOf(xml, { rateType: 'fixed', contractTerm })).toEqual([
           ...HEAD,
-          '본 계약 제 3조 계약기간 내 / 280원',
+          '본 계약 제 3조 계약기간 내 / 265원',
           '',
           '※ 단, 한국전력 전기요금 인상, 정부 정책변경, 법령 개정 등 이에 준하는 불가피한 사유가 발생하는 경우 인상분 적용 조정',
         ]);

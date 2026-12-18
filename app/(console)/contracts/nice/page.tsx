@@ -23,7 +23,7 @@ import {
 } from '@/components/contracts/PageChrome';
 import { DEFAULT_YEAR, SALES_DEFAULT, salesChoicesFor, formatAdvancedSuccessMessage } from '@/lib/contract-form';
 import { downloadBlob } from '@/lib/download';
-import { NiceFormData } from '@/lib/schema-nice';
+import { NICE_FIXED_RATE_WON, type NiceFormData } from '@/lib/schema-nice';
 import { useInternalModeState } from '@/lib/use-internal-mode';
 import { useDocScope } from '@/lib/use-doc-scope';
 
@@ -177,7 +177,7 @@ export default function NicePage() {
                 </Note>
               ) : rateType === 'fixed' ? (
                 <Note tone="stage" className="!py-2 text-small">
-                  고정요금: <b>계약기간 내</b> 280원
+                  고정요금: <b>계약기간 내</b> {NICE_FIXED_RATE_WON}원
                 </Note>
               ) : null
             }
