@@ -66,6 +66,32 @@ describe('건축물대장 대조 — 주차면', () => {
     expect(r.basis).toBeNull();
   });
 
+  /*
+   * 한백 2026-12-07 「기계식은 주차면으로 인정하지않아」 — 건축물대장의 주차면은 자주식만(판독이 따로 읽는다 · lib/parking-read).
+   * 한국아델리움더숲(이 Mac 의 건축물대장): 자주식 268 + 기계식 140 = 총 408.
+   */
+  it('★기계식은 주차면이 아니다★ — 기준은 자주식이고, 기계식까지 적은 결과서 · 신청서는 어긋남', () => {
+    const r = judgeParking([
+      read({ parking: 268, mech: 140, total: 408 }),
+      read({ file: 'c.pdf', slot: 'consult', doc: '결과서', viewOnly: null, parking: 408 }),
+      read({ file: 'p.pdf', slot: 'apply', doc: '신청서', viewOnly: null, parking: 268 }),
+    ], { applyRequired: true, filed: all, receivedOn: RECEIVED });
+    expect(r.basis).toEqual({ value: 268, from: '건축물대장' });
+    expect(r.issues.map((i) => i.text)).toEqual(['결과서 408면 ≠ 건축물대장 268면']);
+  });
+
+  it('자주식 줄이 비고 「총 주차 대수」만 있으면 기준으로 쓰지 않고 그 수를 같이 적어 받칠 것을 달라고 한다', () => {
+    const r = judgeParking([
+      read({ parking: null, mech: null, total: 120 }),
+      read({ file: 'c.pdf', slot: 'consult', doc: '결과서', viewOnly: null, parking: 120 }),
+    ], { applyRequired: false, filed: { bldgreg: true, consult: true, apply: false, contract: false }, receivedOn: RECEIVED });
+    expect(r.basis).toBeNull();
+    expect(r.issues).toEqual([{
+      key: 'no-basis',
+      text: '건축물대장에 자주식 주차 대수가 없습니다(총 주차 대수 120대 — 기계식이 섞였을 수 있음) — K-apt 화면 캡처나 지자체 공문을 같이 올려주세요',
+    }]);
+  });
+
   it('건축물대장에 주차면이 있으면 K-apt 가 달라도 기준은 건축물대장이다', () => {
     const r = judgeParking([
       read({ parking: 249 }),
@@ -150,18 +176,20 @@ describe('건축물대장 대조 — 계약 확인의 조건', () => {
   });
 
   it('견주는 것이 늘기 전의 결과는 맞음이어도, 넘겼어도 다시 대조 — 안 본 것을 단추에 적는다', () => {
-    expect(block({ ...base, version: undefined })).toBe('건축물대장 다시 대조 — 주소·발급일·연락처 확인 추가');
-    expect(block({ ...flagged, version: 1, accepted })).toBe('건축물대장 다시 대조 — 주소·발급일·연락처 확인 추가');
-    expect(block({ ...base, version: 2 })).toBe('건축물대장 다시 대조 — 발급일·연락처 확인 추가');
-    expect(block({ ...flagged, version: 3, accepted })).toBe('건축물대장 다시 대조 — 연락처 확인 추가');
+    expect(block({ ...base, version: undefined })).toBe('건축물대장 다시 대조 — 주소·발급일·연락처·자주식 주차면 확인 추가');
+    expect(block({ ...flagged, version: 1, accepted })).toBe('건축물대장 다시 대조 — 주소·발급일·연락처·자주식 주차면 확인 추가');
+    expect(block({ ...base, version: 2 })).toBe('건축물대장 다시 대조 — 발급일·연락처·자주식 주차면 확인 추가');
+    expect(block({ ...flagged, version: 3, accepted })).toBe('건축물대장 다시 대조 — 연락처·자주식 주차면 확인 추가');
+    // 2026-12-07 — 기계식까지 센 주차면으로 맞음이던 결과도 다시 본다
+    expect(block({ ...flagged, version: 4, accepted })).toBe('건축물대장 다시 대조 — 자주식 주차면 확인 추가');
   });
 
   /*
    * 4판(연락처)부터 계약서 칸도 읽는다 — 옛 결과의 파일 목록에는 계약서가 없어 「서류 바뀜」으로 보였을 것이다.
    * 까닭은 서류가 아니라 견주는 것이 는 것이라 그 말이 먼저다.
    */
-  it('읽는 칸이 늘어 파일 목록이 달라진 옛 결과는 「서류 바뀜」이 아니라 「연락처 확인 추가」다', () => {
-    expect(block({ ...base, version: 3 }, ['a', 'b', 'contract'])).toBe('건축물대장 다시 대조 — 연락처 확인 추가');
+  it('읽는 칸이 늘어 파일 목록이 달라진 옛 결과는 「서류 바뀜」이 아니라 「연락처 … 확인 추가」다', () => {
+    expect(block({ ...base, version: 3 }, ['a', 'b', 'contract'])).toBe('건축물대장 다시 대조 — 연락처·자주식 주차면 확인 추가');
   });
 
   it('발급일을 견준 뒤 계약접수일을 고치면 다시 대조 — 넘긴 것도 그 날짜로 본 것이다 · 견준 발급일이 없으면 상관없다', () => {
@@ -265,7 +293,7 @@ describe('주차면 판독의 답 다듬기', () => {
       { originalName: '결과서.pdf', doc: '등기부', parking: 0 },
     ] }, files)).toEqual([
       {
-        file: '광혜원_건축물대장+kapt.pdf', slot: 'bldgreg', doc: '건축물대장', viewOnly: false, parking: null,
+        file: '광혜원_건축물대장+kapt.pdf', slot: 'bldgreg', doc: '건축물대장', viewOnly: false, parking: null, mech: null, total: null,
         address: '충청북도 진천군 광혜원면 화랑6길 13', otherAddresses: ['충청북도 진천군 광혜원면 화랑6길 15'], issued: '2026-10-07',
         tel: null,
       },
@@ -302,6 +330,15 @@ describe('주차면 판독의 답 다듬기', () => {
       { originalName: '설치신청서.pdf', doc: '신청서', parking: 310 },
     ] }, nfd);
     expect(reads.map((r) => [r.file, r.slot])).toEqual(nfd.map((f) => [f.name, f.slot]));
+  });
+
+  it('기계식 · 총 주차 대수는 건축물대장만 남긴다 — 다른 문서에는 칸이 없다', () => {
+    const reads = parkingReadsOf({ docs: [
+      { originalName: '건축물대장+kapt.pdf', doc: '건축물대장', parking: 268, mech: '140대', total: 408 },
+      { originalName: '건축물대장+kapt.pdf', doc: 'K-apt', parking: 408, mech: 140, total: 408 },
+    ] }, [{ name: '건축물대장+kapt.pdf', slot: 'bldgreg' }]);
+    expect(reads.map((r) => [r.parking, r.mech, r.total])).toEqual([[268, 140, 408], [408, undefined, undefined]]);
+    expect('mech' in reads[1]).toBe(false);
   });
 
   it('파일 주소를 주면 판독마다 같이 남긴다 — 다음 자동 대조가 그 파일을 다시 읽지 않게', () => {
@@ -358,9 +395,16 @@ describe('자동 대조는 바뀐 파일만 읽는다', () => {
     expect(kept.map((r) => r.file)).toEqual(['결과서 (2).pdf']);
   });
 
-  it('쓰지 않는다 — 지난 결과가 없거나 · 견주는 것이 늘기 전의 결과거나 · 주소가 안 남은 판독(이 고침 전)', () => {
+  it('★판 4 의 결과는 건축물대장 칸만 다시 읽는다★ — 판 5 에서 읽는 법이 바뀐 것은 건축물대장의 주차면(자주식)뿐이다', () => {
+    const { kept, toRead } = reusableReads({ ...prev, version: 4 }, [reg, consult, apply]);
+    expect(toRead).toEqual([reg, apply]);
+    expect(kept.map((r) => r.doc)).toEqual(['결과서']);
+  });
+
+  it('쓰지 않는다 — 지난 결과가 없거나 · 읽는 법이 바뀐 표가 없던 판(1~3)이거나 · 주소가 안 남은 판독(이 고침 전)', () => {
     expect(reusableReads(null, [reg]).toRead).toEqual([reg]);
-    expect(reusableReads({ ...prev, version: PARKING_CHECK_VERSION - 1 }, [reg]).toRead).toEqual([reg]);
+    expect(reusableReads({ ...prev, version: 3 }, [reg, consult]).toRead).toEqual([reg, consult]);
+    expect(reusableReads({ ...prev, version: undefined }, [reg, consult]).toRead).toEqual([reg, consult]);
     const before = { ...prev, reads: prev.reads.map(({ url: _url, ...r }) => r) };
     expect(reusableReads(before, [reg, consult]).toRead).toEqual([reg, consult]);
   });

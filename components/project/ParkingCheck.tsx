@@ -120,10 +120,18 @@ function Register({ check }: { check: ParkingCheck }) {
   const regs = check.reads.filter((r) => r.slot === 'bldgreg' && r.doc === '건축물대장');
   if (regs.length === 0) return <b className={TONE.diff}>없음</b>;
   const viewOnly = regs.some((r) => r.viewOnly === true);
-  const regParking = regs.find((r) => r.parking !== null)?.parking ?? null;
+  const reg = regs.find((r) => r.parking !== null) ?? null;
+  // 판 5 부터 건축물대장의 주차면은 자주식만이다(lib/parking-check) — 뺀 기계식을 같이 적는다. 옛 결과(mech 없음)는 그때 센 대로
+  const self = reg && reg.mech !== undefined;
+  const mech = regs.map((r) => r.mech ?? 0).find((n) => n > 0) ?? 0;
   return (
     <span className="tabular-nums">
-      {regParking !== null ? <b className="whitespace-nowrap">{regParking}면</b> : <b className={TONE.unknown}>주차면 없음</b>}
+      {reg ? (
+        <b className="whitespace-nowrap">{self ? '자주식 ' : ''}{reg.parking}면</b>
+      ) : (
+        <b className={TONE.unknown}>{regs.some((r) => r.mech !== undefined) ? '자주식 주차면 없음' : '주차면 없음'}</b>
+      )}
+      {mech > 0 && <span className="whitespace-nowrap text-slate-500"> · 기계식 {mech}면 뺌</span>}
       {' · '}
       {viewOnly ? <b className={TONE.diff}>열람용</b> : <span className="text-slate-500">발급용</span>}
       {check.basis && check.basis.from !== '건축물대장' && (
@@ -268,7 +276,9 @@ export function ParkingCheckBlock({
                 {r.viewOnly === true && ' · 열람용'}
                 {r.issued && ` · 발급 ${r.issued}`}
                 {/* 계약서는 전화번호만 읽는다 — 주차면 없음이라 적지 않는다 */}
-                {r.doc !== '계약서' && (r.parking !== null ? ` · ${r.parking}면` : ' · 주차면 없음')}
+                {r.doc !== '계약서' && (r.parking !== null ? ` · ${r.mech !== undefined ? '자주식 ' : ''}${r.parking}면` : ' · 주차면 없음')}
+                {!!r.mech && ` · 기계식 ${r.mech}면 뺌`}
+                {r.mech !== undefined && !!r.total && ` · 총 주차 대수 ${r.total}대`}
                 {r.address && ` · ${r.address}`}
                 {r.tel && ` · 전화 ${r.tel}`}
               </li>
