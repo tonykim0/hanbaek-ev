@@ -283,7 +283,7 @@ describe('사업마다의 조직도 (migrations/0118)', () => {
     const ev = await repo.listAgents(admin);
     const solar = await repo.listAgents(admin, 'solar');
     expect(ev.every((a) => a.biz === 'ev')).toBe(true);
-    expect(ev.map((a) => a.id)).toEqual(expect.arrayContaining(['strategy', 'op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement', 'settlement-cons']));
+    expect(ev.map((a) => a.id)).toEqual(expect.arrayContaining(['strategy', 'op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'settlement', 'settlement-cons']));
     expect(solar.map((a) => [a.id, a.kind, a.biz, a.company, a.name])).toEqual([
       ['solar-strategy', 'strategy', 'solar', null, '전략·기획 담당'],
       ['solar-tyranteye', 'owner', 'solar', '타이런트아이', '타이런트아이 담당'],
@@ -344,7 +344,7 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
     const ev = await repo.agentTeam(admin, 'ev');
     const solar = await repo.agentTeam(admin, 'solar');
     expect(ev.lead?.id).toBe('strategy');
-    expect(ev.members.map((a) => a.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement', 'settlement-cons']);
+    expect(ev.members.map((a) => a.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'settlement', 'settlement-cons']);
     expect(solar.lead?.id).toBe('solar-strategy');
     expect(solar.members.map((a) => a.id)).toEqual(['solar-tyranteye', 'solar-henergy', 'solar-lumora', 'solar-settlement']);
   });
@@ -411,7 +411,7 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
 
     /* 팀장이 읽을 때 — 실무자 여섯 */
     const logs = await repo.agentTeamLog(admin, 'ev', { days: 14, perMember: 6, exclude: 'strategy' });
-    expect(logs.map((l) => l.agent.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'op-everon', 'settlement', 'settlement-cons']);
+    expect(logs.map((l) => l.agent.id)).toEqual(['op-hec', 'op-nice', 'op-sk', 'op-pluglink', 'settlement', 'settlement-cons']);
     /* 실무자가 읽을 때 — 팀장과 다른 실무자들(2026-11-05 부터 팀원 모두가 서로 읽는다) */
     const fromNice = await repo.agentTeamLog(admin, 'ev', { days: 14, perMember: 6, exclude: 'op-nice' });
     expect(fromNice.map((l) => l.agent.id)).toContain('strategy');
@@ -458,18 +458,18 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
     const db = getDb();
     /* 아주 오래된 말을 앞에 둔다 — 최근 대화에는 안 실린다(찾을 때만 읽는다) */
     const old = Array.from({ length: 45 }, (_, i) => ({
-      id: crypto.randomUUID(), agentId: 'op-everon', role: 'note', author: '김정우', body: `${mark} 옛 기록 ${i}`,
+      id: crypto.randomUUID(), agentId: 'op-pluglink', role: 'note', author: '김정우', body: `${mark} 옛 기록 ${i}`,
       at: new Date(Date.UTC(2020, 1, 1, 0, i)),
     }));
     await db.insert(agentMessages).values(old);
-    await repo.addAgentMessage({ agentId: 'op-everon', role: 'user', body: `${mark} 오늘의 지시` }, admin);
-    const recent = await repo.agentRecent('op-everon', admin);
+    await repo.addAgentMessage({ agentId: 'op-pluglink', role: 'user', body: `${mark} 오늘의 지시` }, admin);
+    const recent = await repo.agentRecent('op-pluglink', admin);
     expect(recent.length).toBeGreaterThanOrEqual(RECENT_MIN);
     expect(recent.length).toBeLessThan(RECENT_MIN + RECENT_STEP);
     expect(recent.at(-1)?.body).toBe(`${mark} 오늘의 지시`);
     expect(recent.map((m) => m.body)).not.toContain(`${mark} 옛 기록 0`);
     expect(recent[0].role).not.toBe('agent');
-    await expect(repo.agentRecent('op-everon', actorOf(USERS.viewer))).rejects.toThrow('한백 관리자만');
+    await expect(repo.agentRecent('op-pluglink', actorOf(USERS.viewer))).rejects.toThrow('한백 관리자만');
   });
 
   it('대화 원문 찾기(searchAgentMessages) — 낱말 모두 · 파일 이름 · 날짜 · 그 담당의 것만, 맞은 전체 수와 최근 것부터', async () => {
@@ -479,13 +479,13 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
       { body: `${mark} 세아청솔 계약서 초안 보내줘`, at: at('2026-08-01') },
       { body: `${mark} 세아청솔 단가는 100% 확인`, at: at('2026-09-01') },
       { body: `${mark} 반달마을 회신`, at: at('2026-10-01') },
-    ].map((r) => ({ id: crypto.randomUUID(), agentId: 'op-everon', role: 'user', author: '김정우', ...r }));
+    ].map((r) => ({ id: crypto.randomUUID(), agentId: 'op-pluglink', role: 'user', author: '김정우', ...r }));
     await db.insert(agentMessages).values(rows);
     await db.insert(agentFiles).values({
-      id: crypto.randomUUID(), agentId: 'op-everon', messageId: rows[2].id, name: `${RUN}_정책표.pdf`, pathname: 'agent-files/op-everon/x/p.pdf',
+      id: crypto.randomUUID(), agentId: 'op-pluglink', messageId: rows[2].id, name: `${RUN}_정책표.pdf`, pathname: 'agent-files/op-pluglink/x/p.pdf',
       url: 'https://example.invalid/p.pdf', size: 1, contentType: 'application/pdf',
     });
-    const find = (terms: string[], from: string | null = null, to: string | null = null, id = 'op-everon') =>
+    const find = (terms: string[], from: string | null = null, to: string | null = null, id = 'op-pluglink') =>
       repo.searchAgentMessages(id, admin, { terms: [RUN, ...terms], from, to });
 
     const both = await find(['세아청솔']);
@@ -504,12 +504,12 @@ describe('팀 — 팀장 · 실무자 (migrations/0120)', () => {
     expect((await find(['0%확'])).total).toBe(0);
     /* 다른 담당의 대화에서는 안 나온다 */
     expect((await find(['세아청솔'], null, null, 'op-nice')).total).toBe(0);
-    await expect(repo.searchAgentMessages('op-everon', actorOf(USERS.viewer), { terms: ['x'], from: null, to: null }))
+    await expect(repo.searchAgentMessages('op-pluglink', actorOf(USERS.viewer), { terms: ['x'], from: null, to: null }))
       .rejects.toThrow('한백 관리자만');
 
     /* 지난 파일 하나(read_file) — 그 담당의 것만 */
     const fileId = byFile.hits[0].files[0].id;
-    expect((await repo.agentFileOf('op-everon', fileId, admin))?.name).toBe(`${RUN}_정책표.pdf`);
+    expect((await repo.agentFileOf('op-pluglink', fileId, admin))?.name).toBe(`${RUN}_정책표.pdf`);
     expect(await repo.agentFileOf('op-nice', fileId, admin)).toBeNull();
   });
 });

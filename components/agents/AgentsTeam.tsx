@@ -39,7 +39,7 @@ const COLS = 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 lg:grid-cols-[minmax(0
  * 줄이고 열이 같다 — 담당 · 상태(글자가 붙은 배지) · 지금 하는 일(맨 앞의 열린 할 일 — components/agents/AgentState) · 맡은 범위의
  * 셈 · 마지막 대화. 층은 표 안의 머리 줄이고, 색 풀이는 표 위 한 줄이다(화면 제목이 「팀 현황」이라 「팀」 구역 머리는 두지 않는다). 목표 · 방향은 표 밑 제 판이다(팀장 칸 옆이 아니라).
  *
- * 사업마다 따로다 — 전기차 /admin/agents 는 운영사 담당 다섯, 태양광 /solar/agents 는 사업자 담당 셋이고 모양은 같다. 줄을 누르면
+ * 사업마다 따로다 — 전기차 /admin/agents 는 운영사 담당 넷(에버온 담당은 2026-12-07 걷었다), 태양광 /solar/agents 는 사업자 담당 셋이고 모양은 같다. 줄을 누르면
  * 그 담당과의 대화(그 사업의 화면 밑 /[id]).
  */
 export async function AgentsTeam({ biz }: { biz: Biz }) {
@@ -119,7 +119,7 @@ export async function AgentsTeam({ biz }: { biz: Biz }) {
 }
 
 /**
- * 층 머리 — 표 안의 옅은 띠. 갈래 전체의 셈(운영사 담당 다섯의 합)은 맡은 범위 열에 선다. 맨 앞 층은 좁은 화면에서 윗줄을 뺀다 —
+ * 층 머리 — 표 안의 옅은 띠. 갈래 전체의 셈(운영사 담당 넷의 합)은 맡은 범위 열에 선다. 맨 앞 층은 좁은 화면에서 윗줄을 뺀다 —
  * 열 이름 줄이 숨어 판의 테두리와 겹친다.
  */
 function TierHead({ first = false, step, title, role, meta, counts }: {
