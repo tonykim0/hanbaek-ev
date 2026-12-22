@@ -178,3 +178,18 @@ describe('운영시작확인서 (프로모션) — SK일렉링크만 받는다',
     expect(names(null)).toEqual([]);
   });
 });
+
+/* ★변압기 공동이용계약서는 SK일렉링크만★ (한백 지시 2026-12-22) */
+describe('변압기 공동이용계약서 — SK일렉링크만 받는다', () => {
+  const names = (cpo: DocContext['cpo']) =>
+    processDocsFor(['elecapply', 'kepcofee', 'transformerShare'], { powerType: '모자분리', bizType: '환경부', cpo })
+      .map((d) => d.name);
+  it('SK 현장에는 한전시설부담금 바로 밑에 선다', () => {
+    expect(names('SK일렉링크')).toEqual(['전기사용신청 접수증', '한전시설부담금', '변압기 공동이용계약서']);
+  });
+  it('다른 운영사·미지정에는 칸이 없다', () => {
+    for (const cpo of ['플러그링크', '현대엔지니어링', '나이스인프라', '에버온', null] as const) {
+      expect(names(cpo)).toEqual(['전기사용신청 접수증', '한전시설부담금']);
+    }
+  });
+});
