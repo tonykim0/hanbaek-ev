@@ -361,7 +361,8 @@ export function groupsByStatus(
             : []),
           { label: '지자체 사용검사 신청일', field: 'useInspectApplyDate', value: p.useInspectApplyDate },
         ],
-        docs: ['elecapply', 'kepcofee'],
+        /* 변압기 공동이용계약서는 SK일렉링크 현장에만 선다 — 조건은 doc-rules 의 only 가 걸러 준다(한백 2026-12-22) */
+        docs: ['elecapply', 'kepcofee', 'transformerShare'],
       },
       {
         title: '개통',
