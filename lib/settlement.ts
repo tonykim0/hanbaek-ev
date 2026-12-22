@@ -673,7 +673,13 @@ export const PAY_SPLIT = [0.7, 0.3] as const;
  * 같은 모양이다(assemble 의 contractStateFor 주석).
  */
 export function payoutMilestonesOf(
-  project: { contractSubmittedAt: string | null; contractConfirmedAt: string | null },
+  project: {
+    contractSubmittedAt: string | null;
+    contractConfirmedAt: string | null;
+    /* 2차 조기 지급(migrations/0157) — 시험의 작은 현장 모양은 안 적어도 된다 */
+    salesStep2EarlyAt?: string | null;
+    consStep2EarlyAt?: string | null;
+  },
   process: { installConfirmedAt: string | null; completeDoneAt: string | null }
 ): PayoutMilestones {
   return {
@@ -688,6 +694,7 @@ export function payoutMilestonesOf(
     contractSubmittedAt: project.contractSubmittedAt ?? project.contractConfirmedAt,
     installCompletedAt: process.installConfirmedAt,
     completedAt: process.completeDoneAt,
+    step2EarlyAt: { 영업비: project.salesStep2EarlyAt ?? null, 시공비: project.consStep2EarlyAt ?? null },
   };
 }
 
@@ -702,7 +709,7 @@ export function payoutReleaseOf(
   kind: PayoutKind,
   no: 1 | 2,
   milestones: PayoutMilestones
-): { trigger: '계약서류 접수' | '설치완료' | '준공완료'; metAt: string | null; met: boolean } {
+): { trigger: '계약서류 접수' | '설치완료' | '준공완료' | '조기 지급'; metAt: string | null; met: boolean } {
   /*
    * ★영업비 1차는 「계약서류 접수」다★ (한백 지시 2026-09-17 「계약서류 확인 완료시 70%가
    * 아니라 계약서류 접수 시 70%」). 그전에는 한백이 확인을 마친 날이었다(2026-09-02 에
@@ -718,6 +725,16 @@ export function payoutReleaseOf(
    * 안 끝난 현장에 잔금이 나갈 수 있었고, 실제로 우리가 운영사에게 받는 기성도 준공을
    * 본다. 내려주는 돈과 받는 돈이 같은 사실을 보게 맞춘다.
    */
+  /*
+   * ★한백이 2차를 일찍 열 수 있다★ (한백 지시 2026-12-22 「영업비2차 잔액만 조금 일찍 지급해야해서 지급가능으로 설정해줘」 —
+   * HB-2026-183). 준공완료일을 손으로 찍으면 단계 · 기성 · 준공서류가 같이 움직이므로 지급만 따로 연다(Project.salesStep2EarlyAt ·
+   * consStep2EarlyAt — 구분마다). 준공완료가 찍혔으면 그쪽이 이긴다 — 열리는 것은 같고, 말이 원래 트리거로 돌아온다.
+   * 회차가 나간 뒤에 칸을 비워도 닫히지 않는다(나간 회차는 원장이 정본 — payoutStepsOf).
+   */
+  const early = milestones.step2EarlyAt?.[kind] ?? null;
+  if (no === 2 && milestones.completedAt === null && early !== null) {
+    return { trigger: '조기 지급', metAt: early, met: true };
+  }
   if (no === 2) {
     return {
       trigger: '준공완료',

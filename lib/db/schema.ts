@@ -414,6 +414,14 @@ export const projects = pgTable('projects', {
   consUnitOverride: integer('cons_unit_override'),
   /** 왜 바꿨는가 — 한백만 본다 */
   unitOverrideNote: text('unit_override_note'),
+  /*
+   * 2차(잔액) 조기 지급 — 적힌 날(YYYY-MM-DD)이 있으면 그 구분의 2차가 준공완료 없이 열린다(migrations/0157, 한백 지시
+   * 2026-12-22). 화면에 고치는 자리는 없다 — Claude Code 로 요청받아 직접 적는다(현장 대당 금액과 같은 길).
+   */
+  salesStep2EarlyAt: text('sales_step2_early_at'),
+  consStep2EarlyAt: text('cons_step2_early_at'),
+  /** 왜 일찍 여는가 — 한백만 본다 */
+  step2EarlyNote: text('step2_early_note'),
   /** 한백이 현장별로 적용하는 정산 규칙 */
   settlementRuleId: text('settlement_rule_id').references(() => settlementRules.id),
   settlementAppliedAt: text('settlement_applied_at'),

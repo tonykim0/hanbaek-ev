@@ -394,6 +394,17 @@ export interface Project {
   /** 왜 바꿨는가 — 한백만 본다 */
   unitOverrideNote: string | null;
   /**
+   * ★2차(잔액) 조기 지급★ — 적힌 날이 있으면 그 구분의 2차가 준공완료 없이 열린다(lib/settlement payoutReleaseOf ·
+   * migrations/0157). 한백 지시 2026-12-22 「영업비2차 잔액만 조금 일찍 지급해야해서 지급가능으로 설정해줘」(HB-2026-183).
+   * 준공완료일을 손으로 찍지 않는 것은 단계 · 기성 · 준공서류가 같이 움직여서다 — 이 칸은 지급만 연다. 금액은 그대로 잔액이다.
+   * 화면에 고치는 자리는 없다 — 현장 대당 금액처럼 한백이 Claude Code 로 요청하면 DB 에 직접 적는다. 날짜는 협력사도 본다
+   * (지급관리의 「조기 지급 MM-DD」 — 돈이 열린 사실이라), 사유는 한백만(redactForViewer).
+   */
+  salesStep2EarlyAt: string | null;
+  consStep2EarlyAt: string | null;
+  /** 왜 일찍 여는가 — 한백만 본다 */
+  step2EarlyNote: string | null;
+  /**
    * 협력사가 계약서 접수를 마쳤다고 누른 날. null 이면 아직 모으는 중이다.
    *
    * ★왜 저장하는가★ 필수 서류 칸이 차는 것만으로 계약검토로 올리면, 협력사가 아직
@@ -1555,6 +1566,11 @@ export interface PayoutMilestones {
   installCompletedAt: string | null;
   /** 영업비·시공비 2차 — ★준공완료일★ (2026-08-31 에 개통완료에서 옮겼다) */
   completedAt: string | null;
+  /**
+   * 2차를 준공완료 전에 연 날 — 구분마다(Project.salesStep2EarlyAt · consStep2EarlyAt, 2026-12-22).
+   * 없거나 비면 준공완료만 2차를 연다.
+   */
+  step2EarlyAt?: { 영업비: string | null; 시공비: string | null };
 }
 
 export interface SettlementSummary {

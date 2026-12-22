@@ -676,10 +676,13 @@ export function redactForViewer(detail: ProjectDetail, vis: Visibility): Project
      * 비용 내역은 영업사 · 시공팀이 원래 보는 값이다. 정산을 안 보는 계정(영업비도 시공비도 못 봄)에게는 보내지 않는다.
      */
     surveyCharge: vis.sales || vis.cons ? detail.surveyCharge ?? null : null,
-    /* 현장 대당 금액을 따로 적었다는 것과 그 사유는 한백의 사정이다 — 협력사는 적용된 대당 금액만 본다(아래 rule) */
+    /*
+     * 현장 대당 금액을 따로 적었다는 것과 그 사유는 한백의 사정이다 — 협력사는 적용된 대당 금액만 본다(아래 rule).
+     * 2차 조기 지급은 날짜는 두고 사유만 지운다 — 날짜는 그 협력사의 돈이 열린 사실이라 지급관리에도 「조기 지급」으로 선다.
+     */
     project: vis.cost
       ? detail.project
-      : { ...detail.project, salesUnitOverride: null, consUnitOverride: null, unitOverrideNote: null },
+      : { ...detail.project, salesUnitOverride: null, consUnitOverride: null, unitOverrideNote: null, step2EarlyNote: null },
     lines: detail.lines.map((l) => ({
       ...l,
       rule: l.rule && {

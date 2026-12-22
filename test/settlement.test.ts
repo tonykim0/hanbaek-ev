@@ -380,10 +380,39 @@ describe('payoutReleaseOf — 영업비 70% 를 여는 사실 (한백 지시 202
       expect(payoutReleaseOf(kind, 2, ms({ completedAt: '2026-09-12' })).trigger).toBe('준공완료');
     }
   });
+  /*
+   * ★2차 조기 지급★ (한백 지시 2026-12-22 — HB-2026-183 영업비 2차만 준공 전에). 준공완료일을 찍지 않고 지급만 연다.
+   */
+  it('조기 지급 날이 적힌 구분만 준공완료 없이 2차가 열린다', () => {
+    const m = ms({ step2EarlyAt: { 영업비: '2026-12-22', 시공비: null } });
+    expect(payoutReleaseOf('영업비', 2, m)).toEqual({ trigger: '조기 지급', metAt: '2026-12-22', met: true });
+    const cons = payoutReleaseOf('시공비', 2, m);
+    expect(cons.met).toBe(false);
+    expect(`${cons.trigger} 대기`).toBe('준공완료 대기');
+  });
+
+  it('1차는 조기 지급 칸을 보지 않는다', () => {
+    const m = ms({ step2EarlyAt: { 영업비: '2026-12-22', 시공비: '2026-12-22' } });
+    expect(payoutReleaseOf('영업비', 1, m).met).toBe(false);
+    expect(payoutReleaseOf('시공비', 1, m).met).toBe(false);
+  });
+
+  it('준공완료가 찍히면 원래 트리거로 말한다', () => {
+    const m = ms({ completedAt: '2027-01-05', step2EarlyAt: { 영업비: '2026-12-22', 시공비: null } });
+    expect(payoutReleaseOf('영업비', 2, m)).toEqual({ trigger: '준공완료', metAt: '2027-01-05', met: true });
+  });
 });
 
 describe('payoutMilestonesOf — 회차를 여는 세 사실은 한 자리에서 모은다', () => {
   const proc = { installConfirmedAt: null, completeDoneAt: null };
+
+  it('2차 조기 지급 날을 구분마다 싣는다 — 안 적힌 현장은 둘 다 비었다', () => {
+    expect(payoutMilestonesOf(
+      { contractSubmittedAt: null, contractConfirmedAt: null, salesStep2EarlyAt: '2026-12-22', consStep2EarlyAt: null }, proc
+    ).step2EarlyAt).toEqual({ 영업비: '2026-12-22', 시공비: null });
+    expect(payoutMilestonesOf({ contractSubmittedAt: null, contractConfirmedAt: null }, proc).step2EarlyAt)
+      .toEqual({ 영업비: null, 시공비: null });
+  });
 
   it('접수일이 있으면 그것이다', () => {
     expect(payoutMilestonesOf(
