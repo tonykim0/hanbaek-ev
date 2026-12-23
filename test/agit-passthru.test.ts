@@ -139,6 +139,49 @@ describe('엑셀 읽기 — 매입내역 · EPC사업내역리스트', () => {
     expect(r.notes).toContain('EPC사업내역리스트 98차 금회기성 합(1,900,000원)이 매입내역 HB98차 합(2,000,000원)과 다릅니다 — 엑셀을 한 번 봐 주세요.');
   });
 
+  it('회수 줄(마이너스)은 빼고 읽는다 — 지급 줄 · 받을 돈 · 지급일 · 달 · 금회기성 견줌 (한백 2026-12-23 「회수 되는건 … 포함시키지 마」)', () => {
+    /* 다른 하도급사의 사업취소 회수가 같은 차로 든다 — 지급일 · EPC 해당월이 달라도 막지 않는다(회수 줄은 세지 않는다) */
+    const book: PassthruBook = {
+      ...BOOK,
+      purchase: [
+        ...BOOK.purchase.filter((x) => x.r !== 14),
+        row(15, { B: 'HB98차_4', C: '마바설비', D: '정산', E: -5_000_000, F: -500_000, G: -5_500_000, L: NOV27 + 3 }),
+        /* 소계는 엑셀이 회수까지 더한 것 — 그대로 견준다 */
+        row(16, { B: 'HB98차 지급액', E: -3_000_000, F: -300_000, G: -3_300_000 }),
+      ],
+      epc: [...BOOK.epc, row(8, { A: '2025', B: '6월', D: '98차_2', E: '마바설비', Y: -6_000_000, AB: -5_000_000 })],
+    };
+    const base = passthruReadOf(BOOK);
+    const r = passthruReadOf(book);
+    expect(r.rows).toEqual(base.rows);
+    expect(r).toMatchObject({ round: 98, month: '2026-11', receive: 2_400_000, payDate: '2026-11-27', own: base.own });
+    expect(r.notes).toEqual([
+      '마바설비 정산(매입내역 15행 · 공급가 -5,000,000원) — 회수 줄이라 이 글에서 뺐습니다.',
+      ...base.notes,
+      'EPC사업내역리스트 98차의 회수 줄 1개(8행 · 마바설비 · 잔금 세금계산서 -6,000,000원) — 받을 돈에서 뺐습니다.',
+    ]);
+
+    /* 회수를 빼면 남는 것이 없으면 짓지 않는다 */
+    const payBack: PassthruBook = {
+      ...book,
+      purchase: [
+        ...book.purchase.filter((x) => ![10, 12, 13, 16].includes(x.r)),
+        row(16, { B: 'HB98차 지급액', E: -4_500_000, F: -450_000, G: -4_950_000 }),
+      ],
+    };
+    expect(() => passthruReadOf(payBack)).toThrow('회수 줄을 빼면 하도급사 지급 줄이 없습니다');
+    expect(() => passthruReadOf({ ...book, epc: book.epc.filter((x) => x.r !== 6 && x.r !== 7) })).toThrow('98차에 회수 줄만 있습니다');
+  });
+
+  it('금회기성이 다르면 어느 거래처가 다른지 짚는다 — EPC 에 하도급사가 다 적혔을 때만', () => {
+    const named: PassthruBook = {
+      ...BOOK,
+      epc: BOOK.epc.map((x) => (x.r === 6 ? row(6, { ...x.c, E: '가나전기', AB: 1_000_000 }) : x.r === 7 ? row(7, { ...x.c, E: '(주)한백', AB: 500_000 }) : x)),
+    };
+    expect(passthruReadOf(named).notes).toContain('EPC사업내역리스트 98차 금회기성 합(1,500,000원)이 매입내역 HB98차 합(2,000,000원)과 다릅니다 '
+      + '(거래처마다 다른 곳: 가나전기 EPC 1,000,000원 · 매입내역 1,200,000원 / 다라이브이 EPC 0원 · 매입내역 300,000원) — 엑셀을 한 번 봐 주세요.');
+  });
+
   it('틀리면 짓지 않는다 — 없는 차 · 소계와 다름 · 금액 셈 · 지급일 둘 · 한백 줄만 · 받을 돈 없음 · 머리가 바뀜', () => {
     const swap = (r: number, c: Record<string, Cell> | null): PassthruBook => ({
       ...BOOK, purchase: BOOK.purchase.flatMap((x) => (x.r === r ? (c ? [row(r, c)] : []) : [x])),

@@ -35,6 +35,10 @@
  * 손으로 합쳤다. 이제 세금계산서마다 엑셀 한 줄이다: 공급가액 · 세액은 세금계산서 값, 내용 칸은 맡은 매입내역 줄의 구분을 이은 것
  * (「HB31차_준공+하자보수비」), 계좌는 그 줄의 것. 거래처마다 세금계산서 공급가액 합 = 매입내역 줄의 공급가 합이어야 하고, 하나라도 어긋나면
  * 짓지 않는다(세금계산서 없는 거래처 · 매입내역에 없는 공급자 · 공급받는자가 한백이 아님 · 합이 다름 · 세액이 10원 넘게 다름).
+ * ★회수 줄은 이 글에 넣지 않는다★(한백 2026-12-23 「회수 되는건 앞으로 패스스루 정기 지급글에는 포함시키지 마」) — 매입내역의 공급가 · EPC 의
+ * 잔금 세금계산서나 금회기성이 마이너스인 줄(사업취소 회수 등)은 지급 줄 · 받을 돈 · 금회기성 견줌에서 빼고 무엇을 뺐는지 짚는다. 소계는 엑셀이
+ * 회수까지 더한 것이라 모든 줄로 견준다. 회수 글은 한백이 손으로 쓴다.
+ *
  * ★실제 금액 · 계좌 · 거래처는 공개 저장소에 적지 않는다★ — 시험은 지어낸 값이다.
  */
 import { won } from '@/lib/format';
@@ -233,6 +237,28 @@ export function ledgerInDateOf(rows: readonly SheetRow[] | undefined, round: num
   return null;
 }
 
+/**
+ * 금회기성이 매입내역과 다를 때 어느 거래처가 다른가 — 「 (거래처마다 다른 곳: 가나전기 EPC 1,000원 · 매입내역 1,200원)」. EPC 줄에 하도급사가
+ * 다 적혀 있을 때만(하나라도 비면 거래처로 가를 수 없어 빈 글). 12-23 HB32차에서 한 하도급사의 매입내역 준공 줄에 다른 하도급사 몫이 더해져 있었다
+ * — 합만 짚으면 어느 줄을 고칠지 엑셀을 뒤져야 했다.
+ */
+function grossByOrg(epc: ReadonlyArray<{ org: string; supply: number }>, purchase: ReadonlyArray<{ org: string; supply: number }>): string {
+  if (epc.some((x) => !x.org)) return '';
+  const sums = new Map<string, { name: string; epc: number; purchase: number }>();
+  const add = (org: string, side: 'epc' | 'purchase', n: number) => {
+    const key = bareName(org);
+    const got = sums.get(key) ?? { name: org.trim(), epc: 0, purchase: 0 };
+    got[side] += n;
+    sums.set(key, got);
+  };
+  for (const x of epc) add(x.org, 'epc', x.supply);
+  for (const x of purchase) add(x.org, 'purchase', x.supply);
+  const off = [...sums.values()].filter((x) => Math.abs(x.epc - x.purchase) > 1);
+  return off.length
+    ? ` (거래처마다 다른 곳: ${off.map((x) => `${x.name} EPC ${won(x.epc)}원 · 매입내역 ${won(x.purchase)}원`).join(' / ')})`
+    : '';
+}
+
 /** 매입내역의 차수 — 가장 큰 차(「지금」 차) */
 export function latestPassthruRound(book: PassthruBook): number | null {
   const rounds = book.purchase.map((r) => purchaseRoundOf(r.c[P.round])).filter((n): n is number => n !== null);
@@ -241,7 +267,7 @@ export function latestPassthruRound(book: PassthruBook): number | null {
 
 /**
  * 넘긴 엑셀 → 그 차의 재료. round 를 빼면 매입내역의 가장 큰 차. 틀리면 사람 말로 던진다 — 차가 없음 · 금액 셈이 안 맞음 · 지급일이 줄마다 다름 ·
- * 소계와 다름 · 받을 돈 없음 · 내려줄 줄 없음.
+ * 소계와 다름 · 받을 돈 없음 · 내려줄 줄 없음. 회수 줄(마이너스)은 빼고 읽는다(12-23 — 머리말).
  */
 export function passthruReadOf(book: PassthruBook, round?: number | null): PassthruRead {
   checkPurchaseHead(book.purchase);
@@ -271,13 +297,23 @@ export function passthruReadOf(book: PassthruBook, round?: number | null): Passt
   if (subSupply !== null && Math.abs(subSupply - sum) > 1) {
     throw new Error(`매입내역 「${tag} 지급액」(${won(subSupply)}원)과 ${tag} 줄의 합(${won(sum)}원)이 다릅니다 — 엑셀을 확인해 주세요.`);
   }
-  const days = [...new Set(all.map((x) => x.payDate).filter((d): d is string => Boolean(d)))];
+  /* ★회수 줄(공급가가 마이너스)은 이 글에 넣지 않는다★(한백 2026-12-23 「회수 되는건 앞으로 패스스루 정기 지급글에는 포함시키지 마. 그건
+     제외하고 봐줘야해」 — HB32차에 다른 하도급사의 사업취소 회수 줄이 같은 차로 들어, 내려줄 돈 · 받을 돈이 다 마이너스로 읽혀 짓지 못했다).
+     소계(「HB○차 지급액」)는 엑셀이 회수까지 더한 것이라 위에서 모든 줄로 견줬고, 빼는 것은 그 뒤 — 지급일 · 지급 줄 · EPC 의 받을 돈 · 금회기성
+     견줌이다. 회수 글은 한백이 손으로 쓴다. 뺀 줄은 짚어 정산 담당이 한백에게 그대로 말한다. */
+  const back = all.filter((x) => x.supply < 0);
+  const kept = all.filter((x) => x.supply >= 0);
+  const notes: string[] = back.map((x) => `${x.org} ${x.what || '줄'}(매입내역 ${x.r}행 · 공급가 ${won(x.supply)}원) — 회수 줄이라 이 글에서 뺐습니다.`);
+  const days = [...new Set(kept.map((x) => x.payDate).filter((d): d is string => Boolean(d)))];
   if (days.length > 1) throw new Error(`매입내역 ${tag} 줄의 지급일이 다릅니다(${days.join(' · ')}) — 한 날로 맞춰 주세요.`);
 
-  const own = all.filter((x) => bareName(x.org) === HANBAEK);
-  const pay = all.filter((x) => bareName(x.org) !== HANBAEK);
-  if (pay.length === 0) throw new Error(`매입내역 ${tag} 에 하도급사 줄이 없습니다(한백 줄만 있다) — 내려줄 돈이 없습니다.`);
-  const notes: string[] = [];
+  const own = kept.filter((x) => bareName(x.org) === HANBAEK);
+  const pay = kept.filter((x) => bareName(x.org) !== HANBAEK);
+  if (pay.length === 0) {
+    throw new Error(back.length
+      ? `매입내역 ${tag} 에 회수 줄을 빼면 하도급사 지급 줄이 없습니다 — 내려줄 돈이 없습니다(회수 글은 손으로 씁니다).`
+      : `매입내역 ${tag} 에 하도급사 줄이 없습니다(한백 줄만 있다) — 내려줄 돈이 없습니다.`);
+  }
   /* 계좌가 빈 줄은 같은 거래처의 다른 줄(가장 아래 — 최근)에서 빌린다 — 10월 HB30차_2 하자보수비 줄이 비어 한백이 손으로 채웠다 */
   const accountOf = (org: string) => [...book.purchase].reverse().find((r) =>
     bareName(text(r.c[P.org])) === bareName(org) && text(r.c[P.bank]) && /\d/.test(text(r.c[P.account])));
@@ -309,13 +345,25 @@ export function passthruReadOf(book: PassthruBook, round?: number | null): Passt
 
   /* EPC — 그 차의 줄(31차 · 31차_1 …). 받을 돈은 잔금 세금계산서 합, 달은 해당년도 · 해당월 */
   const { head, col } = epcColumns(book.epc);
-  const epc = book.epc.filter((r) => r.r > head && epcRoundOf(r.c[col.round]) === at);
-  if (epc.length === 0) throw new Error(`EPC사업내역리스트에 ${at}차 줄이 없습니다 — 받을 돈(잔금 세금계산서)을 셀 수 없습니다.`);
+  const epcAll = book.epc.filter((r) => r.r > head && epcRoundOf(r.c[col.round]) === at);
+  if (epcAll.length === 0) throw new Error(`EPC사업내역리스트에 ${at}차 줄이 없습니다 — 받을 돈(잔금 세금계산서)을 셀 수 없습니다.`);
+  /* 회수 줄 — 잔금 세금계산서나 금회기성이 마이너스(매입내역의 회수 줄과 같은 까닭으로 뺀다 · 해당월이 다를 수 있어 달도 남은 줄로 센다) */
+  const isBack = (r: SheetRow) => (numOf(r.c[col.receive]) ?? 0) < 0 || (numOf(r.c[col.gross]) ?? 0) < 0;
+  const epc = epcAll.filter((r) => !isBack(r));
+  const epcBack = epcAll.filter(isBack);
+  if (epcBack.length) {
+    const subs = [...new Set(epcBack.map((r) => text(r.c[col.sub])).filter(Boolean))];
+    notes.push(`EPC사업내역리스트 ${at}차의 회수 줄 ${epcBack.length}개(${epcBack.map((r) => `${r.r}행`).join(' · ')}${subs.length ? ` · ${subs.join(' · ')}` : ''} · `
+      + `잔금 세금계산서 ${won(epcBack.reduce((s, r) => s + (numOf(r.c[col.receive]) ?? 0), 0))}원) — 받을 돈에서 뺐습니다.`);
+  }
+  if (epc.length === 0) throw new Error(`EPC사업내역리스트 ${at}차에 회수 줄만 있습니다 — 받을 돈이 없습니다(회수 글은 손으로 씁니다).`);
   const receive = epc.reduce((s, r) => s + (numOf(r.c[col.receive]) ?? 0), 0);
   if (receive <= 0) throw new Error(`EPC사업내역리스트 ${at}차 줄의 잔금 세금계산서 합이 ${won(receive)}원입니다 — 받을 돈이 없습니다.`);
   const gross = epc.reduce((s, r) => s + (numOf(r.c[col.gross]) ?? 0), 0);
-  if (Math.abs(gross - sum) > 1) {
-    notes.push(`EPC사업내역리스트 ${at}차 금회기성 합(${won(gross)}원)이 매입내역 ${tag} 합(${won(sum)}원)과 다릅니다 — 엑셀을 한 번 봐 주세요.`);
+  const keptSum = kept.reduce((s, x) => s + x.supply, 0);
+  if (Math.abs(gross - keptSum) > 1) {
+    notes.push(`EPC사업내역리스트 ${at}차 금회기성 합(${won(gross)}원)이 매입내역 ${tag} 합(${won(keptSum)}원)과 다릅니다`
+      + `${grossByOrg(epc.map((r) => ({ org: text(r.c[col.sub]), supply: numOf(r.c[col.gross]) ?? 0 })), kept)} — 엑셀을 한 번 봐 주세요.`);
   }
   const months = [...new Set(epc.map((r) => {
     const y = /^(\d{4})/.exec(text(r.c[col.year]))?.[1];
