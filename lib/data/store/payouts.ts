@@ -8,11 +8,11 @@
  * 협력사에게 주는 지급(원장·회차)이다. 계획·잔액·마진이 단가 케이스 하나에서 같이
  * 나오기 때문에 가르면 오히려 같은 계산이 두 벌이 된다.
  */
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { writeAudit } from '@/lib/db/audit';
 import {
-  batchFinals, taxInvoices, contractLines, payoutEntries, pricingRules, projects, settlementRules, settlements, processes
+  auditLog, batchFinals, taxInvoices, contractLines, payoutEntries, pricingRules, projects, settlementRules, settlements, processes
 } from '@/lib/db/schema';
 import { allSlots } from '../db-slot';
 import { stampOf, today } from '@/lib/date';
@@ -21,7 +21,7 @@ import { asProcessStatus, stepsOf } from '@/lib/process';
 import {
   checkPayoutEntry, checkSafetyFee, entryTypeOf, isPassThroughSite, isTurnkeySite, payoutUnitOf,
   payoutPrerequisiteBlockersOf, payoutReleaseOf,
-  payoutSidesOf, payoutStepsOf, safetyFeeApplies, safetyFeeStateOf, siteRuleOf, surveyShiftOf,
+  followedSettlementRule, payoutSidesOf, payoutStepsOf, safetyFeeApplies, safetyFeeStateOf, siteRuleOf, surveyShiftOf,
   stepClaimBlock, stepCollectBlock,
 } from '@/lib/settlement';
 import {
@@ -408,6 +408,11 @@ export const payoutStore: Pick<
       if (line.ruleId === pricingRuleId) return;
 
       await assertTermsOpen(tx, line.projectId);
+      /*
+       * 앞 케이스 — 축 · 연수를 고쳐 단가가 풀린 라인(또는 해제한 라인)은 그것을 잊으므로 감사기록의 마지막 지정에서 읽는다.
+       * ★이번 지정을 적기 전에 읽는다★ — 같은 트랜잭션의 줄은 시각(now())이 같아 이번 줄과 가려지지 않는다.
+       */
+      const prevRuleId = line.ruleId ?? (suggestedSettlement ? await lastCaseOf(tx, line.projectId, lineId) : null);
 
       const day = today();
       await tx
@@ -416,14 +421,12 @@ export const payoutStore: Pick<
         .where(eq(contractLines.id, lineId));
       await tx.update(projects).set({ lastProgressAt: day }).where(eq(projects.id, line.projectId));
 
-      if (suggestedSettlement) {
-        await applySuggestedSettlement(tx, line.projectId, suggestedSettlement, day, actor);
-      }
-
       await writeAudit(tx, {
         projectId: line.projectId, actor, action: '단가 케이스 지정',
         field: lineId, oldValue: line.ruleId, newValue: pricingRuleId,
       });
+
+      await followSettlement(tx, line.projectId, prevRuleId, suggestedSettlement, day, actor);
     });
   },
 
@@ -549,22 +552,13 @@ export const payoutStore: Pick<
        * ★수금 기록이 있으면 규칙을 못 바꾼다★ (감사 M31). 수금은 차수 번호(1·2·3)에 붙어 있어서, 규칙을 갈면
        * 그 번호가 다른 정의로 옮겨 가고 없는 번호의 수금은 화면에서 사라졌다. 수금을 먼저 지운다.
        */
-      const [collected] = await tx
-        .select({
-          c1: settlements.collected1At, c2: settlements.collected2At, c3: settlements.collected3At,
-          q1: settlements.claimed1At, q2: settlements.claimed2At, q3: settlements.claimed3At,
-        })
-        .from(settlements)
-        .where(eq(settlements.projectId, projectId))
-        .limit(1);
-      const recorded = [collected?.c1, collected?.c2, collected?.c3].filter(Boolean).length;
-      if (recorded > 0) {
-        throw new Error(`기성 수금 기록이 ${recorded}건 있는 현장입니다 — 수금을 먼저 해제한 뒤 규칙을 바꾸세요.`);
+      const { collected, claimed } = await stepRecordsOf(tx, projectId);
+      if (collected > 0) {
+        throw new Error(`기성 수금 기록이 ${collected}건 있는 현장입니다 — 수금을 먼저 해제한 뒤 규칙을 바꾸세요.`);
       }
       /* 청구일도 차수 번호에 붙어 있다 — 수금과 같은 까닭으로 막는다 (2026-11-02) */
-      const claimedCount = [collected?.q1, collected?.q2, collected?.q3].filter(Boolean).length;
-      if (claimedCount > 0) {
-        throw new Error(`기성 청구 기록이 ${claimedCount}건 있는 현장입니다 — 청구를 먼저 취소한 뒤 규칙을 바꾸세요.`);
+      if (claimed > 0) {
+        throw new Error(`기성 청구 기록이 ${claimed}건 있는 현장입니다 — 청구를 먼저 취소한 뒤 규칙을 바꾸세요.`);
       }
 
       // lastProgressAt 은 건드리지 않는다 — 규칙을 고르는 것은 설정이지 현장의 진척이 아니다
@@ -1224,28 +1218,100 @@ async function assertTermsOpen(tx: TxLike, projectId: string): Promise<void> {
 }
 
 /**
- * 케이스의 정산 규칙 제안값을 현장에 옮긴다 — 현장에 아직 규칙이 없을 때만.
+ * 케이스의 정산 규칙 제안값을 현장에 옮긴다 — 라인의 단가 케이스를 붙이거나 바꾼 같은 트랜잭션 안에서.
  *
  * project.settlementRuleId 를 넣는 코드가 여기 말고는 없었다. 시드 현장만 값이 있고,
  * 새 현장은 단가를 붙여도 기성이 영구히 「정산 규칙 미적용」이었다 — 케이스가
  * 제안값(defaultSettlementRuleId)을 들고 있는데 아무도 읽지 않았다.
- * 이미 규칙이 있는 현장은 건드리지 않는다 — 사람이 정한 값을 덮지 않는다.
+ *
+ * ★케이스를 바꾸면 따라간다★ (2026-12-23) — 그전에는 규칙이 빈 현장에만 넣어, 케이스를 갈아 끼운 현장이 옛 케이스의
+ * 기성으로 남았다. 언제 따라가는지는 lib/settlement followedSettlementRule 한 곳이다 — 손으로 고른 규칙은 덮지 않는다.
+ *
+ * ★기성을 청구·수금한 현장은 거절한다★ — 차수 번호(1·2·3)에 붙은 청구일 · 수금이 다른 정의로 옮겨 간다(setSettlementRule 의
+ * 감사 M31 과 같은 까닭). 거절하지 않고 규칙만 두면 케이스는 바뀌고 기성은 옛 단계로 남는 바로 그 어긋남이 소리 없이 선다.
  */
-async function applySuggestedSettlement(
-  tx: TxLike, projectId: string, suggested: string, day: string, actor: Actor
+async function followSettlement(
+  tx: TxLike, projectId: string, prevRuleId: string | null, newDefault: string | null, day: string, actor: Actor
 ): Promise<void> {
+  if (!newDefault) return;
   const [p] = await tx
     .select({ settle: projects.settlementRuleId })
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1);
-  if (!p || p.settle) return;
+  if (!p) return;
+  /* 바꾼 뒤의 라인들 — 바꾼 라인은 이미 새 케이스를 가리킨다 */
+  const lines = await tx
+    .select({ ruleId: contractLines.pricingRuleId })
+    .from(contractLines)
+    .where(eq(contractLines.projectId, projectId));
+  const ids = [...new Set([prevRuleId, ...lines.map((l) => l.ruleId)].filter((v): v is string => !!v))];
+  const defaults = new Map(
+    (ids.length === 0 ? [] : await tx
+      .select({ id: pricingRules.id, settle: pricingRules.defaultSettlementRuleId })
+      .from(pricingRules)
+      .where(inArray(pricingRules.id, ids))
+    ).map((r) => [r.id, r.settle ?? null])
+  );
+  const next = followedSettlementRule({
+    current: p.settle,
+    oldDefault: prevRuleId ? defaults.get(prevRuleId) ?? null : null,
+    newDefault,
+    lineDefaults: lines.flatMap((l) => (l.ruleId ? [defaults.get(l.ruleId) ?? null] : [])),
+  });
+  if (!next) return;
+  if (p.settle !== null) {
+    const { collected, claimed } = await stepRecordsOf(tx, projectId);
+    if (collected + claimed > 0) {
+      throw new Error(
+        `기성 ${collected > 0 ? `수금 ${collected}건` : ''}${collected > 0 && claimed > 0 ? ' · ' : ''}${claimed > 0 ? `청구 ${claimed}건` : ''}이 있는 현장입니다 — `
+        + '이 케이스로 바꾸면 기성 단계도 바뀌어야 해서, 수금 · 청구를 먼저 되돌린 뒤 바꾸세요.'
+      );
+    }
+  }
   await tx
     .update(projects)
-    .set({ settlementRuleId: suggested, settlementAppliedAt: day })
+    .set({ settlementRuleId: next, settlementAppliedAt: day })
     .where(eq(projects.id, projectId));
   await writeAudit(tx, {
     projectId, actor, action: '정산 규칙 적용',
-    field: 'settlementRuleId', oldValue: null, newValue: suggested,
+    field: 'settlementRuleId', oldValue: p.settle, newValue: next,
   });
+}
+
+/**
+ * 라인이 마지막으로 붙였던 단가 케이스(감사기록 「단가 케이스 지정」) — 단가가 풀린 라인의 앞 케이스.
+ *
+ * 축 · 연수를 고치면 라인의 단가 지정이 풀리고(setProjectAxes · setLineFacts) 라인은 앞 케이스를 잊는다. 사업구분을 바꾼 현장이
+ * 그 길로 새 케이스를 받는 것이 가장 흔한 케이스 교체라, 앞 케이스를 모르면 기성 규칙이 옛 케이스의 것으로 남는다.
+ * 감사기록에 없으면(이관 · 스크립트가 DB 에 바로 넣은 라인) null — 그때는 규칙이 비었을 때만 채운다.
+ */
+async function lastCaseOf(tx: TxLike, projectId: string, lineId: string): Promise<string | null> {
+  // 현장으로 먼저 거른다 — 감사기록의 색인이 (현장, 시각)이다
+  const [row] = await tx
+    .select({ ruleId: auditLog.newValue })
+    .from(auditLog)
+    .where(and(
+      eq(auditLog.projectId, projectId), eq(auditLog.action, '단가 케이스 지정'),
+      eq(auditLog.field, lineId), isNotNull(auditLog.newValue),
+    ))
+    .orderBy(desc(auditLog.at))
+    .limit(1);
+  return row?.ruleId ?? null;
+}
+
+/** 기성 차수 번호(1·2·3)에 붙은 수금 · 청구 기록 수 — 정산 규칙을 바꾸면 그 번호의 뜻이 옮겨 간다 */
+async function stepRecordsOf(tx: TxLike, projectId: string): Promise<{ collected: number; claimed: number }> {
+  const [s] = await tx
+    .select({
+      c1: settlements.collected1At, c2: settlements.collected2At, c3: settlements.collected3At,
+      q1: settlements.claimed1At, q2: settlements.claimed2At, q3: settlements.claimed3At,
+    })
+    .from(settlements)
+    .where(eq(settlements.projectId, projectId))
+    .limit(1);
+  return {
+    collected: [s?.c1, s?.c2, s?.c3].filter(Boolean).length,
+    claimed: [s?.q1, s?.q2, s?.q3].filter(Boolean).length,
+  };
 }

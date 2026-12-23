@@ -329,6 +329,36 @@ export function settlementRuleIdOf(steps: SettlementStepRule[]): string {
 }
 
 /**
+ * 라인의 단가 케이스를 바꿀 때 현장의 정산 규칙(기성 단계)이 갈 곳 — 그대로 두면 null.
+ *
+ * ★케이스를 바꾸면 기성 규칙도 따라간다★ (한백 2026-12-23 「응 배포해」). 그전에는 케이스의 기성이 현장에 규칙이
+ * 없을 때(처음 붙일 때)만 들어가서, 케이스를 갈아 끼운 현장은 옛 케이스의 기성으로 남았다 — HB-2026-345 가 SK 자체투자
+ * 케이스(준공마감 100%)로 옮겼는데 기후부 기성(착공 고정액 → 준공마감 잔액)이 그대로라 기성 탭에 받지 않을 착공 차수가 섰다.
+ *
+ * 따라가는 것은 지금 규칙이 ★옛 케이스의 기성 그대로일 때★뿐이다 — 손으로 고른 규칙은 사람이 정한 값이라 덮지 않는다.
+ * 현장의 규칙은 하나라, 바꾼 뒤 단가가 붙은 라인들의 기성이 갈리면 고르지 않는다(묶음을 하나씩 옮기는 중이면 마지막
+ * 묶음을 옮길 때 따라간다). 단가가 풀렸던 라인(축 · 연수 변경 · 해제)은 마지막으로 붙였던 케이스가 옛 케이스다(저장소가
+ * 감사기록에서 읽는다). 처음 붙이는 라인은 규칙이 비었을 때만 채운다 — 예전 그대로.
+ */
+export function followedSettlementRule(input: {
+  /** 현장의 지금 정산 규칙 */
+  current: string | null;
+  /** 바꾸기 전 케이스의 기성 — 라인이 케이스를 붙인 적이 없으면 null */
+  oldDefault: string | null;
+  /** 새 케이스의 기성 */
+  newDefault: string | null;
+  /** 바꾼 뒤 단가가 붙은 라인들의 케이스 기성(바꾼 라인 포함 · 단가 없는 라인은 뺀다) */
+  lineDefaults: Array<string | null>;
+}): string | null {
+  const { current, oldDefault, newDefault, lineDefaults } = input;
+  if (!newDefault) return null;
+  if (current === null) return newDefault;
+  if (current === newDefault) return null;
+  if (oldDefault === null || current !== oldDefault) return null;
+  return lineDefaults.every((d) => d === newDefault) ? newDefault : null;
+}
+
+/**
  * 기성 단계 정의가 앞뒤 맞는가 — 케이스 저장 전에 본다. 화면과 저장소가 같이 쓴다.
  *
  * 빈 배열은 통과다(기성 미정 — 규칙이 아직 안 정해진 운영사가 실제로 있다).

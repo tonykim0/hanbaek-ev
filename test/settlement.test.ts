@@ -9,7 +9,7 @@ import {
   adjustEntriesOf, checkPayoutEntry, isPassThroughSite, payoutMilestonesOf,
   payoutPrerequisiteBlockersOf, payoutUnitOf,
   payoutReleaseOf,
-  checkSettlementSteps, payInstallments, payoutStepGapsOf, payoutStepsOf, stepAmounts, stepUnits,
+  checkSettlementSteps, followedSettlementRule, payInstallments, payoutStepGapsOf, payoutStepsOf, stepAmounts, stepUnits,
   settlementRuleIdOf, settlementRuleNameOf, settlementStepsKeyOf, siteRuleOf, triggerLabel, triggerSource, turnkeyUnit, viewerUnitsOf,
 } from '@/lib/settlement';
 import type { PayoutMilestones, SettlementRule, SettlementStepRule } from '@/types/project';
@@ -603,5 +603,43 @@ describe('현장 대당 금액 — 케이스는 그대로, 이 현장만 값으�
     const r = siteRuleOf(rule, { salesUnitOverride: 1_150_000, consUnitOverride: 1_130_000 })!;
     expect(r).toMatchObject({ salesUnit: 1_150_000, consUnit: 1_130_000, margin: 220_000 });
     expect(turnkeyUnit(r)).toBe(2_500_000);
+  });
+});
+
+/*
+ * 케이스를 바꾸면 현장의 정산 규칙이 따라간다 (한백 2026-12-23 「응 배포해」) — HB-2026-345 가 SK 자체투자 케이스(준공마감 100%)로
+ * 옮겼는데 기성이 기후부 것(착공 고정액 → 준공마감 잔액)으로 남았다. 규칙 이름은 지어낸 것이다.
+ */
+describe('followedSettlementRule — 케이스를 바꾸면 기성 규칙이 따라간다', () => {
+  const OLD = 'st-old';
+  const NEW = 'st-new';
+
+  it('지금 규칙이 옛 케이스의 기성 그대로면 새 케이스의 기성으로', () => {
+    expect(followedSettlementRule({ current: OLD, oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW] })).toBe(NEW);
+  });
+
+  it('★손으로 고른 규칙은 덮지 않는다★ — 옛 케이스의 기성이 아니면 그대로', () => {
+    expect(followedSettlementRule({ current: 'st-picked', oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW] })).toBeNull();
+  });
+
+  it('규칙이 비었으면 채운다 — 처음 붙일 때(예전 그대로)', () => {
+    expect(followedSettlementRule({ current: null, oldDefault: null, newDefault: NEW, lineDefaults: [NEW] })).toBe(NEW);
+    expect(followedSettlementRule({ current: null, oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW, OLD] })).toBe(NEW);
+  });
+
+  it('옛 케이스를 모르면(붙인 적 없는 라인) 있는 규칙은 그대로', () => {
+    expect(followedSettlementRule({ current: OLD, oldDefault: null, newDefault: NEW, lineDefaults: [NEW] })).toBeNull();
+  });
+
+  it('★라인들의 기성이 갈리면 고르지 않는다★ — 묶음을 하나씩 옮기면 마지막 묶음에서 따라간다', () => {
+    expect(followedSettlementRule({ current: OLD, oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW, OLD] })).toBeNull();
+    expect(followedSettlementRule({ current: OLD, oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW, NEW] })).toBe(NEW);
+    // 단가가 풀린 라인(축 변경)은 세지 않는다 — 저장소가 빼고 넘긴다
+    expect(followedSettlementRule({ current: OLD, oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW] })).toBe(NEW);
+  });
+
+  it('새 케이스에 기성이 없거나 이미 같은 규칙이면 그대로', () => {
+    expect(followedSettlementRule({ current: OLD, oldDefault: OLD, newDefault: null, lineDefaults: [null] })).toBeNull();
+    expect(followedSettlementRule({ current: NEW, oldDefault: OLD, newDefault: NEW, lineDefaults: [NEW] })).toBeNull();
   });
 });
