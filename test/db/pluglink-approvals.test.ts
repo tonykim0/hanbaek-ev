@@ -21,18 +21,17 @@ let queue = Date.now() % 1_000_000_000;
 const processOf = async (id: string) => (await repo.getProject(id, adminView))!.process;
 const mine = (key: string) => and(eq(agentTasks.agentId, AGENT), eq(agentTasks.kind, key));
 
-const ADDR = '경기도 가람시 솔밭로 12';
 /** 승인을 기다리는 기후부 사업 현장 */
-const withWaiting = (fn: (id: string) => Promise<void>) => withProject(fn, { bizType: '환경부', addr: ADDR });
+const withWaiting = (fn: (id: string) => Promise<void>) => withProject(fn, { bizType: '환경부' });
 
-/** 그 현장에 대기번호를 넣고, 그 현장의 줄 하나짜리 시트를 내주는 함수를 준다 */
+/** 그 현장에 대기번호를 넣고, 그 현장의 줄 하나짜리 시트를 내주는 함수를 준다 — 시험 현장은 주소가 없어 이름으로 확인된다 */
 async function listed(id: string): Promise<{ key: (kind: string, day: string) => string; sheet: (day: string) => void }> {
   const no = ++queue;
   await repo.setEnvQueueNo(id, String(no), admin);
   const year = (await repo.getProject(id, adminView))!.project.bizYear!;
   return {
     key: (kind, day) => `pluglink-approval:${year}-${no}:${kind}:${day}`,
-    sheet: (day) => serve(`프로젝트명,주소,승인일\n"${year % 100}년기후부_시험아파트_1차(대기${no})",경기 가람시 솔밭로 12,${day}`),
+    sheet: (day) => serve(`프로젝트명,주소,승인일\n"${year % 100}년기후부_[시험 ${RUN}] 현장_1차(대기${no})",경기 가람시 솔밭로 12,${day}`),
   };
 }
 
@@ -59,7 +58,6 @@ describe('플러그링크 승인일 맞추기', () => {
     // 계약이 끝나 「계약서 제출」에 선 현장 — 단계까지 옮겨 가는지 본다
     await withPayableProject(async ({ id }) => {
       await repo.setProjectAxes(id, { bizType: '환경부' }, admin);
-      await repo.setProjectFacts(id, { addr: ADDR }, admin);
       await repo.setProcessStatus(id, '계약서 제출', admin);
       const { sheet } = await listed(id);
       sheet('');
