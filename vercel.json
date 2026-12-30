@@ -23,6 +23,10 @@
       "schedule": "30 22 * * *"
     },
     {
+      "path": "/api/cron/pluglink",
+      "schedule": "10 23 * * *"
+    },
+    {
       "path": "/api/cron/blob-copy",
       "schedule": "*/5 * * * *"
     }
