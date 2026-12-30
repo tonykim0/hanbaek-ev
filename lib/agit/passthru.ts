@@ -153,6 +153,10 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const P = { round: 'B', org: 'C', what: 'D', supply: 'E', vat: 'F', total: 'G', bank: 'H', account: 'I', holder: 'J', payDate: 'L' } as const;
 /** EPC사업내역리스트에서 찾는 머리(빈칸을 걷고 견준다) — 「금회기성」은 둘(하도급 · 매입)이라 앞의 것 */
 const EPC_HEAD = { year: '해당년도', month: '해당월', round: '차수', sub: '하도급사', receive: '잔금세금계산서', gross: '금회기성' } as const;
+/** 없어도 읽는 머리 — 「구분」(준공 · 정산 · 하자보수비 …). 회수 줄을 가를 때 본다 */
+const EPC_WHAT = '구분';
+/** EPC 「구분」의 준공 — 이 줄은 잔금이 마이너스라도 회수가 아니다(아래 isBack) */
+const EPC_DONE = '준공';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 const text = (v: Cell | undefined): string => (v === undefined ? '' : String(v).replace(/\s+/g, ' ').trim());
@@ -187,11 +191,13 @@ const epcRoundOf = (v: Cell | undefined): number | null => {
 };
 
 /** 머리 줄에서 열 글자를 찾는다 — 없으면 던진다(엑셀 모양이 바뀌었다) */
-function epcColumns(rows: readonly SheetRow[]): { head: number; col: Record<keyof typeof EPC_HEAD, string> } {
+function epcColumns(rows: readonly SheetRow[]): { head: number; col: Record<keyof typeof EPC_HEAD, string>; what: string | null } {
   for (const row of rows.slice(0, 20)) {
     const found: Partial<Record<keyof typeof EPC_HEAD, string>> = {};
+    let what: string | null = null;
     for (const [letter, v] of Object.entries(row.c).sort(([a], [b]) => a.length - b.length || a.localeCompare(b))) {
       const name = text(v).replace(/\s/g, '');
+      if (name === EPC_WHAT) what ??= letter;
       for (const [key, want] of Object.entries(EPC_HEAD) as Array<[keyof typeof EPC_HEAD, string]>) {
         if (name === want && !found[key]) found[key] = letter;
       }
@@ -199,7 +205,7 @@ function epcColumns(rows: readonly SheetRow[]): { head: number; col: Record<keyo
     if (found.round && found.receive) {
       const missing = (Object.keys(EPC_HEAD) as Array<keyof typeof EPC_HEAD>).filter((k) => !found[k]);
       if (missing.length) throw new Error(`EPC사업내역리스트의 머리에 ${missing.map((k) => EPC_HEAD[k]).join(' · ')} 칸이 없습니다 — 엑셀 모양이 바뀌었습니다.`);
-      return { head: row.r, col: found as Record<keyof typeof EPC_HEAD, string> };
+      return { head: row.r, col: found as Record<keyof typeof EPC_HEAD, string>, what };
     }
   }
   throw new Error('EPC사업내역리스트에서 「차수」 · 「잔금 세금계산서」 머리 줄을 찾지 못했습니다 — 한백사업내역리스트 엑셀이 맞는지 봐 주세요.');
@@ -344,11 +350,14 @@ export function passthruReadOf(book: PassthruBook, round?: number | null): Passt
   if (paySum <= 0) throw new Error(`매입내역 ${tag} 하도급사 줄의 공급가 합이 ${won(paySum)}원입니다 — 내려줄 돈이 없습니다.`);
 
   /* EPC — 그 차의 줄(31차 · 31차_1 …). 받을 돈은 잔금 세금계산서 합, 달은 해당년도 · 해당월 */
-  const { head, col } = epcColumns(book.epc);
+  const { head, col, what } = epcColumns(book.epc);
   const epcAll = book.epc.filter((r) => r.r > head && epcRoundOf(r.c[col.round]) === at);
   if (epcAll.length === 0) throw new Error(`EPC사업내역리스트에 ${at}차 줄이 없습니다 — 받을 돈(잔금 세금계산서)을 셀 수 없습니다.`);
-  /* 회수 줄 — 잔금 세금계산서나 금회기성이 마이너스(매입내역의 회수 줄과 같은 까닭으로 뺀다 · 해당월이 다를 수 있어 달도 남은 줄로 센다) */
-  const isBack = (r: SheetRow) => (numOf(r.c[col.receive]) ?? 0) < 0 || (numOf(r.c[col.gross]) ?? 0) < 0;
+  /* 회수 줄 — 잔금 세금계산서나 금회기성이 마이너스(매입내역의 회수 줄과 같은 까닭으로 뺀다 · 해당월이 다를 수 있어 달도 남은 줄로 센다).
+     ★「구분」이 준공인 줄은 회수가 아니다★ — 선금을 잔금보다 많이 받은 현장이 준공하면 그 줄의 잔금이 마이너스다(HB25차가 그랬다: 하도급사에는
+     준공금이 그대로 나갔고, 그 달 글의 받을 돈은 이 줄까지 더한 값이었다). 빼면 받을 돈이 그만큼 크게 나간다 */
+  const isBack = (r: SheetRow) => !(what && text(r.c[what]) === EPC_DONE)
+    && ((numOf(r.c[col.receive]) ?? 0) < 0 || (numOf(r.c[col.gross]) ?? 0) < 0);
   const epc = epcAll.filter((r) => !isBack(r));
   const epcBack = epcAll.filter(isBack);
   if (epcBack.length) {

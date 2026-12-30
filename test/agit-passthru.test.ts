@@ -161,6 +161,19 @@ describe('엑셀 읽기 — 매입내역 · EPC사업내역리스트', () => {
       'EPC사업내역리스트 98차의 회수 줄 1개(8행 · 마바설비 · 잔금 세금계산서 -6,000,000원) — 받을 돈에서 뺐습니다.',
     ]);
 
+    /* 준공 줄의 마이너스 잔금은 회수가 아니다 — 선금을 더 받은 현장의 준공 정산이라 받을 돈에 든다(26년 5월 글이 그랬다 · 2026-12-30 까지 이것도
+       회수로 보고 빼서 받을 돈이 그만큼 컸다). 「구분」 열이 없는 엑셀은 그대로 회수로 본다 */
+    const settled = (what: Record<string, Cell>) => passthruReadOf({
+      ...BOOK,
+      epc: [
+        BOOK.epc[0], row(3, { ...BOOK.epc[1].c, ...what }), ...BOOK.epc.slice(2),
+        row(8, { A: '2026', B: '11월', C: '준공', D: '98차', E: '마바설비', Y: -100_000, AB: 0 }),
+      ],
+    });
+    expect(settled({ C: '구분' }).receive).toBe(2_300_000);
+    expect(settled({ C: '구분' }).notes).toEqual(base.notes);
+    expect(settled({}).receive).toBe(2_400_000);
+
     /* 회수를 빼면 남는 것이 없으면 짓지 않는다 */
     const payBack: PassthruBook = {
       ...book,
